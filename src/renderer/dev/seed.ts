@@ -458,6 +458,11 @@ export const seedSettings = (scenario: FakeScenario): AppSettings => ({
           { label: 'htop', command: 'htop', args: ['-d', '20'] },
         ],
   theme: 'default',
+  focus: [],
+  onCall:
+    scenario === 'first-run'
+      ? { channels: ['ask-grownups-growth-squad'], teams: [] }
+      : { channels: ['ask-storefront'], teams: ['storefront'] },
   hasApiKey: false,
 });
 

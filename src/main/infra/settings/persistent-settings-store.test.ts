@@ -67,6 +67,41 @@ describe('PersistentSettingsStore', () => {
     expect(new PersistentSettingsStore(kv, cipher()).get().theme).toBe('future');
   });
 
+  it('persists the focus and the on-call settings for the next launch', () => {
+    const kv = mapStore();
+    const store = new PersistentSettingsStore(kv, cipher());
+    store.update(settingsPatchSchema.parse({ focus: ['on-call', 'features'] }));
+    store.update(settingsPatchSchema.parse({ onCall: { channels: ['#oncall-web'], teams: ['web'] } }));
+
+    expect(new PersistentSettingsStore(kv, cipher()).get()).toMatchObject({
+      focus: ['features', 'on-call'],
+      onCall: { channels: ['oncall-web'], teams: ['web'] },
+    });
+  });
+
+  it('reads a stored file with no focus or on-call settings as the defaults', () => {
+    const { focus: _focus, onCall: _onCall, ...older } = DEFAULT_SETTINGS;
+    const kv = mapStore({ settings: { ...older, projectsDir: '/tmp/src' } });
+
+    expect(new PersistentSettingsStore(kv, cipher()).get()).toMatchObject({
+      focus: [],
+      onCall: DEFAULT_SETTINGS.onCall,
+      projectsDir: '/tmp/src',
+    });
+  });
+
+  it('falls back to the defaults for a corrupt focus or on-call setting and keeps the rest', () => {
+    const kv = mapStore({
+      settings: { ...DEFAULT_SETTINGS, focus: ['naps'], onCall: { channels: 'ops', teams: [] }, projectsDir: '/x' },
+    });
+
+    expect(new PersistentSettingsStore(kv, cipher()).get()).toMatchObject({
+      focus: [],
+      onCall: DEFAULT_SETTINGS.onCall,
+      projectsDir: '/x',
+    });
+  });
+
   it('stores the API key encrypted and reports only that one is set', () => {
     const kv = mapStore();
     const store = new PersistentSettingsStore(kv, cipher());
@@ -116,8 +151,25 @@ describe('settingsPatchSchema', () => {
     });
   });
 
+  it('strips a leading # and spaces from channel and team names, and drops repeats', () => {
+    const patch = { onCall: { channels: [' #ask-ops ', 'ask-web', '#ask-ops'], teams: ['#web ', 'growth'] } };
+
+    expect(settingsPatchSchema.parse(patch)).toEqual({
+      onCall: { channels: ['ask-ops', 'ask-web'], teams: ['web', 'growth'] },
+    });
+  });
+
+  it('puts the focus in Features, Support, On-Call order whatever order it arrives in', () => {
+    expect(settingsPatchSchema.parse({ focus: ['on-call', 'support', 'on-call'] })).toEqual({
+      focus: ['support', 'on-call'],
+    });
+  });
+
   it.each([
     ['an unknown field', { hasApiKey: true }],
+    ['an unknown focus', { focus: ['naps'] }],
+    ['a channel that is only #', { onCall: { channels: ['#'], teams: [] } }],
+    ['on-call settings without teams', { onCall: { channels: ['ask-ops'] } }],
     ['a zero interval', { autoRefresh: { free: 0, claude: null } }],
     ['an empty model', { models: { fetch: '', rank: 'x' } }],
     ['an unknown theme', { theme: 'neon' }],

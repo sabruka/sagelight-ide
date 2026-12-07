@@ -199,6 +199,17 @@ export interface CustomCommand {
 export const THEME_IDS = ['default', 'fantasy', 'future'] as const;
 export type ThemeId = (typeof THEME_IDS)[number];
 
+/** The kinds of work the owner can focus on. The inbox shows the selected ones first, in this order. */
+export const FOCUS_IDS = ['features', 'support', 'on-call'] as const;
+export type FocusId = (typeof FOCUS_IDS)[number];
+
+export interface OnCallSettings {
+  /** Slack channel names without `#`; their unanswered messages count as on-call work. */
+  channels: readonly string[];
+  /** Datadog `team:` tags and Sentry teams whose alerts count as on-call work. */
+  teams: readonly string[];
+}
+
 export interface AppSettings {
   /** Null = `<userData>/agents`. */
   agentsDir: string | null;
@@ -216,6 +227,9 @@ export interface AppSettings {
   notifications: boolean;
   customCommands: readonly CustomCommand[];
   theme: ThemeId;
+  /** Selected focuses, in FOCUS_IDS order; empty = no focus. */
+  focus: readonly FocusId[];
+  onCall: OnCallSettings;
   /** Read-only view: whether an API key is stored in the keychain. */
   hasApiKey: boolean;
 }

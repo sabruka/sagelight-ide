@@ -9,5 +9,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   notifications: true,
   customCommands: [],
   theme: 'default',
+  focus: [],
+  // The owner asked for #ask-grownups-growth; the channel's real name has -squad on the end.
+  onCall: { channels: ['ask-grownups-growth-squad'], teams: [] },
   hasApiKey: false,
 };
