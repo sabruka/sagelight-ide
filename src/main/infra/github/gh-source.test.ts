@@ -17,6 +17,15 @@ const failing =
   };
 const fetch = (exec: Exec) => new GhSource(exec).fetch(new AbortController().signal);
 
+/** A response holding only the fixture's approved PR (acme/web#88), with `patch` applied. */
+function authoredPr(patch: Record<string, unknown>): string {
+  const { data } = JSON.parse(fixture) as { data: { authored: { nodes: Record<string, unknown>[] } } };
+  const node = { ...data.authored.nodes[0], ...patch };
+  return JSON.stringify({
+    data: { reviewRequested: { nodes: [] }, authored: { nodes: [node] }, assigned: { nodes: [] } },
+  });
+}
+
 describe('GhSource', () => {
   it('meets the ItemSource contract', async () => {
     expectContractItems('github', await fetch(replying(fixture)));
@@ -41,6 +50,91 @@ describe('GhSource', () => {
     });
     expect(items[1]?.metadata).toMatchObject({ ci: 'passing', reviewDecision: 'approved' });
     expect(items[2]?.metadata).toMatchObject({ ci: null, reviewDecision: 'changes-requested', draft: true });
+  });
+
+  it('reads approvers, merge state, allowed merge methods and the base branch', async () => {
+    const [review, approved, draft] = await fetch(replying(fixture));
+
+    expect(review?.metadata).toMatchObject({
+      approvedBy: 'sam-invented',
+      approvals: 1,
+      mergeState: 'blocked',
+      mergeMethods: 'squash,merge',
+      baseRef: 'main',
+    });
+    expect(approved?.metadata).toMatchObject({
+      approvedBy: 'alex-invented,robin-invented',
+      approvals: 2,
+      mergeState: 'clean',
+      mergeMethods: 'squash,rebase',
+    });
+    expect(draft?.metadata).toMatchObject({ approvedBy: '', approvals: 0, mergeState: 'dirty' });
+  });
+
+  it('counts an approval only while it is the reviewer’s latest opinion', async () => {
+    const review = (state: string, login: string | null, submittedAt: string) => ({
+      state,
+      submittedAt,
+      author: login ? { login } : null,
+    });
+    const [item] = await fetch(
+      replying(
+        authoredPr({
+          latestOpinionatedReviews: {
+            nodes: [
+              review('CHANGES_REQUESTED', 'ana', '2026-12-06T10:00:00Z'),
+              review('APPROVED', 'ana', '2026-12-06T09:00:00Z'),
+              review('APPROVED', 'ben', '2026-12-06T09:00:00Z'),
+              review('APPROVED', 'cy', '2026-12-06T09:00:00Z'),
+              review('DISMISSED', 'cy', '2026-12-06T11:00:00Z'),
+              review('APPROVED', 'dee', '2026-12-06T09:00:00Z'),
+              review('COMMENTED', 'dee', '2026-12-06T12:00:00Z'),
+              review('APPROVED', 'eve', '2026-12-06T12:00:00Z'),
+              review('CHANGES_REQUESTED', 'eve', '2026-12-06T08:00:00Z'),
+              review('APPROVED', null, '2026-12-06T09:00:00Z'),
+              null,
+            ],
+          },
+        }),
+      ),
+    );
+
+    expect(item?.metadata).toMatchObject({ approvedBy: 'ben,dee,eve', approvals: 3 });
+  });
+
+  it('lowercases every merge state GitHub reports', async () => {
+    const states = ['CLEAN', 'BLOCKED', 'BEHIND', 'DIRTY', 'UNSTABLE', 'HAS_HOOKS', 'DRAFT', 'UNKNOWN'];
+    const mapped = await Promise.all(
+      states.map(async (mergeStateStatus) => {
+        const [item] = await fetch(replying(authoredPr({ mergeStateStatus })));
+        return item?.metadata.mergeState;
+      }),
+    );
+
+    expect(mapped).toEqual(['clean', 'blocked', 'behind', 'dirty', 'unstable', 'has_hooks', 'draft', 'unknown']);
+  });
+
+  it('lists the repo’s allowed merge methods in squash, merge, rebase order', async () => {
+    const methods = async (squash: boolean, merge: boolean, rebase: boolean) => {
+      const repository = {
+        nameWithOwner: 'acme/web',
+        squashMergeAllowed: squash,
+        mergeCommitAllowed: merge,
+        rebaseMergeAllowed: rebase,
+      };
+      const [item] = await fetch(replying(authoredPr({ repository })));
+      return item?.metadata.mergeMethods;
+    };
+
+    expect(await methods(true, true, true)).toBe('squash,merge,rebase');
+    expect(await methods(false, true, true)).toBe('merge,rebase');
+    expect(await methods(true, false, false)).toBe('squash');
+  });
+
+  it('drops PRs that merged or closed since search indexed them', async () => {
+    expect(await fetch(replying(authoredPr({ state: 'MERGED' })))).toEqual([]);
+    expect(await fetch(replying(authoredPr({ state: 'CLOSED' })))).toEqual([]);
+    expect(await fetch(replying(authoredPr({ state: 'OPEN' })))).toHaveLength(1);
   });
 
   it('asks gh for everything in one GraphQL call, without a shell', async () => {

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { itemId, type InboxItem, type IsoDate } from '@shared/domain';
+import { itemId, MERGE_METHODS, type InboxItem, type IsoDate, type MergeMethod } from '@shared/domain';
 import { fingerprint } from '../../domain/fingerprint';
 import type { CiState, GithubIssueMetadata, GithubPrMetadata, ReviewDecision } from '../../domain/metadata';
 import { SourceNeedsSetupError, type ItemSource } from '../../domain/ports';
@@ -16,11 +16,12 @@ query($reviewQuery: String!, $authoredQuery: String!, $assignedQuery: String!) {
   }
 }
 fragment pr on PullRequest {
-  number title url updatedAt body isDraft reviewDecision
-  repository { nameWithOwner }
+  number title url updatedAt body state isDraft reviewDecision mergeStateStatus baseRefName
+  repository { nameWithOwner squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed }
   author { login }
   comments { totalCount }
   commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+  latestOpinionatedReviews(first: 25, writersOnly: true) { nodes { state submittedAt author { login } } }
 }`;
 
 const SEARCHES = {
@@ -39,11 +40,27 @@ const common = {
   comments: z.object({ totalCount: z.number().int() }),
 };
 
+const reviewNode = z.object({
+  state: z.string(),
+  submittedAt: z.iso.datetime().nullable(),
+  author: z.object({ login: z.string() }).nullable(),
+});
+
 const prNode = z.object({
   ...common,
+  state: z.string(),
   isDraft: z.boolean(),
   reviewDecision: z.enum(['APPROVED', 'CHANGES_REQUESTED', 'REVIEW_REQUIRED']).nullable(),
+  // A string, not an enum: a state GitHub adds later must not break the whole source.
+  mergeStateStatus: z.string(),
+  baseRefName: z.string(),
+  repository: common.repository.extend({
+    squashMergeAllowed: z.boolean(),
+    mergeCommitAllowed: z.boolean(),
+    rebaseMergeAllowed: z.boolean(),
+  }),
   author: z.object({ login: z.string() }).nullable(),
+  latestOpinionatedReviews: z.object({ nodes: z.array(reviewNode.nullable()) }),
   commits: z.object({
     nodes: z.array(
       z.object({
@@ -69,6 +86,7 @@ const responseSchema = z.object({
 
 type PrNode = z.infer<typeof prNode>;
 type IssueNode = z.infer<typeof issueNode>;
+type ReviewNode = z.infer<typeof reviewNode>;
 
 const CI: Record<string, CiState> = {
   SUCCESS: 'passing',
@@ -83,6 +101,22 @@ const REVIEW: Record<string, ReviewDecision> = {
   CHANGES_REQUESTED: 'changes-requested',
   REVIEW_REQUIRED: 'review-required',
 };
+
+/** Review states that set a reviewer's opinion. A later comment leaves an approval standing. */
+const OPINIONS = new Set(['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED']);
+
+const submitted = (review: ReviewNode): number => (review.submittedAt ? Date.parse(review.submittedAt) : 0);
+
+/** Logins whose latest opinion approves. A later change request or a dismissal takes the approval back. */
+function approvers(reviews: readonly (ReviewNode | null)[]): string[] {
+  const latest = new Map<string, ReviewNode>();
+  for (const review of reviews) {
+    if (!review?.author || !OPINIONS.has(review.state)) continue;
+    const seen = latest.get(review.author.login);
+    if (!seen || submitted(review) >= submitted(seen)) latest.set(review.author.login, review);
+  }
+  return [...latest].flatMap(([login, review]) => (review.state === 'APPROVED' ? [login] : []));
+}
 
 /** The first prose paragraph of a markdown body, without headings, comments or link targets. */
 export function excerpt(body: string | null, max = 280): string {
@@ -121,6 +155,13 @@ function base(node: PrNode | IssueNode, kind: 'github-pr' | 'github-issue', meta
 
 function pullRequest(node: PrNode, role: GithubPrMetadata['role']): InboxItem {
   const rollup = node.commits.nodes[0]?.commit.statusCheckRollup;
+  const approvedBy = approvers(node.latestOpinionatedReviews.nodes);
+  const { squashMergeAllowed, mergeCommitAllowed, rebaseMergeAllowed } = node.repository;
+  const allowed: Record<MergeMethod, boolean> = {
+    squash: squashMergeAllowed,
+    merge: mergeCommitAllowed,
+    rebase: rebaseMergeAllowed,
+  };
   const metadata: GithubPrMetadata = {
     repo: node.repository.nameWithOwner,
     number: node.number,
@@ -130,6 +171,11 @@ function pullRequest(node: PrNode, role: GithubPrMetadata['role']): InboxItem {
     reviewDecision: node.reviewDecision ? REVIEW[node.reviewDecision]! : null,
     draft: node.isDraft,
     comments: node.comments.totalCount,
+    approvedBy: approvedBy.join(','),
+    approvals: approvedBy.length,
+    mergeState: node.mergeStateStatus.toLowerCase(),
+    mergeMethods: MERGE_METHODS.filter((method) => allowed[method]).join(','),
+    baseRef: node.baseRefName,
   };
   return base(node, 'github-pr', metadata);
 }
@@ -151,7 +197,7 @@ function setupHint(error: unknown): string | null {
   return null;
 }
 
-/** Review requests, the owner's open PRs (with CI and review state) and issues assigned to the owner, via `gh`. */
+/** Review requests, the owner's open PRs (with CI, review and merge state) and issues assigned to the owner, via `gh`. */
 export class GhSource implements ItemSource {
   readonly id = 'github';
 
@@ -168,9 +214,11 @@ export class GhSource implements ItemSource {
       throw hint ? new SourceNeedsSetupError(hint) : error;
     }
     const { data } = responseSchema.parse(JSON.parse(stdout));
+    // Search lags a merge by a while, but `state` is live: a PR merged a moment ago leaves on this refresh.
+    const open = (n: PrNode | null): n is PrNode => n?.state === 'OPEN';
     const items = [
-      ...data.reviewRequested.nodes.flatMap((n) => (n ? [pullRequest(n, 'review-requested')] : [])),
-      ...data.authored.nodes.flatMap((n) => (n ? [pullRequest(n, 'author')] : [])),
+      ...data.reviewRequested.nodes.filter(open).map((n) => pullRequest(n, 'review-requested')),
+      ...data.authored.nodes.filter(open).map((n) => pullRequest(n, 'author')),
       ...data.assigned.nodes.flatMap((n) => (n ? [issue(n)] : [])),
     ];
     return [...new Map(items.map((item) => [item.id, item])).values()];

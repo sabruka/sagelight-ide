@@ -100,6 +100,18 @@ export interface InboxSnapshot {
   rankingNotice: string | null;
 }
 
+// ---------- Pull requests ----------
+
+/** GitHub's merge methods, in the order Sagelight offers them. */
+export const MERGE_METHODS = ['squash', 'merge', 'rebase'] as const;
+export type MergeMethod = (typeof MERGE_METHODS)[number];
+
+/** A PR item's `mergeMethods` metadata ("squash,merge") as methods, in MERGE_METHODS order. */
+export function allowedMergeMethods(value: MetadataValue | undefined): MergeMethod[] {
+  const listed = typeof value === 'string' ? value.split(',') : [];
+  return MERGE_METHODS.filter((method) => listed.includes(method));
+}
+
 // ---------- Agents ----------
 
 export interface AgentDefinition {
