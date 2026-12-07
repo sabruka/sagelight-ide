@@ -1,6 +1,6 @@
 # Sagelight IDE — Design
 
-Status: approved; amended 2026-12-07 with session and hand-off features (§6.11–6.13), owner-confirmed PR merges (§6.4), and focus modes with an on-call alerts source (§6.14); amended again 2026-12-07 with closing the owner's own PRs and ignored reviewers (§6.4), Slack review requests under Support and collapsible groups (§6.14) · Date: 2026-12-06
+Status: approved; amended 2026-12-07 with sessions, hand-offs and alerts (§6.11–6.13), owner-confirmed PR merges (§6.4), and focus modes with an on-call alerts source (§6.14); amended again 2026-12-07 with closing the owner's own PRs and ignored reviewers (§6.4), Slack review requests under Support and collapsible groups (§6.14); amended again 2026-12-07 with Intake (the former Inbox), a top bar in place of the sidebar, and agents run from the repo (§6.7, §6.10, §6.11) · Date: 2026-12-06
 
 ## 1. Intent
 
@@ -16,7 +16,7 @@ Why: work arrives on several channels at once, with no single prioritized view. 
 4. The owner can **bump items up or down with a reason**. Bumps reorder the list right away and are fed to the prioritizer on every later refresh.
 5. The owner can **clear items locally**: *Done/Dismiss* (hidden until the item changes at its source) and *Snooze until <date>*. Nothing changes in Jira, Slack or GitHub.
 6. A **terminal panel** with tabs that can run a shell, `claude`, or any command.
-7. An **`agents/` folder** of markdown sub-agent definitions that the owner can create and edit, in-app or in any editor. The prioritizer itself is one of these files, so the owner can rewrite how ranking works.
+7. An **agents folder**, `resources/agents/` in the repo, of markdown sub-agent definitions that the owner edits in any editor. The prioritizer itself is one of these files, so the owner can rewrite how ranking works.
 8. Code built on **SOLID** principles (see §6).
 9. A local `make publish` that builds installers for all three OSes from the owner's Mac, with no paid CI.
 
@@ -24,7 +24,7 @@ Why: work arrives on several channels at once, with no single prioritized view. 
 
 - Multiple users, teams, shared queues, cloud sync.
 - Taking outbound actions on the owner's behalf (posting to Slack, moving Jira tickets, commenting on PRs). v1 is read-only toward external systems, **except** merging a PR, or closing the owner's own PR without merging, when the owner confirms (§6.4).
-- A code editor. "IDE" here means the layout (side bar, main view, terminal panel), not editing source.
+- A code editor. "IDE" here means the layout (top bar, main view, terminal panel), not editing source.
 - Mobile or web builds.
 - Claude Code as a source of items. Claude Code is only the engine: it runs the agents and the terminal sessions.
 - Auto-update, code signing and notarization. These are noted in §9 for later.
@@ -56,13 +56,13 @@ Why: work arrives on several channels at once, with no single prioritized view. 
 │ composition root (wires all services, DIP)          │
 │  RefreshOrchestrator ─► ItemSource[] (Jira/Slack/GH)│
 │                     └─► Prioritizer (Claude agent)  │
-│  FeedbackStore · IntakeRepository  (SQLite)          │
-│  AgentRegistry (agents/*.md)  · TerminalHost (pty)  │
+│  FeedbackStore · IntakeRepository (SQLite)          │
+│  AgentCatalog (resources/agents) · TerminalHost     │
 │  SettingsStore (electron-store + OS keychain)       │
 └──────────────▲───────── typed IPC ──────────────────┘
                │ preload (contextBridge, isolated)
 ┌──────────────┴──── Renderer (React + TS) ───────────┐
-│ Sidebar │ Intake / Agents / Settings │ Terminal panel│
+│ Top bar (Intake · Settings) │ view │ Terminal panel │
 └─────────────────────────────────────────────────────┘
 ```
 
@@ -71,10 +71,10 @@ Why: work arrives on several channels at once, with no single prioritized view. 
 
 ### 6.2 How SOLID is applied
 
-- **S (single responsibility):** fetching (`ItemSource`), ranking (`Prioritizer`), persistence (`*Repository`/`*Store`), orchestration (`RefreshOrchestrator`), terminals (`TerminalHost`) and agent-file parsing (`AgentRegistry`) are separate classes. React components only render; hooks/services talk to IPC.
+- **S (single responsibility):** fetching (`ItemSource`), ranking (`Prioritizer`), persistence (`*Repository`/`*Store`), orchestration (`RefreshOrchestrator`), terminals (`TerminalHost`) and agent-file parsing (`AgentCatalog`) are separate classes. React components only render; hooks/services talk to IPC.
 - **O (open/closed):** a new source is a new class that implements `ItemSource`, registered in the composition root. Orchestrator, prioritizer and UI don't change. The UI renders item kinds from a `kind → presentation` registry.
 - **L (Liskov):** every `ItemSource` must return normalized `IntakeItem[]` or throw a typed `SourceError`. The orchestrator treats all sources the same. Contract tests run against each implementation.
-- **I (interface segregation):** small interfaces (`ItemSource`, `Prioritizer`, `FeedbackReader`/`FeedbackWriter`, `TerminalHost`, `AgentCatalog`). The renderer API is split by area (`intake`, `feedback`, `terminals`, `agents`, `settings`).
+- **I (interface segregation):** small interfaces (`ItemSource`, `Prioritizer`, `FeedbackReader`/`FeedbackWriter`, `TerminalHost`, `AgentCatalog`). The renderer API is split by area (`intake`, `feedback`, `itemState`, `pullRequests`, `terminals`, `settings`).
 - **D (dependency inversion):** services depend on interfaces in `src/main/domain/`. Concrete classes (Claude SDK, `gh`, SQLite, node-pty) live in `src/main/infra/` and are wired only in `src/main/composition.ts`. Tests use in-memory fakes.
 
 ### 6.3 Core domain types (sketch)
@@ -132,7 +132,7 @@ Auth: Claude calls use the owner's existing Claude Code login. If an `ANTHROPIC_
 
 ### 6.5 Prioritizer
 
-- `ClaudePrioritizer` uses the Agent SDK with **no tools**. Its system prompt comes from `agents/prioritizer.md` (the owner can edit it).
+- `ClaudePrioritizer` uses the Agent SDK with **no tools**. Its system prompt comes from `resources/agents/prioritizer.md` (the owner can edit it).
 - Input: all normalized items, plus the active feedback entries (newest first, capped at 50), plus today's date.
 - Output: a JSON list `{id, rank, score 0–100, horizon, rationale}`, validated with zod. Items the model leaves out are appended at the bottom with the rationale "unranked".
 - The owner's own open, non-draft PRs weigh more than other items of the same urgency, oldest (`createdAt`) first: the per-run prompt says so, and the heuristic adds 15 points and breaks ties by `createdAt`.
@@ -143,7 +143,7 @@ Auth: Claude calls use the owner's existing Claude Code login. If an `ANTHROPIC_
 
 1. The owner clicks ↑ or ↓ on a card. A small inline field asks for a reason (required, one line).
 2. The card moves up or down one position right away. Holding Shift moves it to the top or bottom.
-3. A `PriorityFeedback` row is saved. The **Preferences** view lists every feedback entry; each can be turned off (`active=false`) or deleted.
+3. A `PriorityFeedback` row is saved. The Preferences view, which listed every entry to turn off (`active=false`) or delete, is gone for now; the owner will bring it back.
 4. On the next refresh the prioritizer gets the active feedback as guidance. The model decides the final order, so the list is re-ranked; a bump is not a permanent pin. Each card's rationale should mention feedback when it was a factor.
 
 ### 6.6a Local item state (park / snooze)
@@ -156,7 +156,7 @@ Auth: Claude calls use the owner's existing Claude Code login. If an `ANTHROPIC_
 
 ### 6.7 Agents folder
 
-- Location: `<app data dir>/agents/` (for example `~/Library/Application Support/Sagelight/agents/` on macOS). A Settings field can point it anywhere, such as a git repo. On first run the app seeds bundled defaults: `prioritizer.md`, `jira-scout.md`, `slack-scout.md`, `alert-scout.md`. Seeding never overwrites, so a later release's prompt changes reach an existing folder only when the owner deletes the old file.
+- Location: `resources/agents/` in the repo, holding `prioritizer.md`, `jira-scout.md`, `slack-scout.md` and `alert-scout.md`. The owner edits agents there, and those files are what runs: a dev run (`make run`) reads the repo folder, and a packaged app reads the copy it was built with (`<resources>/agents`). There is no copy in the app data folder, no override and no folder setting. An older install's `<userData>/agents` stays on disk, unread.
 - Format: the same as Claude Code sub-agents, so the files work in both places:
   ```md
   ---
@@ -167,8 +167,8 @@ Auth: Claude calls use the owner's existing Claude Code login. If an `ANTHROPIC_
   ---
   <system prompt>
   ```
-- `AgentRegistry` watches the folder (chokidar) and reloads on change. The Jira and Slack sources use the `jira-scout` and `slack-scout` prompts. Any other agent files are passed to SDK queries as `agents` definitions, so they can be delegated to.
-- The **Agents** view lists agents. It offers create, edit (a plain textarea with front-matter validation) and delete, plus "Open in terminal": `claude --agent <name>` in a new terminal tab.
+- `AgentCatalog` reads the folder each time a run needs an agent, so an edit applies to the next run, with no restart. The Jira, Slack and alert sources use the `jira-scout`, `slack-scout` and `alert-scout` prompts. Any other agent files are passed to SDK queries as `agents` definitions, so they can be delegated to.
+- The Agents view is gone for now. A terminal profile can still start `claude --agent <name>` with a definition from this folder.
 
 ### 6.8 Terminal panel
 
@@ -178,18 +178,18 @@ Auth: Claude calls use the owner's existing Claude Code login. If an `ANTHROPIC_
 - Working directory for that tab: Settings keeps a **workspace map** of keys to local folders. The key is a GitHub `owner/repo` or a Jira project key (e.g. `org/repo → ~/git/repo`, `PLAT → ~/git/platform`). With no mapping, the app shows a folder picker once and saves the choice under that key. Plain shell tabs open in `$HOME`.
 - Working-directory resolution order: workspace map, then `<projectsDir>/<repo name>` if it exists, then a one-time folder picker.
 - **Briefs are written to a file** under `<userData>/briefs/` and the session is spawned with an argv array naming that file. Text from Jira, Slack or GitHub is never passed through a shell.
-- Terminals are killed on app quit. Claude sessions can be resumed afterwards (§6.11).
+- Terminals are killed on app quit.
 
-### 6.11 Sessions sidebar and status
+### 6.11 Sessions and status
 
-- Every terminal is a **session**. A sessions list (left, under the nav) shows each one with its status: `working`, `needs-you`, `stopped` (with the `done:` / `blocked:` / `needs-decision:` / `failed:` line), or `exited`.
+- Every terminal is a **session** with a status: `working`, `needs-you`, `stopped` (with the `done:` / `blocked:` / `needs-decision:` / `failed:` line), or `exited`. Its Terminal panel tab shows the status as a dot, and the line as the tab's tooltip. The sidebar's sessions list is gone for now; a Work tab between Intake and Settings may bring sessions back.
 - Status comes from Claude Code hooks, not screen scraping. Claude sessions are launched with `--settings <file>` that registers `UserPromptSubmit`, `PreToolUse`, `Notification` and `Stop` hooks. Each hook runs a tiny bundled script that appends `{terminalId, event, claudeSessionId, ts}` to `<userData>/sessions/<terminalId>.jsonl`. The main process watches that folder and runs a small state machine per session.
 - On `Stop`, the last assistant line is read from the transcript path the hook provides. Sessions Sagelight starts are told (in the brief) to end with one line starting `done:`, `blocked:`, `needs-decision:`, `failed:` or `quiet:`.
-- **Past sessions**: finished Claude sessions are recorded (`<userData>/sessions/past.json`) and listed below the live ones. Resume runs `claude --resume <claudeSessionId>` in the original cwd.
+- **Past sessions**: finished Claude sessions are still recorded (`<userData>/sessions/past.json`). Their list and its Resume button left with the sidebar, so the app offers no resume for now; `claude --resume <claudeSessionId>` in a terminal still works.
 
 ### 6.12 Hand-offs
 
-Each item has a **Hand off** menu that starts a Claude session that works on its own, shown in the sessions list like any other:
+Each item has a **Hand off** menu that starts a Claude session that works on its own, shown in the Terminal panel like any other:
 
 | Hand-off | On | Where it runs | Permissions |
 |---|---|---|---|
@@ -197,12 +197,12 @@ Each item has a **Hand off** menu that starts a Claude session that works on its
 | Review it | GitHub PR | a fresh `git worktree` under `<userData>/worktrees/` on the PR branch | may run tests; told not to commit, push or post |
 | Try to get checks passing | GitHub PR (failing CI) | a fresh worktree | may edit and run tests locally; told not to commit, push or post |
 
-The worktree is removed when the session is closed, unless it has uncommitted changes, in which case the session row offers "Remove worktree".
+The worktree is removed when the session is closed, unless it has uncommitted changes, in which case it stays.
 
 ### 6.13 Alerts
 
 - When a session moves to `needs-you`, or stops with `done` / `blocked` / `needs-decision` / `failed`, the app shows an OS notification whose body is the one-line reason. `quiet:` raises nothing.
-- The Dock/taskbar badge counts sessions in `needs-you` or `needs-decision`. Clicking a notification focuses that session.
+- The Dock/taskbar badge counts sessions in `needs-you` or `needs-decision`. Clicking a notification selects that session's terminal tab.
 - Toggle: `settings.notifications`. Costs nothing: it reads hook output, with no model calls.
 
 ### 6.14 Focus modes
@@ -223,26 +223,31 @@ Settings → **On-Call** holds `onCall.channels` (Slack channel names; a leading
 - SQLite via `better-sqlite3` in the app data dir. Tables: `items` (latest snapshot per id), `rankings` (per refresh run), `refresh_runs` (time, per-source status), `feedback`, `item_state`.
 - Intake shows the last ranking at startup, so the app is useful before a refresh finishes.
 - Settings are kept with `electron-store`; secrets go through `safeStorage`.
-- Past Claude sessions for resume (§6.11) live in `<userData>/sessions/past.json`, owned by the sessions area (kept out of the shared database on purpose).
+- Past Claude sessions (§6.11) live in `<userData>/sessions/past.json`, owned by the sessions area (kept out of the shared database on purpose).
 
 ### 6.10 UI layout
 
 ```
-┌─────┬────────────────────────────────────────────────────┐
-│ ▣   │ Intake                       [⟳ Refresh]  Jira ✔  Slack ⏳  GH ✔ │
-│Intake│ ┌───────────────────────────────────────────────┐ │
-│ ⚙   │ │ 1 [JIRA] PLAT-123 Fix login timeout   short ↑↓│ │
-│Agnts│ │   Due tomorrow; blocks release. (bumped: "…") │ │
-│ ★   │ ├───────────────────────────────────────────────┤ │
-│Prefs│ │ 2 [SLACK] @dana in #eng: "can you review…" ↑↓│ │
-│ ⚙   │ │ 3 [PR] org/repo#42 Review requested   short ↑↓│ │
-│Sett.│ └───────────────────────────────────────────────┘ │
-│     ├────────────────────────────────────────────────────┤
-│     │ [zsh] [claude: PLAT-123] [+]                       │
-│     │ $ _                                                │
-└─────┴────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────┐
+│ ◆ Sagelight    Intake    Settings                        │
+│                ‾‾‾‾‾‾                                    │
+├──────────────────────────────────────────────────────────┤
+│ Intake 12          [⟳ Refresh]  Jira ✔  Slack …  GH ✔    │
+│ ┌──────────────────────────────────────────────────────┐ │
+│ │ 1 [JIRA] PLAT-123 Fix login timeout          short ↑↓│ │
+│ │   Due tomorrow; blocks release. (bumped: "…")        │ │
+│ ├──────────────────────────────────────────────────────┤ │
+│ │ 2 [SLACK] @dana in #eng: "can you review…"         ↑↓│ │
+│ │ 3 [PR] org/repo#42 Review requested          short ↑↓│ │
+│ └──────────────────────────────────────────────────────┘ │
+├──────────────────────────────────────────────────────────┤
+│ TERMINAL  [● zsh] [● claude: PLAT-123] [+]               │
+│ $ _                                                      │
+└──────────────────────────────────────────────────────────┘
 ```
-Filters across the top of Intake: kind (Jira / Slack / GitHub), horizon (short / long) and Hidden. Card actions: ↑ ↓ · Park · Snooze · Start (Open in Claude) · Hand off ▾ · Merge ▾ (PRs only; ends with Close without merging on the owner's own, §6.4) · Open link. The left column holds the nav plus the sessions list with status dots.
+Filters across the top of Intake: kind (Jira / Slack / GitHub), horizon (short / long) and Hidden. Card actions: ↑ ↓ · Park · Snooze · Start (Open in Claude) · Hand off ▾ · Merge ▾ (PRs only; ends with Close without merging on the owner's own, §6.4) · Open link.
+
+The top bar holds the app glyph and name, then the **Intake** and **Settings** tabs (Cmd/Ctrl+1 and Cmd/Ctrl+2); a **Work** tab may go between them later. The app opens on Intake. The bottom Terminal panel has one tab per session, each with its status dot.
 
 ## 7. Tooling and repo layout (builder's defaults, stated)
 
@@ -257,8 +262,8 @@ Filters across the top of Intake: kind (Jira / Slack / GitHub), horizon (short /
   src/main/ipc/          # handlers, thin
   src/main/composition.ts
   src/preload/index.ts
-  src/renderer/          # React app: features/intake, terminals, agents, prefs, settings
-  resources/agents/      # bundled default agent files
+  src/renderer/          # React app: shell/ (top bar), features/intake, terminals, settings
+  resources/agents/      # the agent files the app runs; the owner edits them here
   ```
 
 ## 8. Error handling and testing
@@ -284,21 +289,23 @@ Filters across the top of Intake: kind (Jira / Slack / GitHub), horizon (short /
 - Sources: GitHub, Jira, Slack. Claude Code is the engine only, not a source of items.
 - A prioritized list, Intake, bumping up and down with reasons that feed the agent, terminal panes for apps and Claude sessions, and a customizable sub-agent folder.
 - Local Park and Snooze (§6.6a). More integrations get added over time.
-- Feature set: sessions with status, hand-offs, alerts, park, ready-to-pick-up, free auto-refresh. Ship it is deferred to v2 (builder's call while the owner's answer is pending).
+- Sessions with status, hand-offs, alerts, park, ready-to-pick-up and free auto-refresh. Ship it is deferred to v2 (builder's call while the owner's answer is pending).
 - Merge PRs from Sagelight, and list the approvers on approved PRs (asked 2026-12-07).
 - Focus modes (Features, Support, On-Call); on-call Slack channels and team alerts from Datadog and Sentry, set in Settings (asked 2026-12-07, §6.14).
 - The owner's glyph as the app icon, and an Orchid theme, purple and green and easy on the eyes, beside Default, Fantasy and Future (asked 2026-12-07).
 - Close PRs without merging; Features puts current-sprint work first; Slack review requests in #gg-devs count as Support; approvals from `wott-pr-approver` do not make a PR ready to merge; any group collapses, and the owner's open PRs rank higher instead of having a group (asked 2026-12-07, §6.4, §6.14).
+- Inbox is now **Intake**, in the UI and in the code. A top bar with the Intake and Settings tabs replaces the sidebar; the Agents and Preferences views and the sessions list are gone for now, and a Work tab may come between Intake and Settings. The owner edits agents in the repo (`resources/agents`), and the app runs those files (asked 2026-12-07, §6.7, §6.10, §6.11).
 
 ## 11. Builder's calls (owner may override)
 
 - GitHub comes through `gh` rather than MCP.
 - v1 is read-only toward external systems, except merging a PR and closing the owner's own PR, each a click plus an inline confirm (§6.4). Close is offered only on the owner's own PRs.
 - Bumps are guidance for the agent, not permanent pins.
-- The agents folder lives in the app data dir (configurable), not "./AGENTS.md". An installed app has no meaningful `./`.
+- The agent catalog reads `resources/agents` on every use instead of caching or watching it: a few small files per Claude run, and an edit can never be missed.
 - If the connector spike fails, ship GitHub first; Jira and Slack show "needs setup" and accept local MCP config (§6.4).
 - The workspace map plus a remembered folder picker for "Open in Claude" (§6.8).
 - Park returns an item when its source fingerprint changes. Park reasons also count as feedback.
+- Main keeps recording past sessions, and the session manager keeps resume, for when sessions come back; only the IPC and the UI for them are gone (§6.11).
 - Claude scouts and ranking default to manual refresh because each run uses Claude plan limits (or money, with an API key); GitHub auto-refreshes every 5 minutes.
 - Source scopes in §6.4, model defaults in §6.5, and everything in §7.
 
