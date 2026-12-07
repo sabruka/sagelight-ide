@@ -1,16 +1,24 @@
 // zod parsers for shared domain types, used where they cross a boundary (database rows, IPC arguments).
 
 import { z } from 'zod';
-import { ITEM_KINDS, type IsoDate, type ItemId, type SourceId } from '@shared/domain';
+import { ITEM_KINDS, type FeedbackId, type IsoDate, type ItemId, type SourceId } from '@shared/domain';
 
 export const isoDateSchema = z.custom<IsoDate>(
   (value) => typeof value === 'string' && !Number.isNaN(Date.parse(value)),
   'expected an ISO date',
 );
 
+/** Any parseable date, rewritten as UTC `toISOString()` so stored instants compare correctly as strings. */
+export const instantSchema = isoDateSchema.transform((value) => new Date(value).toISOString() as IsoDate);
+
 export const itemIdSchema = z.custom<ItemId>(
   (value) => typeof value === 'string' && /^[a-z-]+:.+/.test(value),
   'expected an item id',
+);
+
+export const feedbackIdSchema = z.custom<FeedbackId>(
+  (value) => typeof value === 'string' && value !== '',
+  'expected a feedback id',
 );
 
 const SOURCE_IDS = ['jira', 'slack', 'github'] as const satisfies readonly SourceId[];
