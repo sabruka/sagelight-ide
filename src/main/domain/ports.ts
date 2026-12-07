@@ -55,6 +55,11 @@ export interface Prioritizer {
   rank(items: readonly InboxItem[], feedback: readonly PriorityFeedback[], signal: AbortSignal): Promise<RankingResult>;
 }
 
+/** Read access to the current inbox, for areas that act on items (terminals, hand-offs). */
+export interface ItemLookup {
+  get(itemId: ItemId): InboxItem | null;
+}
+
 // ---------- Persistence ----------
 
 export interface StoredRefresh {

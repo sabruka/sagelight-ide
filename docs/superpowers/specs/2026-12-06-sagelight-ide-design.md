@@ -1,6 +1,6 @@
 # Sagelight IDE — Design
 
-Status: draft for approval · Date: 2026-12-06
+Status: approved; amended 2026-12-07 with session and hand-off features (§6.11–6.13) · Date: 2026-12-06
 
 ## 1. Intent
 
@@ -28,6 +28,7 @@ Why: work arrives on several channels at once, with no single prioritized view. 
 - Mobile or web builds.
 - Claude Code as an inbox source. Claude Code is only the engine: it runs the agents and the terminal sessions.
 - Auto-update, code signing and notarization. These are noted in §9 for later.
+- **Ship it** (an agent chain that takes a Jira ticket to a reviewed PR, writing to Jira and GitHub). Deferred to v2 so v1 stays read-only.
 
 ## 4. Anti-goals (failure even if it "works")
 
@@ -112,7 +113,7 @@ Each source runs on its own with a timeout. Its status (`idle | running | ok | e
 
 | Source | Mechanism | What it pulls |
 |---|---|---|
-| Jira | Claude Agent SDK `query()` limited to the Atlassian MCP tools; returns JSON validated with zod | Unresolved issues assigned to the owner, with priority, status, sprint and due date |
+| Jira | Claude Agent SDK `query()` limited to read-only Atlassian MCP tools; returns JSON validated with zod | Unresolved issues assigned to the owner, with priority, status, sprint and due date; plus **ready to pick up**: unassigned tickets in the first column of the owner's open sprint (`metadata.assignment = 'unassigned'`) |
 | Slack | Agent SDK `query()` limited to the Slack MCP tools; JSON validated with zod | DMs and @mentions from the last 7 days that the owner hasn't answered |
 | GitHub | `gh` CLI (`gh search prs/issues … --json`), no LLM | PRs awaiting the owner's review, the owner's open PRs with failing CI or changes requested, and issues assigned to the owner |
 
@@ -121,6 +122,8 @@ Why GitHub uses `gh`: it's deterministic, fast and free. The owner's GitHub MCP 
 MCP access: the Agent SDK loads the owner's Claude Code configuration (`settingSources: ['user']`), so it reuses the claude.ai Atlassian and Slack connectors that are already connected. **This must be confirmed by a spike in plan step 1.** Fallback: the owner configures local MCP servers (stdio/HTTP with tokens) under Settings, and the SDK gets them through `mcpServers`.
 
 Delivery order (so the spike's result never blocks v1): the GitHub source (via `gh`) ships first and works on its own. If the spike fails, the Jira and Slack sources show a **"needs setup"** chip linking to Settings → MCP servers, and the rest of the app works without them. New integrations are added later as new `ItemSource` classes.
+
+Refresh cadence: model-free sources (GitHub) auto-refresh every 5 minutes (`autoRefresh.free`). The Claude scouts and re-ranking cost about $0.45–0.70 per run (measured in the spike), so by default they run only on a manual Refresh (`autoRefresh.claude = null`, configurable). A free refresh re-ranks only when the item set changed; new items go to the heuristic position until the next Claude ranking. When a source fails, its **last good list stays** and the failure shows on its status chip.
 
 Auth: Claude calls use the owner's existing Claude Code login. If an `ANTHROPIC_API_KEY` is set in Settings, it takes precedence and is stored in the OS keychain via Electron `safeStorage`.
 
@@ -139,13 +142,13 @@ Auth: Claude calls use the owner's existing Claude Code login. If an `ANTHROPIC_
 3. A `PriorityFeedback` row is saved. The **Preferences** view lists every feedback entry; each can be turned off (`active=false`) or deleted.
 4. On the next refresh the prioritizer gets the active feedback as guidance. The model decides the final order, so the list is re-ranked; a bump is not a permanent pin. Each card's rationale should mention feedback when it was a factor.
 
-### 6.6a Local item state (dismiss / snooze)
+### 6.6a Local item state (park / snooze)
 
-- Card actions: **Done/Dismiss** (optional reason) and **Snooze until…** (presets: later today, tomorrow, next week, or a date).
-- Stored in an `item_state` table: `{itemId, state: 'dismissed'|'snoozed', until?, reason?, fingerprint, createdAt}`. `fingerprint` is a hash of the source fields that mean "something changed" (`updatedAt`, status, reply count).
-- A dismissed item comes back automatically when its fingerprint changes at the source. A snoozed item comes back once `until` passes (checked on each refresh and on a 1-minute timer).
-- Hidden items are **left out of ranking input**. A dismissal with a reason is also saved as `down` feedback, so the prioritizer learns from it.
-- The **Hidden** filter lists dismissed and snoozed items, each with a Restore button.
+- Card actions: **Park** ("waiting on something", optional reason) and **Snooze until…** (presets: later today, tomorrow, next week, or a date).
+- Stored in an `item_state` table: `{itemId, state: 'parked'|'snoozed', until?, reason?, fingerprint, createdAt}`. `fingerprint` is a hash of the source fields that mean "something changed" (`updatedAt`, status, reply count).
+- A parked item comes back automatically, flagged "changed", when its fingerprint changes at the source. A snoozed item comes back once `until` passes (checked on each refresh and on a 1-minute timer).
+- Hidden items are **left out of ranking input**. A park with a reason is also saved as `down` feedback, so the prioritizer learns from it.
+- The **Hidden** filter lists parked and snoozed items, each with a Restore button.
 
 ### 6.7 Agents folder
 
@@ -169,13 +172,41 @@ Auth: Claude calls use the owner's existing Claude Code login. If an `ANTHROPIC_
 - A bottom panel with tabs that can be resized and collapsed (VS Code style). New-tab menu: default shell (`$SHELL`, or PowerShell on Windows), `claude`, and custom commands saved in Settings.
 - Each inbox card has an **"Open in Claude"** action: a new tab runs `claude` with a starter prompt containing the item's title, link and summary.
 - Working directory for that tab: Settings keeps a **workspace map** of keys to local folders. The key is a GitHub `owner/repo` or a Jira project key (e.g. `org/repo → ~/git/repo`, `PLAT → ~/git/platform`). With no mapping, the app shows a folder picker once and saves the choice under that key. Plain shell tabs open in `$HOME`.
-- Terminals are killed on app quit. v1 does not persist sessions across restarts.
+- Working-directory resolution order: workspace map, then `<projectsDir>/<repo name>` if it exists, then a one-time folder picker.
+- **Briefs are written to a file** under `<userData>/briefs/` and the session is spawned with an argv array naming that file. Text from Jira, Slack or GitHub is never passed through a shell.
+- Terminals are killed on app quit. Claude sessions can be resumed afterwards (§6.11).
+
+### 6.11 Sessions sidebar and status
+
+- Every terminal is a **session**. A sessions list (left, under the nav) shows each one with its status: `working`, `needs-you`, `stopped` (with the `done:` / `blocked:` / `needs-decision:` / `failed:` line), or `exited`.
+- Status comes from Claude Code hooks, not screen scraping. Claude sessions are launched with `--settings <file>` that registers `UserPromptSubmit`, `PreToolUse`, `Notification` and `Stop` hooks. Each hook runs a tiny bundled script that appends `{terminalId, event, claudeSessionId, ts}` to `<userData>/sessions/<terminalId>.jsonl`. The main process watches that folder and runs a small state machine per session.
+- On `Stop`, the last assistant line is read from the transcript path the hook provides. Sessions Sagelight starts are told (in the brief) to end with one line starting `done:`, `blocked:`, `needs-decision:`, `failed:` or `quiet:`.
+- **Past sessions**: finished Claude sessions are recorded (SQLite `sessions` table) and listed below the live ones. Resume runs `claude --resume <claudeSessionId>` in the original cwd.
+
+### 6.12 Hand-offs
+
+Each item has a **Hand off** menu that starts a Claude session that works on its own, shown in the sessions list like any other:
+
+| Hand-off | On | Where it runs | Permissions |
+|---|---|---|---|
+| Investigate it | any item | the repo folder (cwd resolution above) | read-only tools; reports findings |
+| Review it | GitHub PR | a fresh `git worktree` under `<userData>/worktrees/` on the PR branch | may run tests; told not to commit, push or post |
+| Try to get checks passing | GitHub PR (failing CI) | a fresh worktree | may edit and run tests locally; told not to commit, push or post |
+
+The worktree is removed when the session is closed, unless it has uncommitted changes, in which case the session row offers "Remove worktree".
+
+### 6.13 Alerts
+
+- When a session moves to `needs-you`, or stops with `done` / `blocked` / `needs-decision` / `failed`, the app shows an OS notification whose body is the one-line reason. `quiet:` raises nothing.
+- The Dock/taskbar badge counts sessions in `needs-you` or `needs-decision`. Clicking a notification focuses that session.
+- Toggle: `settings.notifications`. Costs nothing: it reads hook output, with no model calls.
 
 ### 6.9 Persistence
 
 - SQLite via `better-sqlite3` in the app data dir. Tables: `items` (latest snapshot per id), `rankings` (per refresh run), `refresh_runs` (time, per-source status), `feedback`, `item_state`.
 - The inbox shows the last ranking at startup, so the app is useful before a refresh finishes.
 - Settings are kept with `electron-store`; secrets go through `safeStorage`.
+- `sessions` table: past Claude sessions for resume (§6.11).
 
 ### 6.10 UI layout
 
@@ -194,7 +225,7 @@ Auth: Claude calls use the owner's existing Claude Code login. If an `ANTHROPIC_
 │     │ $ _                                                │
 └─────┴────────────────────────────────────────────────────┘
 ```
-Filters across the top of the inbox: kind (Jira / Slack / GitHub), horizon (short / long) and Hidden. Card actions: ↑ ↓ · Done · Snooze · Open in Claude · Open link.
+Filters across the top of the inbox: kind (Jira / Slack / GitHub), horizon (short / long) and Hidden. Card actions: ↑ ↓ · Park · Snooze · Start (Open in Claude) · Hand off ▾ · Open link. The left column holds the nav plus the sessions list with status dots.
 
 ## 7. Tooling and repo layout (builder's defaults, stated)
 
@@ -233,7 +264,8 @@ Filters across the top of the inbox: kind (Jira / Slack / GitHub), horizon (shor
 - SOLID principles throughout.
 - Sources: GitHub, Jira, Slack. Claude Code is the engine only, not an inbox source.
 - A prioritized inbox, bumping up and down with reasons that feed the agent, terminal panes for apps and Claude sessions, and a customizable sub-agent folder.
-- Local Done/Dismiss and Snooze (§6.6a). More integrations get added over time.
+- Local Park and Snooze (§6.6a). More integrations get added over time.
+- Feature set: sessions with status, hand-offs, alerts, park, ready-to-pick-up, free auto-refresh. Ship it is deferred to v2 (builder's call while the owner's answer is pending).
 
 ## 11. Builder's calls (owner may override)
 
@@ -243,7 +275,8 @@ Filters across the top of the inbox: kind (Jira / Slack / GitHub), horizon (shor
 - The agents folder lives in the app data dir (configurable), not "./AGENTS.md". An installed app has no meaningful `./`.
 - If the connector spike fails, ship GitHub first; Jira and Slack show "needs setup" and accept local MCP config (§6.4).
 - The workspace map plus a remembered folder picker for "Open in Claude" (§6.8).
-- Dismiss returns an item when its source fingerprint changes. Dismiss reasons also count as feedback.
+- Park returns an item when its source fingerprint changes. Park reasons also count as feedback.
+- Claude scouts and ranking default to manual refresh because of per-run cost; GitHub auto-refreshes every 5 minutes.
 - Source scopes in §6.4, model defaults in §6.5, and everything in §7.
 
 ## 12. Left to the builder
