@@ -25,6 +25,13 @@ describe('PersistentSettingsStore', () => {
     expect(new PersistentSettingsStore(mapStore(), cipher()).get()).toEqual(DEFAULT_SETTINGS);
   });
 
+  it('hides sessions unless settings.json switches them on', () => {
+    expect(DEFAULT_SETTINGS.sessionsEnabled).toBe(false);
+    expect(
+      new PersistentSettingsStore(mapStore({ settings: { sessionsEnabled: true } }), cipher()).get().sessionsEnabled,
+    ).toBe(true);
+  });
+
   it('persists updates for the next launch', () => {
     const kv = mapStore();
     new PersistentSettingsStore(kv, cipher()).update({
@@ -161,10 +168,11 @@ describe('PersistentSettingsStore', () => {
     const store = new PersistentSettingsStore(kv, cipher());
 
     const { agentsDir: _unread, ...kept } = stored;
-    expect(store.get()).toEqual({ ...kept, hasApiKey: false });
+    // A file from before sessions were hidden has no sessionsEnabled, so they read as hidden.
+    expect(store.get()).toEqual({ ...kept, sessionsEnabled: false, hasApiKey: false });
 
     store.update({ notifications: false });
-    expect(kv.data.get('settings')).toEqual({ ...kept, notifications: false });
+    expect(kv.data.get('settings')).toEqual({ ...kept, sessionsEnabled: false, notifications: false });
   });
 
   it('falls back to the defaults for each corrupt newer setting and keeps the rest', () => {

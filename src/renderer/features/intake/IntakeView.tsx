@@ -13,14 +13,14 @@ import { focusGroups, shownEntries, shownGroups, showsGroupHeaders, type ShownGr
 import { FocusBar } from './FocusBar';
 import { IntakeHeader } from './IntakeHeader';
 import { IntakeRow, type RowActions, type RowNotice, type RowPanel } from './IntakeRow';
-import { HANDOFFS, offersStart } from './item-sessions';
+import { HANDOFFS, sessionControls } from './item-sessions';
 import { KeyHints } from './KeyHints';
 import { commandForKey, type IntakeCommand } from './keymap';
 import { offersMerge } from './merge';
 import { GROUP_PRESENTATION } from './presentation';
 import { countHidden, DEFAULT_FILTERS, isHidden, selectVisibleEntries, type IntakeFilters } from './selectors';
 import { toIsoDate } from './snooze';
-import { useCollapsedGroups, useFocus } from './useListSetting';
+import { useCollapsedGroups, useFocus, useSessionsEnabled } from './useListSetting';
 import { useIntakeSnapshot } from './useIntakeSnapshot';
 
 /** Size for sessions started from Intake; the terminal window refits each one when it attaches. */
@@ -39,6 +39,7 @@ export function IntakeView({ navigate }: ViewProps) {
   const { state, retry } = useIntakeSnapshot();
   const focus = useFocus();
   const collapsed = useCollapsedGroups();
+  const sessionsEnabled = useSessionsEnabled();
   if (state.status === 'error') {
     return (
       <>
@@ -63,6 +64,7 @@ export function IntakeView({ navigate }: ViewProps) {
       snapshot={state.value}
       focus={{ ...focus, value: focus.value }}
       collapsed={{ ...collapsed, value: collapsed.value }}
+      sessionsEnabled={sessionsEnabled}
       navigate={navigate}
     />
   );
@@ -75,9 +77,10 @@ interface IntakeProps extends ViewProps {
   snapshot: IntakeSnapshot;
   focus: Loaded<ReturnType<typeof useFocus>>;
   collapsed: Loaded<ReturnType<typeof useCollapsedGroups>>;
+  sessionsEnabled: boolean;
 }
 
-function Intake({ snapshot, focus, collapsed, navigate }: IntakeProps) {
+function Intake({ snapshot, focus, collapsed, sessionsEnabled, navigate }: IntakeProps) {
   const now = useNow();
   const [filters, setFilters] = useState<IntakeFilters>(DEFAULT_FILTERS);
   const [selectedId, setSelectedId] = useState<ItemId | null>(null);
@@ -226,7 +229,7 @@ function Intake({ snapshot, focus, collapsed, navigate }: IntakeProps) {
       if (selected && offersMerge(selected.item)) openOnSelected({ kind: 'merge' });
     },
     start: () => {
-      if (selected && offersStart(selected.item)) actions.start(selected);
+      if (selected && sessionControls(selected.item, sessionsEnabled).start) actions.start(selected);
     },
     open: onSelected(actions.openLink),
     refresh,
@@ -290,6 +293,7 @@ function Intake({ snapshot, focus, collapsed, navigate }: IntakeProps) {
                       busy={busyId === id}
                       notice={notice?.itemId === id ? notice : null}
                       now={now}
+                      sessionsEnabled={sessionsEnabled}
                       actions={actions}
                     />
                   );
@@ -299,7 +303,7 @@ function Intake({ snapshot, focus, collapsed, navigate }: IntakeProps) {
           </ul>
         )}
       </div>
-      <KeyHints />
+      <KeyHints sessionsEnabled={sessionsEnabled} />
     </div>
   );
 }

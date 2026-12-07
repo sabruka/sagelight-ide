@@ -16,5 +16,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   onCall: { channels: ['ask-grownups-growth-squad'], teams: [] },
   // An org account that approves PRs on its own; the owner wants a person's approval before a PR reads as ready.
   ignoredReviewers: ['wott-pr-approver'],
+  sessionsEnabled: false,
   hasApiKey: false,
 };

@@ -14,13 +14,14 @@ const HINTS: readonly { commands: readonly [IntakeCommand, ...IntakeCommand[]]; 
   { commands: ['refresh'] },
 ];
 
-export function KeyHints() {
+/** Start's hint shows only while sessions are enabled. */
+export function KeyHints({ sessionsEnabled }: { sessionsEnabled: boolean }) {
   return (
     <footer
       aria-label="Keyboard shortcuts"
       className="flex h-7 shrink-0 items-center gap-4 overflow-hidden border-t border-line-soft bg-panel px-4 text-micro whitespace-nowrap text-fg-faint"
     >
-      {HINTS.map(({ commands, label }) => (
+      {HINTS.filter(({ commands }) => sessionsEnabled || !commands.includes('start')).map(({ commands, label }) => (
         <span key={commands.join()} className="flex items-center gap-1">
           {commands.map((command) => (
             <Kbd key={command}>{shortcutKey(command)}</Kbd>
