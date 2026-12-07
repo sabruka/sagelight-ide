@@ -46,9 +46,12 @@
     --kind-issue: hsl(30 100% 64%);
 
     --glow: 0 0 4px color-mix(in srgb, var(--fg) 40%, transparent);
+    --scanlines: repeating-linear-gradient(to bottom, transparent 0 2px, rgb(0 0 0 / 0.16) 2px 3px);
+    --vignette: radial-gradient(ellipse at center, transparent 62%, rgb(0 0 0 / 0.45) 100%);
     text-shadow: var(--glow);
   }
 
+  :scope,
   * {
     border-radius: 0;
   }
@@ -78,22 +81,23 @@
     box-shadow: var(--glow);
   }
 
-  /* the tube: scanlines and a vignette, and a faint bar rolling down the screen */
+  /* the tube: scanlines and a vignette over the screen, and on the app a faint bar rolling down it */
   body::after,
-  [data-screen]::after {
+  :scope[data-screen]::after {
     content: '';
-    position: fixed;
+    position: absolute;
     inset: 0;
     z-index: 50;
     pointer-events: none;
+    background: var(--scanlines), var(--vignette);
+  }
+  body::after {
+    position: fixed;
     background:
       linear-gradient(to bottom, transparent, hsl(135 100% 60% / 0.035) 50%, transparent) 0 -30vh / 100% 30vh no-repeat,
-      repeating-linear-gradient(to bottom, transparent 0 2px, rgb(0 0 0 / 0.16) 2px 3px),
-      radial-gradient(ellipse at center, transparent 62%, rgb(0 0 0 / 0.45) 100%);
+      var(--scanlines),
+      var(--vignette);
     animation: future-roll 9s linear infinite;
-  }
-  [data-screen]::after {
-    position: absolute;
   }
 }
 
@@ -115,12 +119,11 @@
 @media (prefers-reduced-motion: reduce) {
   @scope ([data-theme='future']) to ([data-theme]) {
     body::after,
-    [data-screen]::after,
     .font-brand::after {
       animation: none;
     }
     body::after,
-    [data-screen]::after {
+    :scope[data-screen]::after {
       background: none;
     }
   }
