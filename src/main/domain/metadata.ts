@@ -14,6 +14,14 @@ export type GithubPrMetadata = {
   reviewDecision: ReviewDecision | null;
   draft: boolean;
   comments: number;
+  /** Comma-separated logins whose latest review approves. */
+  approvedBy: string;
+  approvals: number;
+  /** GitHub's `mergeStateStatus`, lowercased: clean, blocked, behind, dirty, unstable, has_hooks, draft or unknown. */
+  mergeState: string;
+  /** The repo's allowed merge methods, comma-separated in MERGE_METHODS order. */
+  mergeMethods: string;
+  baseRef: string;
 };
 
 export type GithubIssueMetadata = {

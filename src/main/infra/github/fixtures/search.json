@@ -8,12 +8,26 @@
           "url": "https://github.com/acme/billing/pull/412",
           "updatedAt": "2026-12-05T18:52:20Z",
           "body": "<!-- template: describe the change -->\n## Summary\n\nAdds a **retry budget** so the exporter stops hammering the [ledger API](https://example.test/ledger) during outages.\n\n## Testing\n\nUnit tests.",
+          "state": "OPEN",
           "isDraft": false,
           "reviewDecision": null,
-          "repository": { "nameWithOwner": "acme/billing" },
+          "mergeStateStatus": "BLOCKED",
+          "baseRefName": "main",
+          "repository": {
+            "nameWithOwner": "acme/billing",
+            "squashMergeAllowed": true,
+            "mergeCommitAllowed": true,
+            "rebaseMergeAllowed": false
+          },
           "author": { "login": "dana-invented" },
           "comments": { "totalCount": 2 },
-          "commits": { "nodes": [{ "commit": { "statusCheckRollup": { "state": "FAILURE" } } }] }
+          "commits": { "nodes": [{ "commit": { "statusCheckRollup": { "state": "FAILURE" } } }] },
+          "latestOpinionatedReviews": {
+            "nodes": [
+              { "state": "APPROVED", "submittedAt": "2026-12-05T17:00:00Z", "author": { "login": "sam-invented" } },
+              { "state": "DISMISSED", "submittedAt": "2026-12-05T18:00:00Z", "author": { "login": "kim-invented" } }
+            ]
+          }
         }
       ]
     },
@@ -25,12 +39,26 @@
           "url": "https://github.com/acme/web/pull/88",
           "updatedAt": "2026-12-06T09:15:00Z",
           "body": "Caches flag lookups for the life of a request.",
+          "state": "OPEN",
           "isDraft": false,
           "reviewDecision": "APPROVED",
-          "repository": { "nameWithOwner": "acme/web" },
+          "mergeStateStatus": "CLEAN",
+          "baseRefName": "main",
+          "repository": {
+            "nameWithOwner": "acme/web",
+            "squashMergeAllowed": true,
+            "mergeCommitAllowed": false,
+            "rebaseMergeAllowed": true
+          },
           "author": { "login": "owner-invented" },
           "comments": { "totalCount": 0 },
-          "commits": { "nodes": [{ "commit": { "statusCheckRollup": { "state": "SUCCESS" } } }] }
+          "commits": { "nodes": [{ "commit": { "statusCheckRollup": { "state": "SUCCESS" } } }] },
+          "latestOpinionatedReviews": {
+            "nodes": [
+              { "state": "APPROVED", "submittedAt": "2026-12-06T08:00:00Z", "author": { "login": "alex-invented" } },
+              { "state": "APPROVED", "submittedAt": "2026-12-06T09:00:00Z", "author": { "login": "robin-invented" } }
+            ]
+          }
         },
         {
           "number": 91,
@@ -38,12 +66,29 @@
           "url": "https://github.com/acme/web/pull/91",
           "updatedAt": "2026-12-04T16:00:00Z",
           "body": null,
+          "state": "OPEN",
           "isDraft": true,
           "reviewDecision": "CHANGES_REQUESTED",
-          "repository": { "nameWithOwner": "acme/web" },
+          "mergeStateStatus": "DIRTY",
+          "baseRefName": "main",
+          "repository": {
+            "nameWithOwner": "acme/web",
+            "squashMergeAllowed": true,
+            "mergeCommitAllowed": false,
+            "rebaseMergeAllowed": true
+          },
           "author": { "login": "owner-invented" },
           "comments": { "totalCount": 5 },
-          "commits": { "nodes": [{ "commit": { "statusCheckRollup": null } }] }
+          "commits": { "nodes": [{ "commit": { "statusCheckRollup": null } }] },
+          "latestOpinionatedReviews": {
+            "nodes": [
+              {
+                "state": "CHANGES_REQUESTED",
+                "submittedAt": "2026-12-04T15:00:00Z",
+                "author": { "login": "alex-invented" }
+              }
+            ]
+          }
         }
       ]
     },
