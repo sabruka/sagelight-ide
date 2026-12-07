@@ -33,12 +33,18 @@ const issueSchema = z.object({
 
 const outputSchema = z.object({ issues: z.array(issueSchema) });
 
+/**
+ * A sprint's first column can hold dozens of unassigned tickets (41 in the owner's live run, which took 87 s of the
+ * 90 s budget). A short, priority-ordered list keeps the run fast and the inbox about the owner's own work.
+ */
+const READY_LIMIT = 10;
+
 const prompt = (today: string) => `Today is ${today}.
 
 Find the Jira work that needs the owner's attention, in two groups:
 
 1. Unresolved issues assigned to the owner. Set "assignment" to "assigned".
-2. Ready to pick up: unassigned issues in the first column (the "To Do" status category) of the owner's open sprint. Find that sprint from the owner's assigned issues (\`sprint in openSprints()\`), then search it, for example \`sprint = <id> AND assignee is EMPTY AND statusCategory = "To Do"\`. Set "assignment" to "unassigned". Skip this group when the owner has no open sprint.
+2. Ready to pick up: unassigned issues in the first column (the "To Do" status category) of the owner's open sprint. Find that sprint from the owner's assigned issues (\`sprint in openSprints()\`), then search it, for example \`sprint = <id> AND assignee is EMPTY AND statusCategory = "To Do"\`. Set "assignment" to "unassigned". List at most ${READY_LIMIT}, highest priority first. Skip this group when the owner has no open sprint.
 
 For each issue give the key exactly as Jira returns it and the base URL of its site. Answer with the structured output only.`;
 
@@ -87,6 +93,8 @@ export class ClaudeJiraSource implements ItemSource {
       },
       outputSchema,
     );
-    return [...new Map(output.issues.map((issue) => [issue.key, toItem(issue)])).values()];
+    const assigned = output.issues.filter((issue) => issue.assignment === 'assigned');
+    const ready = output.issues.filter((issue) => issue.assignment === 'unassigned').slice(0, READY_LIMIT);
+    return [...new Map([...assigned, ...ready].map((issue) => [issue.key, toItem(issue)])).values()];
   }
 }
