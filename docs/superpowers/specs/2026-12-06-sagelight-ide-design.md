@@ -18,7 +18,7 @@ Why: work arrives on several channels at once, with no single prioritized view. 
 6. A **terminal panel** with tabs that can run a shell, `claude`, or any command.
 7. An **`agents/` folder** of markdown sub-agent definitions that the owner can create and edit, in-app or in any editor. The prioritizer itself is one of these files, so the owner can rewrite how ranking works.
 8. Code built on **SOLID** principles (see §6).
-9. Infrastructure that builds installers for all three OSes from one CI pipeline.
+9. A local `make publish` that builds installers for all three OSes from the owner's Mac, with no paid CI.
 
 ## 3. Non-goals (v1)
 
@@ -253,13 +253,14 @@ Filters across the top of the inbox: kind (Jira / Slack / GitHub), horizon (shor
 ## 9. Infrastructure and distribution
 
 - `electron-builder` targets: macOS `.dmg` (arm64 + x64), Windows NSIS `.exe` (x64), Linux AppImage + `.deb` (x64).
-- GitHub Actions: a matrix on `macos-latest`, `windows-latest` and `ubuntu-latest` runs lint, tests and package. On a `v*` tag, a release job uploads the installers to GitHub Releases.
+- **No CI pipelines** (owner's call: they cost money). Distribution is local: `make publish` on the owner's Mac builds every installer into `dist/`. macOS builds natively. Windows is cross-built from macOS using the bundled win32 prebuilds and no Wine. Linux builds inside a local Docker container, because node-pty ships no Linux prebuild. `make check` runs typecheck, lint and tests locally.
 - Runtime prerequisites: none for the app itself. Claude features need Claude Code logged in (or an API key in Settings); GitHub needs `gh` logged in. Settings shows a prerequisites checklist with fix-it hints.
 - Later (not v1): code signing, macOS notarization, `electron-updater` auto-update.
 
 ## 10. Decided by the owner
 
 - Standalone desktop app for macOS, Windows and Linux.
+- No CI pipelines; local `make publish` builds every target.
 - Electron (on recommendation).
 - SOLID principles throughout.
 - Sources: GitHub, Jira, Slack. Claude Code is the engine only, not an inbox source.
