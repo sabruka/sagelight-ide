@@ -94,6 +94,28 @@ test('the selection survives a relaunch', async () => {
   expect((await page.evaluate(() => window.sagelight.settings.get())).focus).toEqual(['features', 'support']);
 });
 
+test('clicking a group header collapses it, j skips its rows, and it stays collapsed after a relaunch', async () => {
+  const header = (name: string) => inboxList().getByRole('button', { name, exact: true });
+  const current = inboxList().locator('li[aria-current="true"]');
+  await header('Support').click();
+
+  await expect(header('Support')).toHaveAttribute('aria-expanded', 'false');
+  await expect(header('Features')).toHaveAttribute('aria-expanded', 'true');
+  await expect.poll(listed).toEqual(['# Features', ISSUE, '# Support', '# Everything else', OWN_PR, DRAFT]);
+  await expect(current).toHaveAttribute('aria-label', ISSUE);
+  await page.keyboard.press('j');
+  await expect(current).toHaveAttribute('aria-label', OWN_PR);
+
+  await app.close();
+  await launch();
+
+  await expect.poll(listed).toEqual(['# Features', ISSUE, '# Support', '# Everything else', OWN_PR, DRAFT]);
+  expect((await page.evaluate(() => window.sagelight.settings.get())).collapsedGroups).toEqual(['support']);
+
+  await header('Support').click();
+  await expect.poll(listed).toEqual(['# Features', ISSUE, '# Support', REVIEW, '# Everything else', OWN_PR, DRAFT]);
+});
+
 test('the Settings On-Call inputs save channels without their # and teams, and alerts then run', async () => {
   await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Settings' }).click();
   const section = page.getByRole('region', { name: 'On-Call' });

@@ -531,6 +531,7 @@ export const seedSettings = (scenario: FakeScenario): AppSettings => ({
         ],
   theme: 'default',
   focus: [],
+  collapsedGroups: [],
   onCall:
     scenario === 'first-run'
       ? { channels: ['ask-grownups-growth-squad'], teams: [] }

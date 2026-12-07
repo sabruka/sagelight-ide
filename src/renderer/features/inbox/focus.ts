@@ -53,3 +53,18 @@ export function focusGroups(entries: readonly InboxEntry[], selected: readonly F
 
 /** Headers only help when something was pulled up; a lone "everything else" group needs none. */
 export const showsGroupHeaders = (groups: readonly FocusGroup[]): boolean => groups.some((g) => g.id !== 'rest');
+
+export interface ShownGroup extends FocusGroup {
+  /** The header shows; the rows do not. */
+  collapsed: boolean;
+}
+
+/** `groups` as the list draws them. A group collapses by its header, so without headers none is collapsed. */
+export function shownGroups(groups: readonly FocusGroup[], collapsed: readonly InboxGroupId[]): ShownGroup[] {
+  const headers = showsGroupHeaders(groups);
+  return groups.map((group) => ({ ...group, collapsed: headers && collapsed.includes(group.id) }));
+}
+
+/** The rows the list shows and j/k walk, top to bottom: every row outside a collapsed group. */
+export const shownEntries = (groups: readonly ShownGroup[]): InboxEntry[] =>
+  groups.flatMap((group) => (group.collapsed ? [] : group.entries));
