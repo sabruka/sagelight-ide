@@ -74,6 +74,44 @@ for (const theme of ['default', 'fantasy', 'future']) {
   }
 }
 
+/** Selects a row by clicking its rank, clear of the title (which toggles details). */
+const selectRow = (page, title) => page.getByRole('listitem', { name: title }).click({ position: { x: 12, y: 10 } });
+
+/** Merging a PR, and the approvers on an approved one, in the default and future themes. */
+const MERGE_VIEWS = {
+  menu: async (page) => {
+    await selectRow(page, 'Debounce the search box on the orders page');
+    await page.keyboard.press('m');
+    await page.getByRole('menu', { name: 'Merge' }).waitFor();
+  },
+  confirm: async (page) => {
+    await selectRow(page, 'Debounce the search box on the orders page');
+    await page.keyboard.press('m');
+    await page.getByRole('menuitem', { name: 'Squash and merge' }).click();
+    await page.getByRole('group', { name: 'Confirm merge' }).waitFor();
+  },
+  blocked: async (page) => {
+    await selectRow(page, 'Bump the Terraform AWS provider to 6.x');
+    await page.keyboard.press('m');
+    await page.getByRole('menu', { name: 'Merge' }).waitFor();
+  },
+  approvers: async (page) => {
+    await selectRow(page, 'Add a retry budget to the webhook dispatcher');
+    await page.keyboard.press(' ');
+  },
+};
+for (const theme of ['default', 'future']) {
+  for (const [view, arrange] of Object.entries(MERGE_VIEWS)) {
+    SHOTS[`merge/${theme}-${view}`] = async (page) => {
+      await pickTheme(page, theme);
+      await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Inbox' }).click();
+      await page.getByRole('list', { name: 'Inbox items' }).waitFor();
+      await arrange(page);
+      await page.evaluate(() => document.fonts.ready);
+    };
+  }
+}
+
 const server = await createServer({
   configFile: resolve(import.meta.dirname, 'vite.config.mjs'),
   server: { port: 5198, strictPort: false },
@@ -84,7 +122,7 @@ const url = server.resolvedUrls.local[0];
 const browser = await chromium.launch({ headless: true });
 
 try {
-  mkdirSync(resolve(outDir, 'themes'), { recursive: true });
+  for (const dir of ['themes', 'merge']) mkdirSync(resolve(outDir, dir), { recursive: true });
   const page = await browser.newPage({ viewport: VIEWPORT });
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
