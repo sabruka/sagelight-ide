@@ -1,6 +1,7 @@
-import { app, BrowserWindow, shell } from 'electron';
+import { app, BrowserWindow } from 'electron';
 import { join } from 'node:path';
 import { compose } from './composition';
+import { desktop } from './platform/desktop';
 import { runSelftest, selftestRequested } from './selftest';
 
 // Lets e2e runs and selftests use a throwaway profile instead of the owner's real data.
@@ -32,7 +33,7 @@ function createWindow(): BrowserWindow {
 
   if (!background) win.once('ready-to-show', () => win.show());
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//.test(url)) void shell.openExternal(url);
+    if (/^https?:\/\//.test(url)) void desktop.openExternal(url);
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (event) => event.preventDefault());
