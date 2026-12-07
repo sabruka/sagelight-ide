@@ -2,7 +2,6 @@
 // How to run it: README.md in this folder. Nothing here opens a browser, a folder or a terminal.
 
 import type {
-  AgentFile,
   BumpDirection,
   FeedbackId,
   InboxItem,
@@ -23,8 +22,6 @@ import { mergeAvailability, offersClose } from '../features/inbox/merge';
 import {
   refreshedEntries,
   seed,
-  SEED_AGENTS_DIR,
-  seedAgentFiles,
   seedPastSessions,
   seedPrerequisites,
   seedSettings,
@@ -75,27 +72,6 @@ const toRow = (entry: SeedEntry): Row => ({
   changedSincePark: entry.changedSincePark,
 });
 
-/** Just enough front matter parsing to show valid and invalid files. */
-function parseAgent(fileName: string, content: string): AgentFile {
-  const path = `${SEED_AGENTS_DIR}/${fileName}`;
-  const [, frontMatter, body = ''] = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(content) ?? [];
-  if (frontMatter === undefined) return { valid: false, fileName, path, content, error: 'missing front matter' };
-  const field = (key: string) => new RegExp(`^${key}:\\s*(.+)$`, 'm').exec(frontMatter)?.[1]?.trim() ?? null;
-  const name = field('name');
-  const description = field('description');
-  if (!name || !description) {
-    return { valid: false, fileName, path, content, error: 'front matter needs name and description' };
-  }
-  const tools = (field('tools') ?? '').split(',').map((tool) => tool.trim());
-  return {
-    valid: true,
-    fileName,
-    path,
-    content,
-    definition: { name, description, tools: tools.filter(Boolean), model: field('model'), prompt: body.trim() },
-  };
-}
-
 function profileTitle(profile: TerminalProfile): string {
   switch (profile.kind) {
     case 'shell':
@@ -124,16 +100,12 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
   /** Merged and closed PRs stay gone after a refresh, as they do on GitHub. */
   const gone = new Set<ItemId>();
   let settings = seedSettings(scenario);
-  const agentFiles = new Map(
-    seedAgentFiles().map(({ fileName, content }) => [fileName, parseAgent(fileName, content)]),
-  );
   const sessions = new Map<TerminalId, TerminalSession>();
   const pastSessions = seedPastSessions(clock());
   let sequence = 0;
 
   const snapshots = emitter<InboxSnapshot>();
   const terminalEvents = emitter<TerminalEvent>();
-  const agentEvents = emitter<readonly AgentFile[]>();
 
   const row = (id: ItemId): Row => {
     const found = rows.get(id);
@@ -264,8 +236,6 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
     return session;
   }
 
-  const publishAgents = () => agentEvents.emit([...agentFiles.values()]);
-
   return {
     inbox: {
       getSnapshot: () => reply(snapshot()),
@@ -284,17 +254,6 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
           move(itemId, direction, toEdge);
           addFeedback(itemId, direction, reason);
           update(itemId, { changedSincePark: false });
-          publish();
-        }),
-      list: () => reply(feedback),
-      setActive: (id, active) =>
-        act(() => {
-          feedback = feedback.map((entry) => (entry.id === id ? { ...entry, active } : entry));
-          publish();
-        }),
-      remove: (id) =>
-        act(() => {
-          feedback = feedback.filter((entry) => entry.id !== id);
           publish();
         }),
     },
@@ -366,24 +325,6 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
           terminalEvents.emit({ type: 'exit', id, exitCode: 0 });
         }),
       onEvent: terminalEvents.on,
-    },
-    agents: {
-      list: () => reply([...agentFiles.values()]),
-      save: async ({ fileName, content }) => {
-        const file = parseAgent(fileName, content);
-        await act(() => {
-          agentFiles.set(fileName, file);
-          publishAgents();
-        });
-        return structuredClone(file);
-      },
-      remove: (fileName) =>
-        act(() => {
-          agentFiles.delete(fileName);
-          publishAgents();
-        }),
-      revealFolder: () => act(() => console.info('[fake api] would reveal', SEED_AGENTS_DIR)),
-      onChanged: agentEvents.on,
     },
     settings: {
       get: () => reply(settings),

@@ -2,7 +2,7 @@
 
 `fake-api.ts` is a complete in-memory `SagelightApi` seeded with invented data (`seed.ts`). It lets you work on
 the UI in a normal browser tab with no Electron, no main process and no accounts. Nothing in it opens a browser,
-a folder or a terminal: `openExternal` and `revealFolder` only log to the console, and terminals echo what you type.
+a folder or a terminal: `openExternal` only logs to the console, and terminals echo what you type.
 
 `api.ts` exports the fake when `import.meta.env.VITE_FAKE_API === '1'`. Production builds never set it, so the fake
 is tree-shaken out.
@@ -35,7 +35,7 @@ To run the fake inside Electron instead, start `electron-vite dev` with `VITE_FA
 ```sh
 node src/renderer/dev/screenshots.mjs            # every shot
 node src/renderer/dev/screenshots.mjs settings   # just one
-node src/renderer/dev/screenshots.mjs themes     # Inbox, Settings and Agents in each theme
+node src/renderer/dev/screenshots.mjs themes     # Inbox and Settings in each theme
 node src/renderer/dev/screenshots.mjs focus      # every focus on, Features collapsed; Settings → GitHub, Support, On-Call
 ```
 

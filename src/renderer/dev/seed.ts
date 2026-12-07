@@ -552,32 +552,6 @@ export const seedSettings = (scenario: FakeScenario): AppSettings => ({
   hasApiKey: false,
 });
 
-export const SEED_AGENTS_DIR = '/Users/you/Library/Application Support/Sagelight/agents';
-
-/** Agent files as they sit on disk; the fake parses them. The last one is invalid on purpose. */
-export const seedAgentFiles = (): { fileName: string; content: string }[] => [
-  {
-    fileName: 'prioritizer.md',
-    content: '---\nname: prioritizer\ndescription: Ranks the inbox\nmodel: claude-opus-5-5\n---\nRank every item.\n',
-  },
-  {
-    fileName: 'jira-scout.md',
-    content:
-      '---\nname: jira-scout\ndescription: Finds Jira work that needs my attention\ntools: mcp__atlassian__search\nmodel: claude-sonnet-5-5\n---\nFind unresolved issues assigned to the owner.\n',
-  },
-  {
-    fileName: 'slack-scout.md',
-    content:
-      '---\nname: slack-scout\ndescription: Finds Slack messages I have not answered\ntools: mcp__slack__search\nmodel: claude-sonnet-5-5\n---\nFind DMs and mentions from the last 7 days.\n',
-  },
-  {
-    fileName: 'alert-scout.md',
-    content:
-      "---\nname: alert-scout\ndescription: Finds monitors, incidents and errors that need my team\ntools: mcp__datadog__search_monitors, mcp__sentry__search_issues\nmodel: claude-sonnet-5-5\n---\nFind alerts for the owner's teams.\n",
-  },
-  { fileName: 'release-notes.md', content: '---\nname: release-notes\n---\nDraft release notes.\n' },
-];
-
 export const seedPrerequisites = (): Prerequisite[] => [
   { id: 'claude', ok: true, detail: 'version 2.4.1, logged in', fixHint: null },
   { id: 'gh', ok: false, detail: 'gh is installed but not logged in', fixHint: 'gh auth login' },
