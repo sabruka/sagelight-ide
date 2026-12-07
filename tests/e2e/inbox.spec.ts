@@ -1,27 +1,32 @@
-// The inbox end to end, in background mode with a throwaway profile. GitHub comes from the real, logged-in `gh`.
-// SAGELIGHT_CLAUDE=off keeps Claude Code out, so Jira and Slack fail fast and ranking falls back to the heuristic.
+// The inbox end to end, in background mode with a throwaway profile. Offline and free on any machine:
+// a fake `gh` first on PATH serves the invented GitHub fixture, and SAGELIGHT_CLAUDE=off keeps Claude Code out,
+// so Jira and Slack fail fast and ranking falls back to the heuristic.
 
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import Database from 'better-sqlite3';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import type { InboxSnapshot, ItemId } from '@shared/domain';
 
 const root = join(import.meta.dirname, '..', '..');
+const fixture = join(root, 'src', 'main', 'infra', 'github', 'fixtures', 'search.json');
 const REASON = 'e2e: invented reason';
+let scratch: string;
 let userData: string;
 let app: ElectronApplication;
 let page: Page;
 
-// When the e2e sandbox hides the owner's HOME, point gh at its real config so it stays logged in.
-const realHome = process.env.SAGELIGHT_REAL_HOME;
-const ghConfig: Record<string, string> = realHome ? { GH_CONFIG_DIR: join(realHome, '.config', 'gh') } : {};
-
 async function launch(): Promise<void> {
+  const fakeBin = join(scratch, 'bin');
   app = await electron.launch({
     args: [root],
-    env: { ...process.env, ...ghConfig, SAGELIGHT_USER_DATA: userData, SAGELIGHT_CLAUDE: 'off' },
+    env: {
+      ...process.env,
+      PATH: `${fakeBin}${delimiter}${process.env.PATH ?? ''}`,
+      SAGELIGHT_USER_DATA: userData,
+      SAGELIGHT_CLAUDE: 'off',
+    },
   });
   page = await app.firstWindow();
 }
@@ -33,13 +38,16 @@ const activeIds = (s: InboxSnapshot): ItemId[] =>
 test.describe.configure({ mode: 'serial' });
 
 test.beforeAll(async () => {
-  userData = mkdtempSync(join(tmpdir(), 'sagelight-inbox-e2e-'));
+  scratch = mkdtempSync(join(tmpdir(), 'sagelight-inbox-e2e-'));
+  userData = join(scratch, 'profile');
+  mkdirSync(join(scratch, 'bin'));
+  writeFileSync(join(scratch, 'bin', 'gh'), `#!/bin/sh\nexec cat '${fixture}'\n`, { mode: 0o755 });
   await launch();
 });
 
 test.afterAll(async () => {
   await app?.close();
-  rmSync(userData, { recursive: true, force: true });
+  rmSync(scratch, { recursive: true, force: true });
 });
 
 test('refresh reports GitHub ok, Jira and Slack as errors, and the app stays up', async () => {
@@ -51,7 +59,12 @@ test('refresh reports GitHub ok, Jira and Slack as errors, and the app stays up'
   expect(s.sources.slack).toMatchObject({ state: 'error' });
   expect(s).toMatchObject({ refreshing: false, rankedBy: 'heuristic' });
   expect(s.rankingNotice).toContain('Claude ranking failed');
-  expect(s.entries.length, 'the owner needs at least two open GitHub items for this suite').toBeGreaterThanOrEqual(2);
+  expect(s.entries.map((e) => e.item.externalId).sort()).toEqual([
+    'acme/billing#412',
+    'acme/billing#7',
+    'acme/web#88',
+    'acme/web#91',
+  ]);
   expect(s.entries.map((e) => e.ranking.rank)).toEqual(s.entries.map((_, i) => i + 1));
   await expect(page.getByRole('navigation', { name: 'Primary' })).toBeVisible();
 });
