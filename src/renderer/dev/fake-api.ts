@@ -4,8 +4,8 @@
 import type {
   BumpDirection,
   FeedbackId,
-  InboxItem,
-  InboxSnapshot,
+  IntakeItem,
+  IntakeSnapshot,
   IsoDate,
   ItemId,
   ItemVisibility,
@@ -18,7 +18,7 @@ import type {
   TerminalSession,
 } from '@shared/domain';
 import type { SagelightApi, Unsubscribe } from '@shared/ipc';
-import { mergeAvailability, offersClose } from '../features/inbox/merge';
+import { mergeAvailability, offersClose } from '../features/intake/merge';
 import {
   refreshedEntries,
   seed,
@@ -59,7 +59,7 @@ function emitter<T>() {
 }
 
 interface Row {
-  item: InboxItem;
+  item: IntakeItem;
   ranking: Omit<Ranking, 'rank'>;
   visibility: ItemVisibility;
   changedSincePark: boolean;
@@ -89,7 +89,7 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
   /** Ranked order, bumps applied. Hidden items keep their slot so Restore puts them back. */
   let order: ItemId[] = initial.entries.map((entry) => entry.item.id);
   let feedback: PriorityFeedback[] = initial.feedback;
-  let status: Omit<InboxSnapshot, 'entries'> = {
+  let status: Omit<IntakeSnapshot, 'entries'> = {
     sources: initial.sources,
     refreshing: false,
     lastRefreshedAt: initial.lastRefreshedAt,
@@ -104,18 +104,18 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
   const pastSessions = seedPastSessions(clock());
   let sequence = 0;
 
-  const snapshots = emitter<InboxSnapshot>();
+  const snapshots = emitter<IntakeSnapshot>();
   const terminalEvents = emitter<TerminalEvent>();
 
   const row = (id: ItemId): Row => {
     const found = rows.get(id);
-    if (!found) throw new Error(`no inbox item ${id}`);
+    if (!found) throw new Error(`no Intake item ${id}`);
     return found;
   };
   const isActive = (id: ItemId) => row(id).visibility.state === 'active';
   const update = (id: ItemId, patch: Partial<Row>) => rows.set(id, { ...row(id), ...patch });
 
-  function snapshot(): InboxSnapshot {
+  function snapshot(): IntakeSnapshot {
     const ordered = [...order.filter(isActive), ...order.filter((id) => !isActive(id))];
     return {
       ...status,
@@ -148,7 +148,7 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
     feedback = [entry, ...feedback];
   }
 
-  /** A merged or closed PR leaves the inbox for good. */
+  /** A merged or closed PR leaves Intake for good. */
   function removePr(id: ItemId) {
     gone.add(id);
     rows.delete(id);
@@ -208,7 +208,7 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
     publish();
   }
 
-  function cwdFor(item: InboxItem): string {
+  function cwdFor(item: IntakeItem): string {
     const mapped = item.workspaceKey ? settings.workspaceMap[item.workspaceKey] : undefined;
     const repo = item.workspaceKey?.split('/')[1];
     return mapped ?? (settings.projectsDir && repo ? `${settings.projectsDir}/${repo}` : HOME);
@@ -237,7 +237,7 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
   }
 
   return {
-    inbox: {
+    intake: {
       getSnapshot: () => reply(snapshot()),
       refresh: () => {
         refreshing ??= runRefresh().finally(() => {

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { InboxItem, MergeMethod } from '@shared/domain';
+import type { IntakeItem, MergeMethod } from '@shared/domain';
 import { confirmQuestion, mergeAvailability, offersClose } from './merge';
 import { testItem } from './test-entries';
 
-const pr = (metadata: InboxItem['metadata']): InboxItem =>
+const pr = (metadata: IntakeItem['metadata']): IntakeItem =>
   testItem('github-pr', 'acme/web#88', { mergeMethods: 'squash,rebase', baseRef: 'main', ...metadata });
 
 describe('mergeAvailability', () => {

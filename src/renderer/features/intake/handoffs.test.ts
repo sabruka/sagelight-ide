@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { InboxItem } from '@shared/domain';
+import type { IntakeItem } from '@shared/domain';
 import { availableHandoffs } from './handoffs';
 import { testItem } from './test-entries';
 
-type Metadata = InboxItem['metadata'];
+type Metadata = IntakeItem['metadata'];
 
 describe('availableHandoffs', () => {
   it('offers only investigate for Jira, Slack and GitHub issues', () => {

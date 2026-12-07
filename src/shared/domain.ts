@@ -11,7 +11,7 @@ export type IsoDate = Brand<string, 'IsoDate'>;
 
 export const itemId = (kind: ItemKind, externalId: string): ItemId => `${kind}:${externalId}` as ItemId;
 
-// ---------- Inbox items ----------
+// ---------- Intake items ----------
 
 export const ITEM_KINDS = ['jira', 'slack', 'github-pr', 'github-issue', 'alert'] as const;
 export type ItemKind = (typeof ITEM_KINDS)[number];
@@ -24,7 +24,7 @@ export type Horizon = 'short' | 'long';
 
 export type MetadataValue = string | number | boolean | null;
 
-export interface InboxItem {
+export interface IntakeItem {
   id: ItemId;
   kind: ItemKind;
   sourceId: SourceId;
@@ -57,7 +57,7 @@ export type BumpDirection = 'up' | 'down';
 export interface PriorityFeedback {
   id: FeedbackId;
   itemId: ItemId;
-  itemSnapshot: Pick<InboxItem, 'kind' | 'title' | 'metadata'>;
+  itemSnapshot: Pick<IntakeItem, 'kind' | 'title' | 'metadata'>;
   direction: BumpDirection;
   reason: string;
   createdAt: IsoDate;
@@ -81,8 +81,8 @@ export type SourceStatus =
   | { state: 'error'; finishedAt: IsoDate; message: string }
   | { state: 'needs-setup'; hint: string };
 
-export interface InboxEntry {
-  item: InboxItem;
+export interface IntakeEntry {
+  item: IntakeItem;
   ranking: Ranking;
   visibility: ItemVisibility;
   /** Active feedback for this item, newest first. */
@@ -91,9 +91,9 @@ export interface InboxEntry {
   changedSincePark: boolean;
 }
 
-export interface InboxSnapshot {
+export interface IntakeSnapshot {
   /** Sorted by current display order (ranking, then local bumps applied). Includes hidden entries. */
-  entries: readonly InboxEntry[];
+  entries: readonly IntakeEntry[];
   sources: Readonly<Record<SourceId, SourceStatus>>;
   refreshing: boolean;
   lastRefreshedAt: IsoDate | null;
@@ -165,7 +165,7 @@ export interface TerminalSession {
   cwd: string;
   status: SessionStatus;
   startedAt: IsoDate;
-  /** The inbox item this session works on, if any. */
+  /** The Intake item this session works on, if any. */
   itemId: ItemId | null;
   handoff: HandoffKind | null;
   /** Claude Code's own session id, once known (from hooks); enables resume. */
@@ -201,13 +201,13 @@ export interface CustomCommand {
 export const THEME_IDS = ['default', 'fantasy', 'future', 'orchid'] as const;
 export type ThemeId = (typeof THEME_IDS)[number];
 
-/** The kinds of work the owner can focus on. The inbox shows the selected ones first, in this order. */
+/** The kinds of work the owner can focus on. Intake shows the selected ones first, in this order. */
 export const FOCUS_IDS = ['features', 'support', 'on-call'] as const;
 export type FocusId = (typeof FOCUS_IDS)[number];
 
-/** The inbox's groups: one per selected focus, then everything else. */
-export const INBOX_GROUP_IDS = [...FOCUS_IDS, 'rest'] as const;
-export type InboxGroupId = (typeof INBOX_GROUP_IDS)[number];
+/** Intake's groups: one per selected focus, then everything else. */
+export const INTAKE_GROUP_IDS = [...FOCUS_IDS, 'rest'] as const;
+export type IntakeGroupId = (typeof INTAKE_GROUP_IDS)[number];
 
 export interface OnCallSettings {
   /** Slack channel names without `#`; their unanswered messages count as on-call work. */
@@ -238,8 +238,8 @@ export interface AppSettings {
   theme: ThemeId;
   /** Selected focuses, in FOCUS_IDS order; empty = no focus. */
   focus: readonly FocusId[];
-  /** Inbox groups the owner collapsed, in INBOX_GROUP_IDS order. */
-  collapsedGroups: readonly InboxGroupId[];
+  /** Intake groups the owner collapsed, in INTAKE_GROUP_IDS order. */
+  collapsedGroups: readonly IntakeGroupId[];
   support: SupportSettings;
   onCall: OnCallSettings;
   /**

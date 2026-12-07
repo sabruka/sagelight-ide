@@ -15,9 +15,9 @@ import { FsAgentCatalog } from './infra/agents/fs-agent-catalog';
 import { join } from 'node:path';
 import { IPC } from '@shared/ipc';
 import { HeuristicPrioritizer } from './domain/heuristic';
-import { InboxService } from './domain/inbox-service';
+import { IntakeService } from './domain/intake-service';
 import { broadcast } from './ipc/broadcast';
-import { registerInboxIpc } from './ipc/inbox';
+import { registerIntakeIpc } from './ipc/intake';
 import { ClaudeAlertSource } from './infra/claude/claude-alert-source';
 import { ClaudeJiraSource } from './infra/claude/claude-jira-source';
 import { ClaudePrioritizer } from './infra/claude/claude-prioritizer';
@@ -27,7 +27,7 @@ import { GhPullRequestActions } from './infra/github/gh-pull-request-actions';
 import { GhSource } from './infra/github/gh-source';
 import { openDatabase } from './infra/sqlite/database';
 import { SqliteFeedbackStore } from './infra/sqlite/sqlite-feedback-store';
-import { SqliteInboxRepository } from './infra/sqlite/sqlite-inbox-repository';
+import { SqliteIntakeRepository } from './infra/sqlite/sqlite-intake-repository';
 import { SqliteItemStateStore } from './infra/sqlite/sqlite-item-state-store';
 import { registerFeedbackIpc } from './ipc/feedback';
 import { registerItemStateIpc } from './ipc/itemState';
@@ -67,7 +67,7 @@ export function compose(): Composition {
   // ======================================================================== agents
   const agentCatalog: AgentCatalog = new FsAgentCatalog(bundledAgentsDir());
 
-  // ======================================================================== inbox
+  // ======================================================================== intake
   const db = openDatabase(join(app.getPath('userData'), 'sagelight.db'));
   disposers.push(() => db.close());
   const clock = { now: () => new Date() };
@@ -84,7 +84,7 @@ export function compose(): Composition {
             ),
         });
   const claude = { runner, catalog: agentCatalog, settings, clock };
-  const inbox = new InboxService({
+  const intake = new IntakeService({
     sources: [
       { source: new GhSource({ ignoredReviewers: () => settings.get().ignoredReviewers }), cost: 'free' },
       { source: new ClaudeJiraSource(claude), cost: 'claude' },
@@ -93,42 +93,44 @@ export function compose(): Composition {
     ],
     prioritizer: new ClaudePrioritizer(claude),
     fallback: new HeuristicPrioritizer(clock),
-    repository: new SqliteInboxRepository(db),
+    repository: new SqliteIntakeRepository(db),
     feedbackStore: new SqliteFeedbackStore(db),
     itemStateStore: new SqliteItemStateStore(db),
     clock,
-    publish: (snapshot) => broadcast(IPC.inbox.snapshot, snapshot),
+    publish: (snapshot) => broadcast(IPC.intake.snapshot, snapshot),
     autoRefresh: settings.get().autoRefresh,
   });
   // GitHub PRs are mapped with the ignored reviewers, so a change to them re-reads GitHub at once (free: gh only).
   let ignoredReviewers = settings.get().ignoredReviewers.join(',');
   disposers.push(
     settingsStore.onChanged((next) => {
-      inbox.settingsChanged(next.autoRefresh);
+      intake.settingsChanged(next.autoRefresh);
       if (next.ignoredReviewers.join(',') === ignoredReviewers) return;
       ignoredReviewers = next.ignoredReviewers.join(',');
-      inbox
+      intake
         .refresh('free')
-        .catch((error: unknown) => console.error('[inbox] refresh for ignored reviewers failed', error));
+        .catch((error: unknown) => console.error('[intake] refresh for ignored reviewers failed', error));
     }),
   );
-  disposers.push(() => inbox.dispose());
-  inbox.start();
-  const itemLookup: ItemLookup = inbox;
-  registerInboxIpc({ inbox });
+  disposers.push(() => intake.dispose());
+  intake.start();
+  const itemLookup: ItemLookup = intake;
+  registerIntakeIpc({ intake });
 
   // ======================================================================== feedback
-  registerFeedbackIpc({ inbox });
+  registerFeedbackIpc({ intake });
 
   // ======================================================================== itemState
-  registerItemStateIpc({ inbox });
+  registerItemStateIpc({ intake });
 
   // ======================================================================== pullRequests
   registerPullRequestsIpc({
     items: itemLookup,
     actions: new GhPullRequestActions(),
     changed: () => {
-      inbox.refresh('free').catch((error: unknown) => console.error('[inbox] refresh after a PR action failed', error));
+      intake
+        .refresh('free')
+        .catch((error: unknown) => console.error('[intake] refresh after a PR action failed', error));
     },
   });
 

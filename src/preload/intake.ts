@@ -1,0 +1,10 @@
+import { ipcRenderer } from 'electron';
+import { IPC, type IntakeApi } from '@shared/ipc';
+import { subscribe } from './subscribe';
+
+export const intake: IntakeApi = {
+  getSnapshot: () => ipcRenderer.invoke(IPC.intake.getSnapshot),
+  refresh: () => ipcRenderer.invoke(IPC.intake.refresh),
+  onSnapshot: (listener) => subscribe(IPC.intake.snapshot, listener),
+  openExternal: (itemId) => ipcRenderer.invoke(IPC.intake.openExternal, itemId),
+};

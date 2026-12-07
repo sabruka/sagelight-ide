@@ -14,14 +14,14 @@ const closeSchema = z.object({ itemId: itemIdSchema });
 export interface PullRequestsIpcDeps {
   items: ItemLookup;
   actions: PullRequestActions;
-  /** Runs once a merge or close lands, so the PR leaves the inbox. */
+  /** Runs once a merge or close lands, so the PR leaves Intake. */
   changed: () => void;
 }
 
 export function registerPullRequestsIpc({ items, actions, changed }: PullRequestsIpcDeps): void {
   const item = (itemId: ItemId) => {
     const found = items.get(itemId);
-    if (!found) throw new Error(`No inbox item ${itemId}`);
+    if (!found) throw new Error(`No Intake item ${itemId}`);
     return found;
   };
 

@@ -1,10 +1,10 @@
-// How inbox data looks. Rows read these tables instead of branching on kind, source or state.
+// How Intake data looks. Rows read these tables instead of branching on kind, source or state.
 
 import type {
   BumpDirection,
   FocusId,
   Horizon,
-  InboxGroupId,
+  IntakeGroupId,
   ItemKind,
   ItemVisibility,
   RankedBy,
@@ -97,7 +97,7 @@ export const FOCUS_PRESENTATION: Record<FocusId, GroupPresentation & { icon: Ico
   'on-call': { label: 'On-Call', hint: 'On-call channel questions and team alerts', icon: 'alert' },
 };
 
-export const GROUP_PRESENTATION: Record<InboxGroupId, GroupPresentation> = {
+export const GROUP_PRESENTATION: Record<IntakeGroupId, GroupPresentation> = {
   ...FOCUS_PRESENTATION,
   rest: { label: 'Everything else', hint: 'In ranked order' },
 };

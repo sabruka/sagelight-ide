@@ -90,7 +90,7 @@ describe('ClaudePrioritizer', () => {
     expect(prompt).not.toContain('invented reason 99');
   });
 
-  it('does not call Claude for an empty inbox', async () => {
+  it('does not call Claude for an empty Intake', async () => {
     const runner = fakeRunner();
 
     expect((await new ClaudePrioritizer(deps(runner)).rank([], [], signal)).rankings.size).toBe(0);

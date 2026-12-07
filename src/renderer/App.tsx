@@ -7,7 +7,7 @@ import { VIEWS } from './shell/views';
 import { useThemeFromSettings } from './theme/current-theme';
 
 export function App() {
-  const [active, setActive] = useState<ViewId>('inbox');
+  const [active, setActive] = useState<ViewId>('intake');
   const ActiveView = VIEWS[active].Component;
   useThemeFromSettings();
 

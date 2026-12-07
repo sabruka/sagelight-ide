@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { InboxItem } from '@shared/domain';
+import type { IntakeItem } from '@shared/domain';
 import { InMemorySettingsStore } from '../settings/in-memory-settings-store';
 import { resolveCwd, WorkspaceFolders } from './workspace-folders';
 
@@ -46,7 +46,7 @@ describe('resolveCwd', () => {
 });
 
 describe('WorkspaceFolders', () => {
-  const item = { workspaceKey: 'org/web', title: 'Fix it' } as InboxItem;
+  const item = { workspaceKey: 'org/web', title: 'Fix it' } as IntakeItem;
 
   it('asks once, saves the pick to the workspace map, and reuses it', async () => {
     const settings = new InMemorySettingsStore({ workspaceMap: { other: '/x' } });

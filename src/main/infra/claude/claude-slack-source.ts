@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { itemId, type InboxItem, type IsoDate } from '@shared/domain';
+import { itemId, type IntakeItem, type IsoDate } from '@shared/domain';
 import { fingerprint } from '../../domain/fingerprint';
 import type { SlackMetadata } from '../../domain/metadata';
 import type { ItemSource } from '../../domain/ports';
@@ -118,7 +118,7 @@ function wanted(message: Message, channels: Channels): boolean {
   return !onlyAsReviewChannelRequest || message.ownerInThread || !message.answeredByOthers;
 }
 
-function toItem(workspaceUrl: string, message: Message, channels: Channels): InboxItem {
+function toItem(workspaceUrl: string, message: Message, channels: Channels): IntakeItem {
   const metadata: SlackMetadata = {
     channel: message.channelName,
     channelId: message.channelId,
@@ -160,7 +160,7 @@ export class ClaudeSlackSource implements ItemSource {
 
   constructor(private readonly deps: ClaudeSourceDeps) {}
 
-  async fetch(signal: AbortSignal): Promise<InboxItem[]> {
+  async fetch(signal: AbortSignal): Promise<IntakeItem[]> {
     const agent = scout(this.deps.catalog, 'slack-scout');
     const now = this.deps.clock.now();
     const since = new Date(now.getTime() - LOOKBACK_DAYS * 86_400_000);

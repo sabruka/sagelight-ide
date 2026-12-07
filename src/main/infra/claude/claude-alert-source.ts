@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { itemId, type InboxItem, type IsoDate } from '@shared/domain';
+import { itemId, type IntakeItem, type IsoDate } from '@shared/domain';
 import { fingerprint } from '../../domain/fingerprint';
 import { ALERT_TYPES, type AlertMetadata, type AlertProvider, type AlertType } from '../../domain/metadata';
 import { SourceNeedsSetupError, type ItemSource } from '../../domain/ports';
@@ -68,7 +68,7 @@ Find what needs these teams right now, in three groups:
 
 List at most ${ALERT_LIMIT}, the most severe first. Give each id exactly as the tool returns it. Answer with the structured output only.`;
 
-function toItem(alert: Alert): InboxItem {
+function toItem(alert: Alert): IntakeItem {
   const type = ALERT_TYPE[alert.type];
   const metadata: AlertMetadata = {
     provider: type.provider,
@@ -101,7 +101,7 @@ export class ClaudeAlertSource implements ItemSource {
 
   constructor(private readonly deps: ClaudeSourceDeps) {}
 
-  async fetch(signal: AbortSignal): Promise<InboxItem[]> {
+  async fetch(signal: AbortSignal): Promise<IntakeItem[]> {
     const { models, onCall } = this.deps.settings.get();
     const [team, ...more] = onCall.teams;
     if (team === undefined) throw new SourceNeedsSetupError('Set your team in Settings → On-Call');

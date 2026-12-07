@@ -12,21 +12,21 @@ const VIEWPORT = { width: 1440, height: 900 };
 
 /** Each shot starts from a fresh load of the fake, so shots never depend on each other. */
 const SHOTS = {
-  inbox: async () => {},
-  'inbox-expanded': async (page) => {
+  intake: async () => {},
+  'intake-expanded': async (page) => {
     await page.keyboard.press(' ');
   },
-  'inbox-bump-reason': async (page) => {
+  'intake-bump-reason': async (page) => {
     await page.keyboard.press('j');
     await page.keyboard.press('u');
     await page.keyboard.type('Mira is blocked until I review it');
   },
-  'inbox-handoff-menu': async (page) => {
+  'intake-handoff-menu': async (page) => {
     await page.getByRole('listitem', { name: 'Migrate the settings page to the new form kit' }).click();
     await page.getByRole('button', { name: 'Hand off' }).click();
     await page.getByRole('menu', { name: 'Hand off' }).waitFor();
   },
-  'inbox-hidden': async (page) => {
+  'intake-hidden': async (page) => {
     await page.getByRole('button', { name: /Hidden/ }).click();
     await page.getByRole('list', { name: 'Hidden items' }).waitFor();
   },
@@ -46,7 +46,7 @@ async function pickTheme(page, theme) {
 
 /** Every theme over both views, with a live Claude terminal so the sessions and xterm colours show. */
 const THEME_VIEWS = {
-  inbox: async () => {},
+  intake: async () => {},
   settings: async (page) => {
     await page.setViewportSize({ ...VIEWPORT, height: 1400 });
     await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Settings' }).click();
@@ -59,7 +59,7 @@ for (const theme of ['default', 'fantasy', 'future', 'orchid']) {
       await pickTheme(page, theme);
       await page.getByRole('button', { name: 'New terminal' }).click();
       await page.getByRole('menuitem', { name: 'Claude' }).click();
-      await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Inbox' }).click();
+      await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Intake' }).click();
       await arrange(page);
       await page.evaluate(() => document.fonts.ready);
     };
@@ -96,8 +96,8 @@ for (const theme of ['default', 'future']) {
   for (const [view, arrange] of Object.entries(MERGE_VIEWS)) {
     SHOTS[`merge/${theme}-${view}`] = async (page) => {
       await pickTheme(page, theme);
-      await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Inbox' }).click();
-      await page.getByRole('list', { name: 'Inbox items' }).waitFor();
+      await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Intake' }).click();
+      await page.getByRole('list', { name: 'Intake items' }).waitFor();
       await arrange(page);
       await page.evaluate(() => document.fonts.ready);
     };
@@ -106,9 +106,9 @@ for (const theme of ['default', 'future']) {
 
 /** Focus modes and the Support and On-Call settings, in the default and fantasy themes. */
 const FOCUS_VIEWS = {
-  inbox: async (page) => {
+  intake: async (page) => {
     await page.setViewportSize({ ...VIEWPORT, height: 1400 });
-    await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Inbox' }).click();
+    await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Intake' }).click();
     const focus = page.getByRole('group', { name: 'Focus' });
     await focus.getByRole('button', { name: 'Features' }).click();
     await focus.getByRole('button', { name: 'Support' }).click();
@@ -150,7 +150,7 @@ try {
     if (only.size > 0 && ![...only].some((prefix) => name.startsWith(prefix))) continue;
     await page.setViewportSize(VIEWPORT);
     await page.goto(url);
-    await page.getByRole('list', { name: 'Inbox items' }).waitFor();
+    await page.getByRole('list', { name: 'Intake items' }).waitFor();
     await arrange(page);
     // Park the pointer on the terminal panel so hover-only hints stay out of the shot.
     const { width, height } = page.viewportSize();

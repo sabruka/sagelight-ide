@@ -1,7 +1,7 @@
 import { ipcMain } from 'electron';
 import { z } from 'zod';
 import { IPC } from '@shared/ipc';
-import type { InboxService } from '../domain/inbox-service';
+import type { IntakeService } from '../domain/intake-service';
 import { itemIdSchema } from '../domain/schemas';
 
 const bumpSchema = z.object({
@@ -12,9 +12,9 @@ const bumpSchema = z.object({
 });
 
 export interface FeedbackIpcDeps {
-  inbox: Pick<InboxService, 'bump'>;
+  intake: Pick<IntakeService, 'bump'>;
 }
 
-export function registerFeedbackIpc({ inbox }: FeedbackIpcDeps): void {
-  ipcMain.handle(IPC.feedback.bump, (_event, input: unknown) => inbox.bump(bumpSchema.parse(input)));
+export function registerFeedbackIpc({ intake }: FeedbackIpcDeps): void {
+  ipcMain.handle(IPC.feedback.bump, (_event, input: unknown) => intake.bump(bumpSchema.parse(input)));
 }

@@ -6,7 +6,7 @@ import { THEMES } from '../../theme/themes';
 import { Icon } from '../../ui/Icon';
 import { errorMessage } from '../../ui/remote';
 import { TONE_BADGE, TONE_DOT, type Tone } from '../../ui/tone';
-import { KIND_PRESENTATION } from '../inbox/presentation';
+import { KIND_PRESENTATION } from '../intake/presentation';
 import { Section } from './fields';
 
 /** A card per theme. Picking one saves it, and the app switches when the save succeeds. */
@@ -76,7 +76,7 @@ function ThemePreview({ id }: { id: ThemeId }) {
         <span className="mb-0.5 truncate font-brand font-semibold text-fg-strong">Sagelight</span>
         <span className="flex items-center gap-1 rounded-sm bg-raised px-1 text-fg-strong">
           <span className="h-2.5 w-0.5 rounded bg-accent-400" />
-          Inbox
+          Intake
         </span>
         <span className="px-1 text-fg-muted">Agents</span>
         <span className="mt-auto flex items-center gap-1 truncate px-1 text-fg-muted">
@@ -90,7 +90,7 @@ function ThemePreview({ id }: { id: ThemeId }) {
       </div>
       <div data-surface="page" className="flex min-w-0 flex-1 flex-col">
         <div className="flex items-center gap-1 border-b border-line-soft bg-panel px-1.5 py-0.5">
-          <span className="font-display font-semibold text-fg-strong">Inbox</span>
+          <span className="font-display font-semibold text-fg-strong">Intake</span>
           <span className="ml-auto rounded-sm bg-accent-600 px-1 text-on-accent">Refresh</span>
         </div>
         {PREVIEW_ROWS.map((row, index) => (

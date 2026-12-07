@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { InboxItem, ItemId, PriorityFeedback, Ranking } from '@shared/domain';
+import type { IntakeItem, ItemId, PriorityFeedback, Ranking } from '@shared/domain';
 import type { Prioritizer, RankingResult } from '../../domain/ports';
 import { localDate, runValidated, type ClaudeSourceDeps } from './structured';
 
@@ -28,7 +28,7 @@ type Proposed = z.infer<typeof outputSchema>['rankings'][number];
  * Keeps the model's order for the ids it got right (dropping unknown and repeated ids, renumbering 1..n), then
  * appends every item it left out as "unranked".
  */
-export function completeRankings(items: readonly InboxItem[], proposed: readonly Proposed[]): Map<ItemId, Ranking> {
+export function completeRankings(items: readonly IntakeItem[], proposed: readonly Proposed[]): Map<ItemId, Ranking> {
   const pending = new Map(items.map((item) => [item.id as string, item.id]));
   const rankings = new Map<ItemId, Ranking>();
   const ordered = [...proposed].sort((a, b) => a.rank - b.rank || b.score - a.score);
@@ -51,7 +51,7 @@ const guidance = (feedback: readonly PriorityFeedback[]) =>
     .toSorted((a, b) => b.createdAt.localeCompare(a.createdAt))
     .slice(0, FEEDBACK_LIMIT);
 
-function prompt(today: string, items: readonly InboxItem[], feedback: readonly PriorityFeedback[]): string {
+function prompt(today: string, items: readonly IntakeItem[], feedback: readonly PriorityFeedback[]): string {
   const itemLines = items.map((item) => ({
     id: item.id,
     kind: item.kind,
@@ -85,7 +85,7 @@ export class ClaudePrioritizer implements Prioritizer {
   constructor(private readonly deps: ClaudeSourceDeps) {}
 
   async rank(
-    items: readonly InboxItem[],
+    items: readonly IntakeItem[],
     feedback: readonly PriorityFeedback[],
     signal: AbortSignal,
   ): Promise<RankingResult> {

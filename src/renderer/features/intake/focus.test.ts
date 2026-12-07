@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { FocusId, InboxEntry, IsoDate } from '@shared/domain';
+import type { FocusId, IntakeEntry, IsoDate } from '@shared/domain';
 import { focusCount, focusGroups, shownEntries, shownGroups, showsGroupHeaders, type FocusGroup } from './focus';
 import { DEFAULT_FILTERS, selectVisibleEntries } from './selectors';
 import { testEntry, testSnapshot } from './test-entries';
@@ -26,7 +26,7 @@ const entries = [ticket, onCallQuestion, review, sprintTicket, newerPr, dm, aler
 
 const shape = (groups: FocusGroup[]) =>
   groups.map((group) => [group.id, group.entries.map((entry) => entry.item.externalId)]);
-const ids = (...list: InboxEntry[]) => list.map((entry) => entry.item.externalId);
+const ids = (...list: IntakeEntry[]) => list.map((entry) => entry.item.externalId);
 const grouped = (selected: FocusId[]) => shape(focusGroups(entries, selected));
 
 describe('focusGroups', () => {
@@ -87,7 +87,7 @@ describe('focusGroups', () => {
   });
 
   it('Features orders sprint work in progress or review first, then sprint work not started, then the rest', () => {
-    const jira = (key: string, metadata: InboxEntry['item']['metadata']) => testEntry('jira', key, { metadata });
+    const jira = (key: string, metadata: IntakeEntry['item']['metadata']) => testEntry('jira', key, { metadata });
     const otherTodo = jira('PLAT-10', { status: 'To Do', sprint: null });
     const sprintTodo = jira('PLAT-11', { status: 'To Do', sprint: 'Sprint 48' });
     const otherInProgress = jira('PLAT-12', { status: 'In Progress', sprint: null });

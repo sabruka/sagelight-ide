@@ -1,10 +1,10 @@
-import { HANDOFF_KINDS, type HandoffKind, type InboxItem } from '@shared/domain';
+import { HANDOFF_KINDS, type HandoffKind, type IntakeItem } from '@shared/domain';
 import { readCi } from './metadata';
 
 interface HandoffOption {
   label: string;
   hint: string;
-  offeredFor: (item: InboxItem) => boolean;
+  offeredFor: (item: IntakeItem) => boolean;
 }
 
 /** Design §6.12. A new hand-off is one entry here. */
@@ -26,5 +26,5 @@ export const HANDOFFS: Record<HandoffKind, HandoffOption> = {
   },
 };
 
-export const availableHandoffs = (item: InboxItem): HandoffKind[] =>
+export const availableHandoffs = (item: IntakeItem): HandoffKind[] =>
   HANDOFF_KINDS.filter((kind) => HANDOFFS[kind].offeredFor(item));

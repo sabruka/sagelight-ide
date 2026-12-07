@@ -3,7 +3,7 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { HandoffKind, InboxItem, TerminalId } from '@shared/domain';
+import type { HandoffKind, IntakeItem, TerminalId } from '@shared/domain';
 
 /** Why a Claude session starts on an item: the owner opened it, or handed it off. */
 export type ItemPurpose = 'open' | HandoffKind;
@@ -31,7 +31,7 @@ const TASKS: Record<ItemPurpose, { label: string; task: string }> = {
 
 export const purposeLabel = (purpose: ItemPurpose): string => TASKS[purpose].label;
 
-export function renderBrief(item: InboxItem, purpose: ItemPurpose): string {
+export function renderBrief(item: IntakeItem, purpose: ItemPurpose): string {
   const details = Object.entries(item.metadata)
     .filter(([, value]) => value !== null && value !== '')
     .map(([key, value]) => `- ${key}: ${String(value)}`);

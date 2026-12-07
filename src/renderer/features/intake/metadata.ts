@@ -1,11 +1,11 @@
-// Reads the source facts the inbox shows from `InboxItem.metadata`. The sources own the key names;
+// Reads the source facts Intake shows from `IntakeItem.metadata`. The sources own the key names;
 // every key this file reads is listed here so a rename is a one-line change.
 
-import { approvers, type InboxItem, type MetadataValue } from '@shared/domain';
+import { approvers, type IntakeItem, type MetadataValue } from '@shared/domain';
 import { calendarDaysBetween, formatDay, parseDate } from '../../ui/time';
 import type { Tone } from '../../ui/tone';
 
-type Metadata = InboxItem['metadata'];
+type Metadata = IntakeItem['metadata'];
 
 export type CiState = 'passing' | 'failing' | 'pending';
 

@@ -21,11 +21,11 @@ Pick a scenario with a query string:
 | ---------------------- | -------------------------------------------------------------------------- |
 | `/`                    | 18 items across every kind (two alerts and an on-call question included), feedback, a parked and a snoozed item, one failing source, PRs in several merge states |
 | `/?scenario=heuristic` | The same, ranked by the heuristic fallback, with the ranking banner        |
-| `/?scenario=first-run` | An empty inbox; Jira and Slack need setup, GitHub is idle                  |
+| `/?scenario=first-run` | An empty Intake; Jira and Slack need setup, GitHub is idle                  |
 
 Refresh walks every source through `running` to `ok`, so each `SourceStatus` variant shows up across the scenarios.
 
-Merge (m) on a mergeable PR removes it from the inbox for the rest of the session; a blocked PR shows why. Nothing
+Merge (m) on a mergeable PR removes it from Intake for the rest of the session; a blocked PR shows why. Nothing
 reaches GitHub.
 
 To run the fake inside Electron instead, start `electron-vite dev` with `VITE_FAKE_API=1` and `SAGELIGHT_BACKGROUND=1`.
@@ -35,7 +35,7 @@ To run the fake inside Electron instead, start `electron-vite dev` with `VITE_FA
 ```sh
 node src/renderer/dev/screenshots.mjs            # every shot
 node src/renderer/dev/screenshots.mjs settings   # just one
-node src/renderer/dev/screenshots.mjs themes     # Inbox and Settings in each theme
+node src/renderer/dev/screenshots.mjs themes     # Intake and Settings in each theme
 node src/renderer/dev/screenshots.mjs focus      # every focus on, Features collapsed; Settings → GitHub, Support, On-Call
 ```
 

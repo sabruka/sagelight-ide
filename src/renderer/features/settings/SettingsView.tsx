@@ -170,7 +170,7 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
             className="w-64 font-mono"
           />
         </Field>
-        <Field label="Ranking model" description="Ranks the inbox and reads your feedback.">
+        <Field label="Ranking model" description="Ranks Intake and reads your feedback.">
           <TextField
             key={models.rank}
             label="Ranking model"

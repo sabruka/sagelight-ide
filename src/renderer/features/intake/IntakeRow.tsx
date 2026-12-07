@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import type { BumpDirection, HandoffKind, InboxEntry, ItemId } from '@shared/domain';
+import type { BumpDirection, HandoffKind, IntakeEntry, ItemId } from '@shared/domain';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
@@ -35,26 +35,26 @@ export interface RowNotice {
   text: string;
 }
 
-/** Everything a row can ask the inbox to do. */
+/** Everything a row can ask Intake to do. */
 export interface RowActions {
   select: (id: ItemId) => void;
   toggleDetails: (id: ItemId) => void;
   openPanel: (id: ItemId, panel: RowPanel) => void;
   closePanel: () => void;
-  bump: (entry: InboxEntry, direction: BumpDirection, reason: string, toEdge: boolean) => void;
-  park: (entry: InboxEntry, reason: string | null) => void;
-  snooze: (entry: InboxEntry, until: Date) => void;
-  restore: (entry: InboxEntry) => void;
-  start: (entry: InboxEntry) => void;
-  handoff: (entry: InboxEntry, kind: HandoffKind) => void;
+  bump: (entry: IntakeEntry, direction: BumpDirection, reason: string, toEdge: boolean) => void;
+  park: (entry: IntakeEntry, reason: string | null) => void;
+  snooze: (entry: IntakeEntry, until: Date) => void;
+  restore: (entry: IntakeEntry) => void;
+  start: (entry: IntakeEntry) => void;
+  handoff: (entry: IntakeEntry, kind: HandoffKind) => void;
   /** Merges or closes a PR, once the owner has confirmed. */
-  pullRequest: (entry: InboxEntry, action: PullRequestAction) => void;
-  openLink: (entry: InboxEntry) => void;
+  pullRequest: (entry: IntakeEntry, action: PullRequestAction) => void;
+  openLink: (entry: IntakeEntry) => void;
   dismissNotice: () => void;
 }
 
-interface InboxRowProps {
-  entry: InboxEntry;
+interface IntakeRowProps {
+  entry: IntakeEntry;
   selected: boolean;
   expanded: boolean;
   panel: RowPanel | null;
@@ -64,7 +64,7 @@ interface InboxRowProps {
   actions: RowActions;
 }
 
-export function InboxRow({ entry, selected, expanded, panel, busy, notice, now, actions }: InboxRowProps) {
+export function IntakeRow({ entry, selected, expanded, panel, busy, notice, now, actions }: IntakeRowProps) {
   const { item, ranking, visibility, changedSincePark } = entry;
   const kind = KIND_PRESENTATION[item.kind];
   const hidden = isHidden(entry);
@@ -273,7 +273,7 @@ export function InboxRow({ entry, selected, expanded, panel, busy, notice, now, 
   );
 }
 
-function Details({ entry, now }: { entry: InboxEntry; now: Date }) {
+function Details({ entry, now }: { entry: IntakeEntry; now: Date }) {
   const { item, ranking, feedback } = entry;
   const approvers = readApprovers(item.metadata);
   return (

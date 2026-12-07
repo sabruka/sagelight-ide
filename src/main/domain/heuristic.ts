@@ -3,7 +3,7 @@
 
 import {
   approvers,
-  type InboxItem,
+  type IntakeItem,
   type ItemId,
   type ItemKind,
   type MetadataValue,
@@ -14,7 +14,7 @@ import type { Clock, Prioritizer, RankingResult } from './ports';
 /** A ranking without its position: position is decided by the display order. */
 export type Assessment = Omit<Ranking, 'rank'>;
 
-type Metadata = InboxItem['metadata'];
+type Metadata = IntakeItem['metadata'];
 type Base = { score: number; reason: string };
 
 const JIRA_PRIORITY: Readonly<Record<string, number>> = {
@@ -110,7 +110,7 @@ function dueBonus(days: number | null): Base | null {
   return { score: days <= 2 ? 15 : 5, reason: `due in ${days}d` };
 }
 
-export function assess(item: InboxItem, now: Date): Assessment {
+export function assess(item: IntakeItem, now: Date): Assessment {
   const base = BASE[item.kind](item.metadata);
   const days = daysUntil(item.metadata.due, now);
   const due = dueBonus(days);
@@ -124,11 +124,11 @@ export function assess(item: InboxItem, now: Date): Assessment {
 }
 
 /** How long an item has waited: a PR since it was opened, anything else since its last update. */
-const waitingSince = (item: InboxItem): string =>
+const waitingSince = (item: IntakeItem): string =>
   typeof item.metadata.createdAt === 'string' ? item.metadata.createdAt : item.updatedAt;
 
 /** Highest score first; ties go to the item that has waited longest (the oldest PR), then by id so the order is stable. */
-export function heuristicRankings(items: readonly InboxItem[], now: Date): Map<ItemId, Ranking> {
+export function heuristicRankings(items: readonly IntakeItem[], now: Date): Map<ItemId, Ranking> {
   const assessed = items.map((item) => ({ item, assessment: assess(item, now) }));
   assessed.sort(
     (a, b) =>
@@ -142,7 +142,7 @@ export function heuristicRankings(items: readonly InboxItem[], now: Date): Map<I
 export class HeuristicPrioritizer implements Prioritizer {
   constructor(private readonly clock: Clock) {}
 
-  async rank(items: readonly InboxItem[]): Promise<RankingResult> {
+  async rank(items: readonly IntakeItem[]): Promise<RankingResult> {
     return { rankings: heuristicRankings(items, this.clock.now()), rankedBy: 'heuristic' };
   }
 }

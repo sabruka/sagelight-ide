@@ -1,8 +1,8 @@
 import { Kbd } from '../../ui/Kbd';
-import { INBOX_BINDINGS, shortcutKey, type InboxCommand } from './keymap';
+import { INTAKE_BINDINGS, shortcutKey, type IntakeCommand } from './keymap';
 
 /** Paired commands share one hint; the rest use their binding's label. */
-const HINTS: readonly { commands: readonly [InboxCommand, ...InboxCommand[]]; label?: string }[] = [
+const HINTS: readonly { commands: readonly [IntakeCommand, ...IntakeCommand[]]; label?: string }[] = [
   { commands: ['next', 'previous'], label: 'Select' },
   { commands: ['bump-up', 'bump-down'], label: 'Bump' },
   { commands: ['park'] },
@@ -25,7 +25,7 @@ export function KeyHints() {
           {commands.map((command) => (
             <Kbd key={command}>{shortcutKey(command)}</Kbd>
           ))}
-          <span className="ml-0.5">{label ?? INBOX_BINDINGS[commands[0]].label}</span>
+          <span className="ml-0.5">{label ?? INTAKE_BINDINGS[commands[0]].label}</span>
         </span>
       ))}
     </footer>

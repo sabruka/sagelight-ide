@@ -1,9 +1,9 @@
-import type { BumpDirection, InboxItem, ItemId } from '@shared/domain';
+import type { BumpDirection, IntakeItem, ItemId } from '@shared/domain';
 import type { Assessment } from './heuristic';
 
-/** One inbox row in display order. Its rank is its position, so there is no stored rank to go stale. */
+/** One Intake row in display order. Its rank is its position, so there is no stored rank to go stale. */
 export interface Ranked {
-  readonly item: InboxItem;
+  readonly item: IntakeItem;
   readonly assessment: Assessment;
 }
 

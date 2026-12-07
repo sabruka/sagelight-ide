@@ -6,8 +6,8 @@ import {
   type BumpDirection,
   type FeedbackId,
   type Horizon,
-  type InboxItem,
-  type InboxSnapshot,
+  type IntakeItem,
+  type IntakeSnapshot,
   type IsoDate,
   type ItemKind,
   type ItemVisibility,
@@ -18,7 +18,7 @@ import {
 } from '@shared/domain';
 
 export interface SeedEntry {
-  item: InboxItem;
+  item: IntakeItem;
   horizon: Horizon;
   score: number;
   rationale: string;
@@ -29,9 +29,9 @@ export interface SeedEntry {
 export interface Seed {
   entries: SeedEntry[];
   feedback: PriorityFeedback[];
-  sources: InboxSnapshot['sources'];
+  sources: IntakeSnapshot['sources'];
   lastRefreshedAt: IsoDate | null;
-  rankedBy: InboxSnapshot['rankedBy'];
+  rankedBy: IntakeSnapshot['rankedBy'];
   rankingNotice: string | null;
 }
 
@@ -74,7 +74,7 @@ interface ItemSpec {
   title: string;
   summary: string;
   workspaceKey?: string;
-  metadata: InboxItem['metadata'];
+  metadata: IntakeItem['metadata'];
   updatedAgo: number;
   horizon: Horizon;
   score: number;
@@ -432,7 +432,7 @@ function seedEntries(now: Date): SeedEntry[] {
 
 function feedbackEntry(
   n: number,
-  target: SeedEntry | { item: Pick<InboxItem, 'id' | 'kind' | 'title' | 'metadata'> },
+  target: SeedEntry | { item: Pick<IntakeItem, 'id' | 'kind' | 'title' | 'metadata'> },
   direction: BumpDirection,
   reason: string,
   createdAt: IsoDate,
@@ -519,7 +519,7 @@ export function seed(now: Date, scenario: FakeScenario): Seed {
 }
 
 /** What a refresh "finds": the full seed, minus sources that still need setup. */
-export function refreshedEntries(now: Date, sources: InboxSnapshot['sources']): SeedEntry[] {
+export function refreshedEntries(now: Date, sources: IntakeSnapshot['sources']): SeedEntry[] {
   return seedEntries(now).filter((candidate) => sources[candidate.item.sourceId].state !== 'needs-setup');
 }
 

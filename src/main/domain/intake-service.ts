@@ -1,12 +1,12 @@
-// The imperative shell around the inbox reducer: runs sources and ranking, persists what changed, publishes
-// snapshots, and runs the snooze and auto-refresh timers. All inbox logic lives in inbox-state.ts.
+// The imperative shell around the Intake reducer: runs sources and ranking, persists what changed, publishes
+// snapshots, and runs the snooze and auto-refresh timers. All Intake logic lives in intake-state.ts.
 
 import { randomUUID } from 'node:crypto';
 import type {
   BumpDirection,
   FeedbackId,
-  InboxItem,
-  InboxSnapshot,
+  IntakeItem,
+  IntakeSnapshot,
   IsoDate,
   ItemId,
   PriorityFeedback,
@@ -20,17 +20,17 @@ import {
   toSnapshot,
   toStoredRefresh,
   type AutoRefresh,
-  type InboxEvent,
-  type InboxState,
+  type IntakeEvent,
+  type IntakeState,
   type RefreshKind,
   type SourceOutcome,
-} from './inbox-state';
+} from './intake-state';
 import { toIsoDate } from './metadata';
 import {
   SourceNeedsSetupError,
   type Clock,
   type FeedbackStore,
-  type InboxRepository,
+  type IntakeRepository,
   type ItemLookup,
   type ItemSource,
   type ItemStateStore,
@@ -49,16 +49,16 @@ export interface Timers {
   every(ms: number, run: () => void): () => void;
 }
 
-export interface InboxServiceDeps {
+export interface IntakeServiceDeps {
   sources: readonly RegisteredSource[];
   prioritizer: Prioritizer;
   /** Used when `prioritizer` fails or times out. */
   fallback: Prioritizer;
-  repository: InboxRepository;
+  repository: IntakeRepository;
   feedbackStore: FeedbackStore;
   itemStateStore: ItemStateStore;
   clock: Clock;
-  publish: (snapshot: InboxSnapshot) => void;
+  publish: (snapshot: IntakeSnapshot) => void;
   autoRefresh: AutoRefresh;
   newId?: () => string;
   timers?: Timers;
@@ -81,15 +81,15 @@ export const intervalTimers: Timers = {
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-export class InboxService implements ItemLookup {
-  private state: InboxState;
+export class IntakeService implements ItemLookup {
+  private state: IntakeState;
   private running: { kind: RefreshKind; done: Promise<void> } | null = null;
   private queuedFull: Promise<void> | null = null;
   private readonly lifetime = new AbortController();
   private cancelAutoRefresh: Array<() => void> = [];
   private cancelSnoozeTick: () => void = () => {};
 
-  constructor(private readonly deps: InboxServiceDeps) {
+  constructor(private readonly deps: IntakeServiceDeps) {
     this.state = initialState({
       refresh: deps.repository.loadLatestRefresh(),
       displayOrder: deps.repository.loadDisplayOrder(),
@@ -114,11 +114,11 @@ export class InboxService implements ItemLookup {
     for (const cancel of this.cancelAutoRefresh) cancel();
   }
 
-  snapshot(): InboxSnapshot {
+  snapshot(): IntakeSnapshot {
     return toSnapshot(this.state, this.now());
   }
 
-  get(itemId: ItemId): InboxItem | null {
+  get(itemId: ItemId): IntakeItem | null {
     return this.state.list.find((row) => row.item.id === itemId)?.item ?? null;
   }
 
@@ -245,7 +245,7 @@ export class InboxService implements ItemLookup {
     }
   }
 
-  private dispatch(event: InboxEvent): void {
+  private dispatch(event: IntakeEvent): void {
     if (this.lifetime.signal.aborted) return;
     const prev = this.state;
     const next = reduce(prev, event);
@@ -257,7 +257,7 @@ export class InboxService implements ItemLookup {
   }
 
   /** Writes only what changed between two states, so derived changes (a park returning, a snooze ending) persist too. */
-  private persist(prev: InboxState, next: InboxState, at: IsoDate): void {
+  private persist(prev: IntakeState, next: IntakeState, at: IsoDate): void {
     const { repository, itemStateStore, feedbackStore } = this.deps;
     if (prev.phase.state === 'running' && next.phase.state === 'idle') {
       repository.saveRefresh(toStoredRefresh(next, next.lastRefreshedAt ?? at));
@@ -294,12 +294,12 @@ export class InboxService implements ItemLookup {
   }
 
   private refreshInBackground(kind: RefreshKind): void {
-    this.refresh(kind).catch((error: unknown) => console.error(`[inbox] ${kind} refresh failed`, error));
+    this.refresh(kind).catch((error: unknown) => console.error(`[intake] ${kind} refresh failed`, error));
   }
 
-  private require(itemId: ItemId): InboxItem {
+  private require(itemId: ItemId): IntakeItem {
     const item = this.get(itemId);
-    if (!item) throw new UnknownItemError(`No inbox item ${itemId}`);
+    if (!item) throw new UnknownItemError(`No Intake item ${itemId}`);
     return item;
   }
 

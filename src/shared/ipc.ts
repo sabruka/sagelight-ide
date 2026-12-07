@@ -5,7 +5,7 @@ import type {
   AppSettings,
   BumpDirection,
   HandoffKind,
-  InboxSnapshot,
+  IntakeSnapshot,
   IsoDate,
   ItemId,
   MergeMethod,
@@ -20,11 +20,11 @@ import type {
 
 export type Unsubscribe = () => void;
 
-export interface InboxApi {
-  getSnapshot(): Promise<InboxSnapshot>;
+export interface IntakeApi {
+  getSnapshot(): Promise<IntakeSnapshot>;
   /** Starts a refresh if none is running; resolves when it finishes. Progress arrives via onSnapshot. */
   refresh(): Promise<void>;
-  onSnapshot(listener: (snapshot: InboxSnapshot) => void): Unsubscribe;
+  onSnapshot(listener: (snapshot: IntakeSnapshot) => void): Unsubscribe;
   /** Opens the item's URL in the default browser. */
   openExternal(itemId: ItemId): Promise<void>;
 }
@@ -42,10 +42,10 @@ export interface ItemStateApi {
 
 /**
  * Sagelight's writes to GitHub, each sent only after the owner confirms. Each rejects with gh's error; on success a
- * GitHub refresh runs, so the PR leaves the inbox.
+ * GitHub refresh runs, so the PR leaves Intake.
  */
 export interface PullRequestsApi {
-  /** Merges a PR in the inbox with `gh pr merge`. */
+  /** Merges a PR in Intake with `gh pr merge`. */
   merge(input: { itemId: ItemId; method: MergeMethod }): Promise<void>;
   /** Closes one of the owner's own PRs without merging, with `gh pr close`. Refuses anyone else's PR. */
   close(input: { itemId: ItemId }): Promise<void>;
@@ -79,7 +79,7 @@ export interface SettingsApi {
 }
 
 export interface SagelightApi {
-  inbox: InboxApi;
+  intake: IntakeApi;
   feedback: FeedbackApi;
   itemState: ItemStateApi;
   pullRequests: PullRequestsApi;
@@ -89,11 +89,11 @@ export interface SagelightApi {
 
 /** Every IPC channel name lives here so main and preload cannot drift. */
 export const IPC = {
-  inbox: {
-    getSnapshot: 'inbox:getSnapshot',
-    refresh: 'inbox:refresh',
-    snapshot: 'inbox:snapshot', // main -> renderer event
-    openExternal: 'inbox:openExternal',
+  intake: {
+    getSnapshot: 'intake:getSnapshot',
+    refresh: 'intake:refresh',
+    snapshot: 'intake:snapshot', // main -> renderer event
+    openExternal: 'intake:openExternal',
   },
   feedback: {
     bump: 'feedback:bump',

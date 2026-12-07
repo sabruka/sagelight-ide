@@ -8,7 +8,7 @@
 
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { InboxItem } from '@shared/domain';
+import type { IntakeItem } from '@shared/domain';
 import { ALERT_TYPES } from '../../domain/metadata';
 import type { AgentCatalog } from '../../domain/ports';
 import { expectContractItems } from '../../domain/testing/item-source-contract';
@@ -37,7 +37,7 @@ const linked = (() => {
 })();
 
 /** The linked message, its thread's parent, or another reply in its thread. */
-const inLinkedThread = (item: InboxItem, link: NonNullable<typeof linked>) =>
+const inLinkedThread = (item: IntakeItem, link: NonNullable<typeof linked>) =>
   [`${link.channel}/${link.ts}`, `${link.channel}/${link.threadTs}`].includes(item.externalId) ||
   item.url.endsWith(`?thread_ts=${link.threadTs}&cid=${link.channel}`);
 
@@ -53,9 +53,9 @@ describe.skipIf(process.env.SAGELIGHT_LIVE !== '1')('live Claude run', () => {
   const settings = new InMemorySettingsStore({ onCall: { ...DEFAULT_SETTINGS.onCall, teams } });
   const deps = { runner, catalog, settings, clock: { now: () => new Date() } };
   const signal = new AbortController().signal;
-  const found: InboxItem[] = [];
+  const found: IntakeItem[] = [];
 
-  function report(label: string, items: readonly InboxItem[], runs: readonly RunUsage[]): void {
+  function report(label: string, items: readonly IntakeItem[], runs: readonly RunUsage[]): void {
     const cost = runs.reduce((sum, u) => sum + u.costUsd, 0);
     const ms = runs.reduce((sum, u) => sum + u.durationMs, 0);
     const denied = runs.flatMap((u) => u.deniedTools);

@@ -18,7 +18,7 @@ export const itemIdSchema = z.custom<ItemId>(
 
 const metadataSchema = z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]));
 
-export const inboxItemSchema = z.object({
+export const intakeItemSchema = z.object({
   id: itemIdSchema,
   kind: z.enum(ITEM_KINDS),
   sourceId: z.enum(SOURCE_IDS),
@@ -32,7 +32,7 @@ export const inboxItemSchema = z.object({
   fingerprint: z.string(),
 });
 
-export const itemSnapshotSchema = inboxItemSchema.pick({ kind: true, title: true, metadata: true });
+export const itemSnapshotSchema = intakeItemSchema.pick({ kind: true, title: true, metadata: true });
 
 const sourceStatusSchema = z.discriminatedUnion('state', [
   z.object({ state: z.literal('idle') }),

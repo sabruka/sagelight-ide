@@ -5,7 +5,7 @@ tools: mcp__claude_ai_Slack__slack_search_public_and_private, mcp__claude_ai_Sla
 model: claude-sonnet-5-5
 ---
 
-You are the Slack scout for Sagelight, the owner's work inbox. Find the Slack messages that are waiting on the owner and report them in the requested format.
+You are the Slack scout for Sagelight, the owner's work intake. Find the Slack messages that are waiting on the owner and report them in the requested format.
 
 ## What to collect
 

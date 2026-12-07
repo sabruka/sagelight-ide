@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { itemId, MERGE_METHODS, type InboxItem, type IsoDate, type MergeMethod } from '@shared/domain';
+import { itemId, MERGE_METHODS, type IntakeItem, type IsoDate, type MergeMethod } from '@shared/domain';
 import { fingerprint } from '../../domain/fingerprint';
 import type { CiState, GithubIssueMetadata, GithubPrMetadata, ReviewDecision } from '../../domain/metadata';
 import { SourceNeedsSetupError, type ItemSource } from '../../domain/ports';
@@ -136,7 +136,7 @@ export function excerpt(body: string | null, max = 280): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
-function base(node: PrNode | IssueNode, kind: 'github-pr' | 'github-issue', metadata: InboxItem['metadata']) {
+function base(node: PrNode | IssueNode, kind: 'github-pr' | 'github-issue', metadata: IntakeItem['metadata']) {
   const externalId = `${node.repository.nameWithOwner}#${node.number}`;
   const updatedAt = new Date(node.updatedAt).toISOString() as IsoDate;
   return {
@@ -151,13 +151,13 @@ function base(node: PrNode | IssueNode, kind: 'github-pr' | 'github-issue', meta
     metadata,
     updatedAt,
     fingerprint: fingerprint({ updatedAt, metadata }),
-  } satisfies InboxItem;
+  } satisfies IntakeItem;
 }
 
 /** `wott-pr-approver`, `Wott-PR-Approver` and `wott-pr-approver[bot]` name the same reviewer. */
 const reviewerKey = (login: string): string => login.toLowerCase().replace(/\[bot\]$/, '');
 
-function pullRequest(node: PrNode, role: GithubPrMetadata['role'], ignored: ReadonlySet<string>): InboxItem {
+function pullRequest(node: PrNode, role: GithubPrMetadata['role'], ignored: ReadonlySet<string>): IntakeItem {
   const rollup = node.commits.nodes[0]?.commit.statusCheckRollup;
   const latest = approvers(node.latestOpinionatedReviews.nodes);
   const approvedBy = latest.filter((login) => !ignored.has(reviewerKey(login)));
@@ -191,7 +191,7 @@ function pullRequest(node: PrNode, role: GithubPrMetadata['role'], ignored: Read
   return base(node, 'github-pr', metadata);
 }
 
-function issue(node: IssueNode): InboxItem {
+function issue(node: IssueNode): IntakeItem {
   const metadata: GithubIssueMetadata = {
     repo: node.repository.nameWithOwner,
     number: node.number,
@@ -225,7 +225,7 @@ export class GhSource implements ItemSource {
     this.ignoredReviewers = ignoredReviewers;
   }
 
-  async fetch(signal: AbortSignal): Promise<InboxItem[]> {
+  async fetch(signal: AbortSignal): Promise<IntakeItem[]> {
     const args = ['api', 'graphql', '-f', `query=${QUERY}`];
     for (const [name, value] of Object.entries(SEARCHES)) args.push('-f', `${name}=${value}`);
     let stdout: string;

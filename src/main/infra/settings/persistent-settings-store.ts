@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { FOCUS_IDS, INBOX_GROUP_IDS, THEME_IDS, type AppSettings, type SettingsPatch } from '@shared/domain';
+import { FOCUS_IDS, INTAKE_GROUP_IDS, THEME_IDS, type AppSettings, type SettingsPatch } from '@shared/domain';
 import type { SettingsStore } from '../../domain/ports';
 import { DEFAULT_SETTINGS } from './defaults';
 
@@ -46,8 +46,8 @@ const fields = {
   /** Stored in FOCUS_IDS order, so a selection has one form. */
   focus: z.array(z.enum(FOCUS_IDS)).transform((list) => FOCUS_IDS.filter((id) => list.includes(id))),
   collapsedGroups: z
-    .array(z.enum(INBOX_GROUP_IDS))
-    .transform((list) => INBOX_GROUP_IDS.filter((id) => list.includes(id))),
+    .array(z.enum(INTAKE_GROUP_IDS))
+    .transform((list) => INTAKE_GROUP_IDS.filter((id) => list.includes(id))),
   support: z.object({ channels: names }),
   onCall: z.object({ channels: names, teams: names }),
   ignoredReviewers: names,

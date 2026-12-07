@@ -41,7 +41,7 @@
   --color-busy: var(--busy);
   --color-info: var(--info);
 
-  /* Item kinds in the inbox. */
+  /* Item kinds in Intake. */
   --color-kind-jira: var(--kind-jira);
   --color-kind-slack: var(--kind-slack);
   --color-kind-pr: var(--kind-pr);

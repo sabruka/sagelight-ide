@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import type { AppSettings, InboxItem } from '@shared/domain';
+import type { AppSettings, IntakeItem } from '@shared/domain';
 import type { SettingsStore } from '../../domain/ports';
 
 export type CwdResolution =
@@ -9,7 +9,7 @@ export type CwdResolution =
 
 /** Where to work on an item: the workspace map, then `<projectsDir>/<repo name>`, then ask. */
 export function resolveCwd(
-  item: Pick<InboxItem, 'workspaceKey'>,
+  item: Pick<IntakeItem, 'workspaceKey'>,
   settings: Pick<AppSettings, 'workspaceMap' | 'projectsDir'>,
   exists: (path: string) => boolean,
 ): CwdResolution {
@@ -37,7 +37,7 @@ export class WorkspaceFolders {
   constructor(private readonly deps: WorkspaceFoldersDeps) {}
 
   /** Null when the owner cancels the folder picker. */
-  async folderFor(item: InboxItem): Promise<string | null> {
+  async folderFor(item: IntakeItem): Promise<string | null> {
     const resolution = resolveCwd(item, this.deps.settings.get(), this.deps.exists);
     if (resolution.kind === 'found') return resolution.cwd;
     const picked = await this.deps.pickFolder(`Choose the folder for ${item.workspaceKey ?? item.title}`);

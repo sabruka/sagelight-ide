@@ -1,4 +1,4 @@
-import { FOCUS_IDS, type FocusId, type InboxEntry } from '@shared/domain';
+import { FOCUS_IDS, type FocusId, type IntakeEntry } from '@shared/domain';
 import { InlineError } from '../../ui/InlineError';
 import { ToggleChip } from '../../ui/ToggleChip';
 import { focusCount } from './focus';
@@ -8,14 +8,14 @@ import type { SettingError } from './useListSetting';
 interface FocusBarProps {
   focus: readonly FocusId[];
   /** The entries the filters let through; each chip counts the ones it would pull up. */
-  entries: readonly InboxEntry[];
-  /** A failure to load or save the inbox layout: the focus or the collapsed groups. */
+  entries: readonly IntakeEntry[];
+  /** A failure to load or save the Intake layout: the focus or the collapsed groups. */
   error: SettingError | null;
   onToggle: (focus: FocusId) => void;
   onDismissError: () => void;
 }
 
-/** The kinds of work the owner is focused on. Any number can be on; the inbox shows them first. */
+/** The kinds of work the owner is focused on. Any number can be on; Intake shows them first. */
 export function FocusBar({ focus, entries, error, onToggle, onDismissError }: FocusBarProps) {
   return (
     <>

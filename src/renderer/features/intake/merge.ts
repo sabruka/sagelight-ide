@@ -1,7 +1,7 @@
-// Merging or closing a PR from the inbox: which methods a row offers, or why it should not merge yet. Reads the PR
+// Merging or closing a PR from Intake: which methods a row offers, or why it should not merge yet. Reads the PR
 // metadata keys `role`, `draft`, `approvedBy`, `ignoredApprovers`, `mergeState`, `mergeMethods` and `baseRef`.
 
-import { allowedMergeMethods, approvers, type InboxItem, type MergeMethod, type MetadataValue } from '@shared/domain';
+import { allowedMergeMethods, approvers, type IntakeItem, type MergeMethod, type MetadataValue } from '@shared/domain';
 
 export type MergeAvailability = { methods: MergeMethod[] } | { blocked: string };
 
@@ -13,12 +13,12 @@ export const MERGE_METHOD_PRESENTATION: Record<MergeMethod, { label: string; ver
   rebase: { label: 'Rebase and merge', verb: 'Rebase and merge', hint: 'Replays each commit onto the base branch' },
 };
 
-export const offersMerge = (item: InboxItem): boolean => item.kind === 'github-pr';
+export const offersMerge = (item: IntakeItem): boolean => item.kind === 'github-pr';
 
-/** Only the owner's own PRs can be closed from the inbox. */
-export const offersClose = (item: InboxItem): boolean => offersMerge(item) && item.metadata.role === 'author';
+/** Only the owner's own PRs can be closed from Intake. */
+export const offersClose = (item: IntakeItem): boolean => offersMerge(item) && item.metadata.role === 'author';
 
-const baseOf = (item: InboxItem): string =>
+const baseOf = (item: IntakeItem): string =>
   typeof item.metadata.baseRef === 'string' && item.metadata.baseRef !== '' ? item.metadata.baseRef : 'its base';
 
 /** Why GitHub would refuse a merge in this state, or null when it would merge. Unstable means optional checks fail. */
@@ -45,13 +45,13 @@ function blockedReason(state: MetadataValue | undefined, base: string): string |
  * GitHub counts every approval, so it calls a PR clean that only ignored reviewers (`settings.ignoredReviewers`)
  * approved. The owner wants a person's approval first.
  */
-function needsRealApproval(metadata: InboxItem['metadata']): string | null {
+function needsRealApproval(metadata: IntakeItem['metadata']): string | null {
   const ignored = approvers(metadata.ignoredApprovers);
   if (ignored.length === 0 || approvers(metadata.approvedBy).length > 0) return null;
   return `Needs an approval from someone other than ${ignored.join(', ')}`;
 }
 
-export function mergeAvailability(item: InboxItem): MergeAvailability {
+export function mergeAvailability(item: IntakeItem): MergeAvailability {
   if (!offersMerge(item)) return { blocked: 'Not a pull request' };
   // GitHub reports a draft as behind, dirty or unknown, so the draft flag decides first.
   const blocked =
@@ -64,12 +64,12 @@ export function mergeAvailability(item: InboxItem): MergeAvailability {
 }
 
 /** "Squash and merge acme/web#88 into main?" */
-export const mergeQuestion = (item: InboxItem, method: MergeMethod): string =>
+export const mergeQuestion = (item: IntakeItem, method: MergeMethod): string =>
   `${MERGE_METHOD_PRESENTATION[method].verb} ${item.externalId} into ${baseOf(item)}?`;
 
 /** What the Merge menu leads to: merging with one of the repo's methods, or closing without merging. */
 export type PullRequestAction = { type: 'merge'; method: MergeMethod } | { type: 'close' };
 
 /** The question the inline confirm asks: "Squash and merge acme/web#88 into main?", "Close acme/web#88 without merging?" */
-export const confirmQuestion = (item: InboxItem, action: PullRequestAction): string =>
+export const confirmQuestion = (item: IntakeItem, action: PullRequestAction): string =>
   action.type === 'merge' ? mergeQuestion(item, action.method) : `Close ${item.externalId} without merging?`;

@@ -1,13 +1,13 @@
-// The inbox as a pure state machine: `reduce(state, event)` and `toSnapshot(state, now)`. InboxService is the only
+// Intake as a pure state machine: `reduce(state, event)` and `toSnapshot(state, now)`. IntakeService is the only
 // caller; it does the I/O and feeds results back in as events.
 
 import type {
   AppSettings,
   BumpDirection,
   FeedbackId,
-  InboxEntry,
-  InboxItem,
-  InboxSnapshot,
+  IntakeEntry,
+  IntakeItem,
+  IntakeSnapshot,
   IsoDate,
   ItemId,
   ItemVisibility,
@@ -26,11 +26,11 @@ export type HiddenVisibility = Exclude<ItemVisibility, { state: 'active' }>;
 export type AutoRefresh = AppSettings['autoRefresh'];
 
 export type SourceOutcome =
-  | { type: 'ok'; items: readonly InboxItem[] }
+  | { type: 'ok'; items: readonly IntakeItem[] }
   | { type: 'error'; message: string }
   | { type: 'needs-setup'; hint: string };
 
-export interface InboxState {
+export interface IntakeState {
   /** Every known item in display order, hidden ones included (they keep their slot). */
   readonly list: readonly Ranked[];
   /** Hidden items only; absent means active. May name items no source returns right now. */
@@ -49,7 +49,7 @@ export interface InboxState {
 type At = { at: IsoDate };
 
 /** Every event carries its time; snoozes that ended by then expire before the event applies. */
-export type InboxEvent = At &
+export type IntakeEvent = At &
   (
     | { type: 'refresh-started'; kind: RefreshKind; sourceIds: readonly SourceId[] }
     | { type: 'source-finished'; sourceId: SourceId; outcome: SourceOutcome }
@@ -74,7 +74,7 @@ const IDLE_SOURCES: Readonly<Record<SourceId, SourceStatus>> = {
   alerts: { state: 'idle' },
 };
 
-export interface LoadedInbox {
+export interface LoadedIntake {
   refresh: StoredRefresh | null;
   displayOrder: readonly ItemId[] | null;
   visibility: ReadonlyMap<ItemId, ItemVisibility>;
@@ -83,7 +83,7 @@ export interface LoadedInbox {
   autoRefresh: AutoRefresh;
 }
 
-export function initialState(loaded: LoadedInbox): InboxState {
+export function initialState(loaded: LoadedIntake): IntakeState {
   const { refresh } = loaded;
   const byRank = (refresh?.items ?? [])
     .flatMap((item) => {
@@ -114,12 +114,12 @@ export function initialState(loaded: LoadedInbox): InboxState {
 
 const snoozeEnded = (v: HiddenVisibility, at: IsoDate): boolean => v.state === 'snoozed' && v.until <= at;
 
-function visibilityAt(state: InboxState, id: ItemId, at: IsoDate): ItemVisibility {
+function visibilityAt(state: IntakeState, id: ItemId, at: IsoDate): ItemVisibility {
   const v = state.visibility.get(id);
   return v && !snoozeEnded(v, at) ? v : { state: 'active' };
 }
 
-function expireSnoozes(state: InboxState, at: IsoDate): InboxState {
+function expireSnoozes(state: IntakeState, at: IsoDate): IntakeState {
   const ended = [...state.visibility].filter(([, v]) => snoozeEnded(v, at));
   if (ended.length === 0) return state;
   const visibility = new Map(state.visibility);
@@ -141,15 +141,15 @@ const withoutMember = <T>(set: ReadonlySet<T>, member: T): ReadonlySet<T> => {
   return next;
 };
 
-const find = (state: InboxState, id: ItemId): Ranked | undefined => state.list.find((row) => row.item.id === id);
+const find = (state: IntakeState, id: ItemId): Ranked | undefined => state.list.find((row) => row.item.id === id);
 
 /** The owner acted on the item, so the "changed" flag has done its job. */
-const acted = (state: InboxState, id: ItemId): InboxState => {
+const acted = (state: IntakeState, id: ItemId): IntakeState => {
   const changedSincePark = withoutMember(state.changedSincePark, id);
   return changedSincePark === state.changedSincePark ? state : { ...state, changedSincePark };
 };
 
-function hide(state: InboxState, id: ItemId, visibility: HiddenVisibility): InboxState {
+function hide(state: IntakeState, id: ItemId, visibility: HiddenVisibility): IntakeState {
   return { ...acted(state, id), visibility: new Map(state.visibility).set(id, visibility) };
 }
 
@@ -157,7 +157,12 @@ function hide(state: InboxState, id: ItemId, visibility: HiddenVisibility): Inbo
  * Replaces one source's rows with its fresh items. Known items keep their place and assessment (a free refresh
  * never re-ranks them); new items go where the heuristic puts them; parked items whose fingerprint moved come back.
  */
-function mergeSourceItems(state: InboxState, sourceId: SourceId, items: readonly InboxItem[], at: IsoDate): InboxState {
+function mergeSourceItems(
+  state: IntakeState,
+  sourceId: SourceId,
+  items: readonly IntakeItem[],
+  at: IsoDate,
+): IntakeState {
   const incoming = new Map(items.map((item) => [item.id, item]));
   let list: readonly Ranked[] = state.list.flatMap((row) => {
     if (row.item.sourceId !== sourceId) return [row];
@@ -181,7 +186,7 @@ function mergeSourceItems(state: InboxState, sourceId: SourceId, items: readonly
   return { ...state, list, visibility, changedSincePark };
 }
 
-function applyRanking(state: InboxState, result: RankingResult): readonly Ranked[] {
+function applyRanking(state: IntakeState, result: RankingResult): readonly Ranked[] {
   const ranked = state.list
     .filter((row) => result.rankings.has(row.item.id))
     .map((row) => ({ row, ranking: result.rankings.get(row.item.id)! }))
@@ -191,7 +196,7 @@ function applyRanking(state: InboxState, result: RankingResult): readonly Ranked
   return state.list.filter((row) => !result.rankings.has(row.item.id)).reduce<readonly Ranked[]>(placeByScore, ranked);
 }
 
-function apply(state: InboxState, event: InboxEvent): InboxState {
+function apply(state: IntakeState, event: IntakeEvent): IntakeState {
   switch (event.type) {
     case 'refresh-started': {
       const running: SourceStatus = { state: 'running', startedAt: event.at };
@@ -264,16 +269,16 @@ function apply(state: InboxState, event: InboxEvent): InboxState {
   }
 }
 
-export function reduce(state: InboxState, event: InboxEvent): InboxState {
+export function reduce(state: IntakeState, event: IntakeEvent): IntakeState {
   return apply(expireSnoozes(state, event.at), event);
 }
 
 /** The items the prioritizer sees: everything not hidden, in display order. */
-export function rankingInput(state: InboxState, now: IsoDate): InboxItem[] {
+export function rankingInput(state: IntakeState, now: IsoDate): IntakeItem[] {
   return state.list.filter((row) => visibilityAt(state, row.item.id, now).state === 'active').map((row) => row.item);
 }
 
-export function toSnapshot(state: InboxState, now: IsoDate): InboxSnapshot {
+export function toSnapshot(state: IntakeState, now: IsoDate): IntakeSnapshot {
   const feedbackByItem = new Map<ItemId, PriorityFeedback[]>();
   for (const f of state.feedback) {
     if (f.active) feedbackByItem.set(f.itemId, [...(feedbackByItem.get(f.itemId) ?? []), f]);
@@ -283,7 +288,7 @@ export function toSnapshot(state: InboxState, now: IsoDate): InboxSnapshot {
     ...rows.filter((r) => r.visibility.state === 'active'),
     ...rows.filter((r) => r.visibility.state !== 'active'),
   ];
-  const entries = ordered.map(({ row, visibility }, index): InboxEntry => ({
+  const entries = ordered.map(({ row, visibility }, index): IntakeEntry => ({
     item: row.item,
     ranking: { rank: index + 1, ...row.assessment },
     visibility,
@@ -301,7 +306,7 @@ export function toSnapshot(state: InboxState, now: IsoDate): InboxSnapshot {
 }
 
 /** What the repository stores at the end of a refresh: ranks are display positions. */
-export function toStoredRefresh(state: InboxState, finishedAt: IsoDate): StoredRefresh {
+export function toStoredRefresh(state: IntakeState, finishedAt: IsoDate): StoredRefresh {
   return {
     finishedAt,
     rankedBy: state.rankedBy ?? 'heuristic',
@@ -312,10 +317,10 @@ export function toStoredRefresh(state: InboxState, finishedAt: IsoDate): StoredR
   };
 }
 
-export const displayOrder = (state: InboxState): ItemId[] => state.list.map((row) => row.item.id);
+export const displayOrder = (state: IntakeState): ItemId[] => state.list.map((row) => row.item.id);
 
 export function bumpFeedback(
-  item: InboxItem,
+  item: IntakeItem,
   direction: BumpDirection,
   reason: string,
   id: FeedbackId,

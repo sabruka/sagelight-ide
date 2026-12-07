@@ -31,12 +31,12 @@ async function launch(): Promise<void> {
   page = await app.firstWindow();
 }
 
-const inboxList = () => page.getByRole('list', { name: 'Inbox items' });
+const intakeList = () => page.getByRole('list', { name: 'Intake items' });
 const chip = (name: string) => page.getByRole('group', { name: 'Focus' }).getByRole('button', { name });
 
-/** The inbox top to bottom: `# Label` for a group header, the row's title for a row. */
+/** Intake top to bottom: `# Label` for a group header, the row's title for a row. */
 const listed = () =>
-  inboxList()
+  intakeList()
     .locator('h3, li[aria-label]')
     .evaluateAll((nodes) =>
       nodes.map((node) => (node.tagName === 'H3' ? `# ${node.textContent}` : node.getAttribute('aria-label'))),
@@ -47,7 +47,7 @@ test.describe.configure({ mode: 'serial' });
 test.beforeAll(async () => {
   scratch = mkdtempSync(join(tmpdir(), 'sagelight-focus-e2e-'));
   await launch();
-  await page.evaluate(() => window.sagelight.inbox.refresh());
+  await page.evaluate(() => window.sagelight.intake.refresh());
 });
 
 test.afterAll(async () => {
@@ -58,7 +58,7 @@ test.afterAll(async () => {
 test('with no focus, the list is one ranked group with the owner’s open PR high in it, and alerts wait for a team', async () => {
   await expect(chip('Features')).toHaveAttribute('aria-pressed', 'false');
   await expect.poll(listed).toEqual([REVIEW, OWN_PR, DRAFT, ISSUE]);
-  const { alerts } = (await page.evaluate(() => window.sagelight.inbox.getSnapshot())).sources;
+  const { alerts } = (await page.evaluate(() => window.sagelight.intake.getSnapshot())).sources;
   expect(alerts).toEqual({ state: 'needs-setup', hint: 'Set your team in Settings → On-Call' });
 });
 
@@ -74,7 +74,7 @@ test('toggling Features, then also Support, reorders the list under group header
 });
 
 test('j walks the grouped order', async () => {
-  const current = inboxList().locator('li[aria-current="true"]');
+  const current = intakeList().locator('li[aria-current="true"]');
   await expect(current).toHaveAttribute('aria-label', ISSUE);
 
   await page.keyboard.press('j');
@@ -95,8 +95,8 @@ test('the selection survives a relaunch', async () => {
 });
 
 test('clicking a group header collapses it, j skips its rows, and it stays collapsed after a relaunch', async () => {
-  const header = (name: string) => inboxList().getByRole('button', { name, exact: true });
-  const current = inboxList().locator('li[aria-current="true"]');
+  const header = (name: string) => intakeList().getByRole('button', { name, exact: true });
+  const current = intakeList().locator('li[aria-current="true"]');
   await header('Support').click();
 
   await expect(header('Support')).toHaveAttribute('aria-expanded', 'false');
@@ -136,8 +136,8 @@ test('the Settings On-Call inputs save channels without their # and teams, and a
   });
 
   // With a team set, the alert source runs on a full refresh; Claude is off here, so it fails instead of asking for setup.
-  await page.evaluate(() => window.sagelight.inbox.refresh());
-  const { alerts } = (await page.evaluate(() => window.sagelight.inbox.getSnapshot())).sources;
+  await page.evaluate(() => window.sagelight.intake.refresh());
+  const { alerts } = (await page.evaluate(() => window.sagelight.intake.getSnapshot())).sources;
   expect(alerts).toMatchObject({ state: 'error', message: expect.stringContaining('SAGELIGHT_CLAUDE=off') });
 });
 

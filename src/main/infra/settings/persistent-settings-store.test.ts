@@ -79,7 +79,7 @@ describe('PersistentSettingsStore', () => {
     });
   });
 
-  it('persists the collapsed inbox groups for the next launch, in group order', () => {
+  it('persists the collapsed Intake groups for the next launch, in group order', () => {
     const kv = mapStore();
     new PersistentSettingsStore(kv, cipher()).update(
       settingsPatchSchema.parse({ collapsedGroups: ['rest', 'support'] }),

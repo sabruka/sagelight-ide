@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { itemId, type InboxItem, type IsoDate } from '@shared/domain';
+import { itemId, type IntakeItem, type IsoDate } from '@shared/domain';
 import { fingerprint } from '../../domain/fingerprint';
 import type { JiraMetadata } from '../../domain/metadata';
 import type { ItemSource } from '../../domain/ports';
@@ -43,7 +43,7 @@ const outputSchema = z.object({
 
 /**
  * A sprint's first column can hold dozens of unassigned tickets (41 in the owner's live run, which took 87 s of the
- * 90 s budget). A short, priority-ordered list keeps the run fast and the inbox about the owner's own work.
+ * 90 s budget). A short, priority-ordered list keeps the run fast and Intake about the owner's own work.
  */
 const READY_LIMIT = 10;
 
@@ -72,7 +72,7 @@ function sprintOf(issue: Issue, sprintKeys: ReadonlySet<string>): string | null 
   return inSprint ? issue.sprint || OPEN_SPRINT : null;
 }
 
-function toItem(issue: Issue, sprint: string | null): InboxItem {
+function toItem(issue: Issue, sprint: string | null): IntakeItem {
   const metadata: JiraMetadata = {
     key: issue.key,
     status: issue.status,
@@ -106,7 +106,7 @@ export class ClaudeJiraSource implements ItemSource {
 
   constructor(private readonly deps: ClaudeSourceDeps) {}
 
-  async fetch(signal: AbortSignal): Promise<InboxItem[]> {
+  async fetch(signal: AbortSignal): Promise<IntakeItem[]> {
     const agent = scout(this.deps.catalog, 'jira-scout');
     const output = await runValidated(
       this.deps.runner,

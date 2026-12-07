@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import type { InboxEntry, InboxSnapshot, ItemId } from '@shared/domain';
+import type { IntakeEntry, IntakeSnapshot, ItemId } from '@shared/domain';
 import { sagelight } from '../../api';
 import type { ViewProps } from '../../shell/navigation';
 import { Button } from '../../ui/Button';
@@ -12,18 +12,18 @@ import { FilterBar } from './FilterBar';
 import { focusGroups, shownEntries, shownGroups, showsGroupHeaders, type ShownGroup } from './focus';
 import { FocusBar } from './FocusBar';
 import { HANDOFFS } from './handoffs';
-import { InboxHeader } from './InboxHeader';
-import { InboxRow, type RowActions, type RowNotice, type RowPanel } from './InboxRow';
+import { IntakeHeader } from './IntakeHeader';
+import { IntakeRow, type RowActions, type RowNotice, type RowPanel } from './IntakeRow';
 import { KeyHints } from './KeyHints';
-import { commandForKey, type InboxCommand } from './keymap';
+import { commandForKey, type IntakeCommand } from './keymap';
 import { offersMerge } from './merge';
 import { GROUP_PRESENTATION } from './presentation';
-import { countHidden, DEFAULT_FILTERS, isHidden, selectVisibleEntries, type InboxFilters } from './selectors';
+import { countHidden, DEFAULT_FILTERS, isHidden, selectVisibleEntries, type IntakeFilters } from './selectors';
 import { toIsoDate } from './snooze';
 import { useCollapsedGroups, useFocus } from './useListSetting';
-import { useInboxSnapshot } from './useInboxSnapshot';
+import { useIntakeSnapshot } from './useIntakeSnapshot';
 
-/** Size for sessions started from the inbox; the terminal panel refits when it attaches. */
+/** Size for sessions started from Intake; the terminal panel refits when it attaches. */
 const SESSION_SIZE = { cols: 120, rows: 30 };
 const NO_FOLDER = 'No folder picked, so nothing started.';
 
@@ -35,31 +35,31 @@ function ownsKey(event: KeyboardEvent): boolean {
   return (event.key === 'Enter' || event.key === ' ') && target.closest('button, a') !== null;
 }
 
-export function InboxView({ navigate }: ViewProps) {
-  const { state, retry } = useInboxSnapshot();
+export function IntakeView({ navigate }: ViewProps) {
+  const { state, retry } = useIntakeSnapshot();
   const focus = useFocus();
   const collapsed = useCollapsedGroups();
   if (state.status === 'error') {
     return (
       <>
-        <PageHeader title="Inbox" />
+        <PageHeader title="Intake" />
         <div className="p-4">
-          <InlineError title="Couldn't load the inbox" message={state.message} onRetry={retry} />
+          <InlineError title="Couldn't load Intake" message={state.message} onRetry={retry} />
         </div>
       </>
     );
   }
-  // Wait for the focus and the collapsed groups too, so the inbox never opens in one layout and then jumps.
+  // Wait for the focus and the collapsed groups too, so Intake never opens in one layout and then jumps.
   if (state.status === 'loading' || focus.value === null || collapsed.value === null) {
     return (
       <>
-        <PageHeader title="Inbox" />
-        <p className="p-4 text-meta text-fg-faint">Loading the inbox…</p>
+        <PageHeader title="Intake" />
+        <p className="p-4 text-meta text-fg-faint">Loading Intake…</p>
       </>
     );
   }
   return (
-    <Inbox
+    <Intake
       snapshot={state.value}
       focus={{ ...focus, value: focus.value }}
       collapsed={{ ...collapsed, value: collapsed.value }}
@@ -71,15 +71,15 @@ export function InboxView({ navigate }: ViewProps) {
 /** A list setting once it has loaded. */
 type Loaded<T extends { value: unknown }> = T & { value: NonNullable<T['value']> };
 
-interface InboxProps extends ViewProps {
-  snapshot: InboxSnapshot;
+interface IntakeProps extends ViewProps {
+  snapshot: IntakeSnapshot;
   focus: Loaded<ReturnType<typeof useFocus>>;
   collapsed: Loaded<ReturnType<typeof useCollapsedGroups>>;
 }
 
-function Inbox({ snapshot, focus, collapsed, navigate }: InboxProps) {
+function Intake({ snapshot, focus, collapsed, navigate }: IntakeProps) {
   const now = useNow();
-  const [filters, setFilters] = useState<InboxFilters>(DEFAULT_FILTERS);
+  const [filters, setFilters] = useState<IntakeFilters>(DEFAULT_FILTERS);
   const [selectedId, setSelectedId] = useState<ItemId | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<ItemId>>(() => new Set());
   const [open, setOpen] = useState<{ itemId: ItemId; panel: RowPanel } | null>(null);
@@ -97,11 +97,11 @@ function Inbox({ snapshot, focus, collapsed, navigate }: InboxProps) {
 
   const refresh = () => {
     setRefreshError(null);
-    sagelight.inbox.refresh().catch((error: unknown) => setRefreshError(errorMessage(error)));
+    sagelight.intake.refresh().catch((error: unknown) => setRefreshError(errorMessage(error)));
   };
 
   /** Runs one row action. Success closes the row's panel; failure keeps it and shows the error on the row. */
-  async function run(entry: InboxEntry, action: () => Promise<string | null>, thenSelect?: ItemId) {
+  async function run(entry: IntakeEntry, action: () => Promise<string | null>, thenSelect?: ItemId) {
     if (busyId) return;
     const id = entry.item.id;
     setBusyId(id);
@@ -119,7 +119,7 @@ function Inbox({ snapshot, focus, collapsed, navigate }: InboxProps) {
   }
 
   /** For actions that move the row out of the current list: selection moves to its neighbour. */
-  const neighbourOf = (entry: InboxEntry): ItemId | undefined => {
+  const neighbourOf = (entry: IntakeEntry): ItemId | undefined => {
     const index = ordered.indexOf(entry);
     return (ordered[index + 1] ?? ordered[index - 1])?.item.id;
   };
@@ -197,7 +197,7 @@ function Inbox({ snapshot, focus, collapsed, navigate }: InboxProps) {
       ),
     openLink: (entry) =>
       void run(entry, async () => {
-        await sagelight.inbox.openExternal(entry.item.id);
+        await sagelight.intake.openExternal(entry.item.id);
         return null;
       }),
     dismissNotice: () => setNotice(null),
@@ -211,10 +211,10 @@ function Inbox({ snapshot, focus, collapsed, navigate }: InboxProps) {
   const openOnSelected = (panel: RowPanel) => {
     if (selected && !isHidden(selected)) actions.openPanel(selected.item.id, panel);
   };
-  const onSelected = (action: (entry: InboxEntry) => void) => () => {
+  const onSelected = (action: (entry: IntakeEntry) => void) => () => {
     if (selected) action(selected);
   };
-  const commands: Record<InboxCommand, () => void> = {
+  const commands: Record<IntakeCommand, () => void> = {
     next: () => step(1),
     previous: () => step(-1),
     'toggle-details': onSelected((entry) => actions.toggleDetails(entry.item.id)),
@@ -244,7 +244,7 @@ function Inbox({ snapshot, focus, collapsed, navigate }: InboxProps) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <InboxHeader
+      <IntakeHeader
         snapshot={snapshot}
         activeCount={snapshot.entries.length - hiddenCount}
         now={now}
@@ -273,13 +273,13 @@ function Inbox({ snapshot, focus, collapsed, navigate }: InboxProps) {
             onClearFilters={() => setFilters(DEFAULT_FILTERS)}
           />
         ) : (
-          <ul aria-label={filters.hidden ? 'Hidden items' : 'Inbox items'}>
+          <ul aria-label={filters.hidden ? 'Hidden items' : 'Intake items'}>
             {groups.map((group) => (
               <Group key={group.id} group={group} header={headers} onToggle={() => collapsed.toggle(group.id)}>
                 {group.entries.map((entry) => {
                   const id = entry.item.id;
                   return (
-                    <InboxRow
+                    <IntakeRow
                       key={id}
                       entry={entry}
                       selected={entry === selected}
@@ -344,8 +344,8 @@ function Group({ group, header, onToggle, children }: GroupProps) {
 }
 
 interface EmptyStateProps {
-  snapshot: InboxSnapshot;
-  filters: InboxFilters;
+  snapshot: IntakeSnapshot;
+  filters: IntakeFilters;
   onRefresh: () => void;
   onClearFilters: () => void;
 }
