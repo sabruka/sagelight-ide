@@ -406,7 +406,7 @@ export const seedAgentFiles = (): { fileName: string; content: string }[] => [
 ];
 
 export const seedPrerequisites = (): Prerequisite[] => [
-  { id: 'claude', ok: true, detail: 'Claude Code 2.4.1, logged in', fixHint: null },
+  { id: 'claude', ok: true, detail: 'version 2.4.1, logged in', fixHint: null },
   { id: 'gh', ok: false, detail: 'gh is installed but not logged in', fixHint: 'gh auth login' },
 ];
 
