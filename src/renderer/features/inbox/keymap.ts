@@ -13,6 +13,7 @@ export const INBOX_BINDINGS = {
   'bump-down': { keys: ['d'], label: 'Bump down' },
   park: { keys: ['p'], label: 'Park' },
   snooze: { keys: ['s'], label: 'Snooze' },
+  merge: { keys: ['m'], label: 'Merge' },
   start: { keys: ['Enter'], label: 'Start in Claude' },
   open: { keys: ['o'], label: 'Open link' },
   refresh: { keys: ['r'], label: 'Refresh' },

@@ -7,6 +7,7 @@ const HINTS: readonly { commands: readonly [InboxCommand, ...InboxCommand[]]; la
   { commands: ['bump-up', 'bump-down'], label: 'Bump' },
   { commands: ['park'] },
   { commands: ['snooze'] },
+  { commands: ['merge'] },
   { commands: ['start'] },
   { commands: ['open'] },
   { commands: ['toggle-details'] },

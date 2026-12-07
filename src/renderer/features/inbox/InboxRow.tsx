@@ -1,19 +1,25 @@
 import { useEffect, useRef } from 'react';
-import type { BumpDirection, HandoffKind, InboxEntry, ItemId } from '@shared/domain';
+import type { BumpDirection, HandoffKind, InboxEntry, ItemId, MergeMethod } from '@shared/domain';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
 import { InlineError } from '../../ui/InlineError';
 import { formatRelative } from '../../ui/time';
 import { titleWithShortcut } from './keymap';
-import { isReadyToPickUp, metadataHighlights } from './metadata';
+import { mergeQuestion, offersMerge } from './merge';
+import { approversLabel, isReadyToPickUp, metadataHighlights, readApprovers } from './metadata';
 import { describeHidden, DIRECTION_PRESENTATION, HORIZON_LABEL, KIND_PRESENTATION } from './presentation';
-import { BUMP_HINTS, HandoffMenu, PARK_HINTS, ReasonInput, SnoozeMenu } from './RowPanels';
+import { BUMP_HINTS, HandoffMenu, MergeConfirm, MergeMenu, PARK_HINTS, ReasonInput, SnoozeMenu } from './RowPanels';
 import { isHidden } from './selectors';
 
 /** What can be open on a row. One at a time, so two panels never fight over focus. */
 export type RowPanel =
-  { kind: 'bump'; direction: BumpDirection } | { kind: 'park' } | { kind: 'snooze' } | { kind: 'handoff' };
+  | { kind: 'bump'; direction: BumpDirection }
+  | { kind: 'park' }
+  | { kind: 'snooze' }
+  | { kind: 'handoff' }
+  | { kind: 'merge' }
+  | { kind: 'merge-confirm'; method: MergeMethod };
 
 export interface RowNotice {
   itemId: ItemId;
@@ -33,6 +39,7 @@ export interface RowActions {
   restore: (entry: InboxEntry) => void;
   start: (entry: InboxEntry) => void;
   handoff: (entry: InboxEntry, kind: HandoffKind) => void;
+  merge: (entry: InboxEntry, method: MergeMethod) => void;
   openLink: (entry: InboxEntry) => void;
   dismissNotice: () => void;
 }
@@ -53,6 +60,7 @@ export function InboxRow({ entry, selected, expanded, panel, busy, notice, now, 
   const kind = KIND_PRESENTATION[item.kind];
   const hidden = isHidden(entry);
   const highlights = metadataHighlights(item.metadata, now);
+  const approvers = readApprovers(item.metadata);
   const ref = useRef<HTMLLIElement>(null);
 
   useEffect(() => {
@@ -107,6 +115,15 @@ export function InboxRow({ entry, selected, expanded, panel, busy, notice, now, 
                 {highlight.text}
               </Badge>
             ),
+          )}
+          {approvers.length > 0 && (
+            <span
+              title={`Approved by ${approvers.join(', ')}`}
+              className="flex items-center gap-1 text-micro whitespace-nowrap text-fg-muted"
+            >
+              <Icon name="check" size={11} className="text-good" />
+              {approversLabel(approvers)}
+            </span>
           )}
           <span className="w-8 text-right text-micro text-fg-faint">{HORIZON_LABEL[ranking.horizon]}</span>
         </div>
@@ -166,6 +183,16 @@ export function InboxRow({ entry, selected, expanded, panel, busy, notice, now, 
                 onClose={actions.closePanel}
                 onHandoff={(kind) => actions.handoff(entry, kind)}
               />
+              {offersMerge(item) && (
+                <MergeMenu
+                  item={item}
+                  open={panel?.kind === 'merge'}
+                  disabled={busy}
+                  onToggle={() => toggle({ kind: 'merge' })}
+                  onClose={actions.closePanel}
+                  onPick={(method) => actions.openPanel(item.id, { kind: 'merge-confirm', method })}
+                />
+              )}
             </>
           )}
           <Button
@@ -210,6 +237,15 @@ export function InboxRow({ entry, selected, expanded, panel, busy, notice, now, 
         />
       )}
 
+      {panel?.kind === 'merge-confirm' && (
+        <MergeConfirm
+          question={mergeQuestion(item, panel.method)}
+          busy={busy}
+          onConfirm={() => actions.merge(entry, panel.method)}
+          onCancel={actions.closePanel}
+        />
+      )}
+
       {notice &&
         (notice.tone === 'error' ? (
           <div className="pb-2 pl-7">
@@ -229,9 +265,16 @@ export function InboxRow({ entry, selected, expanded, panel, busy, notice, now, 
 
 function Details({ entry, now }: { entry: InboxEntry; now: Date }) {
   const { item, ranking, feedback } = entry;
+  const approvers = readApprovers(item.metadata);
   return (
     <div className="mb-2 ml-7 grid gap-3 rounded-md bg-canvas/70 p-3 ring-1 ring-line-soft">
       <p className="selectable max-w-3xl text-meta leading-relaxed text-fg">{item.summary || 'No summary.'}</p>
+      {approvers.length > 0 && (
+        <p className="flex items-center gap-1.5 text-meta text-fg">
+          <Icon name="check" size={12} className="text-good" />
+          Approved by {approvers.join(', ')}
+        </p>
+      )}
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-micro text-fg-faint">
         <span>Updated {formatRelative(item.updatedAt, now)}</span>
         <span>Score {ranking.score}</span>

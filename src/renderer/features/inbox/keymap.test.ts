@@ -16,6 +16,7 @@ describe('inbox keyboard map', () => {
       d: press('d'),
       p: press('p'),
       s: press('s'),
+      m: press('m'),
       enter: press('Enter'),
       o: press('o'),
       r: press('r'),
@@ -29,6 +30,7 @@ describe('inbox keyboard map', () => {
       d: 'bump-down',
       p: 'park',
       s: 'snooze',
+      m: 'merge',
       enter: 'start',
       o: 'open',
       r: 'refresh',
@@ -53,5 +55,6 @@ describe('inbox keyboard map', () => {
   it('names the shortcut in button titles', () => {
     expect(titleWithShortcut('park')).toBe('Park (p)');
     expect(titleWithShortcut('start')).toBe('Start in Claude (↵)');
+    expect(titleWithShortcut('merge')).toBe('Merge (m)');
   });
 });

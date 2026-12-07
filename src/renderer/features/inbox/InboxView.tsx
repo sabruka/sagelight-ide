@@ -13,6 +13,7 @@ import { InboxHeader } from './InboxHeader';
 import { InboxRow, type RowActions, type RowNotice, type RowPanel } from './InboxRow';
 import { KeyHints } from './KeyHints';
 import { commandForKey, type InboxCommand } from './keymap';
+import { offersMerge } from './merge';
 import { countHidden, DEFAULT_FILTERS, isHidden, selectVisibleEntries, type InboxFilters } from './selectors';
 import { toIsoDate } from './snooze';
 import { useInboxSnapshot } from './useInboxSnapshot';
@@ -153,6 +154,15 @@ function Inbox({ snapshot, navigate }: { snapshot: InboxSnapshot } & ViewProps) 
         const session = await sagelight.terminals.handoff({ itemId: entry.item.id, kind, ...SESSION_SIZE });
         return session ? `${HANDOFFS[kind].label}: handed to “${session.title}”.` : NO_FOLDER;
       }),
+    merge: (entry, method) =>
+      void run(
+        entry,
+        async () => {
+          await sagelight.pullRequests.merge({ itemId: entry.item.id, method });
+          return `Merged ${entry.item.externalId}.`;
+        },
+        neighbourOf(entry),
+      ),
     openLink: (entry) =>
       void run(entry, async () => {
         await sagelight.inbox.openExternal(entry.item.id);
@@ -180,6 +190,9 @@ function Inbox({ snapshot, navigate }: { snapshot: InboxSnapshot } & ViewProps) 
     'bump-down': () => openOnSelected({ kind: 'bump', direction: 'down' }),
     park: () => openOnSelected({ kind: 'park' }),
     snooze: () => openOnSelected({ kind: 'snooze' }),
+    merge: () => {
+      if (selected && offersMerge(selected.item)) openOnSelected({ kind: 'merge' });
+    },
     start: onSelected(actions.start),
     open: onSelected(actions.openLink),
     refresh,
