@@ -1,6 +1,7 @@
-import { ipcMain, shell } from 'electron';
+import { ipcMain } from 'electron';
 import { IPC } from '@shared/ipc';
 import type { AgentCatalog, AgentFileStore } from '../domain/ports';
+import { desktop } from '../platform/desktop';
 import { broadcast } from './broadcast';
 
 export interface AgentsIpcDeps {
@@ -21,9 +22,6 @@ export function registerAgentsIpc({ catalog, store }: AgentsIpcDeps): () => void
     if (typeof fileName !== 'string') throw new Error('remove needs a fileName');
     store.remove(fileName);
   });
-  ipcMain.handle(IPC.agents.revealFolder, async () => {
-    const error = await shell.openPath(store.dir);
-    if (error) throw new Error(error);
-  });
+  ipcMain.handle(IPC.agents.revealFolder, () => desktop.openPath(store.dir));
   return catalog.onChanged((agents) => broadcast(IPC.agents.changed, agents));
 }

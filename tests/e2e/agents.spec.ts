@@ -1,5 +1,5 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -57,6 +57,22 @@ test('shows the error badge for an invalid file written outside the app', async 
 
   await expect(agentItem('broken.md')).toContainText('Invalid');
   await expect(agentItem('broken.md')).toContainText('missing front matter');
+});
+
+test('Open folder asks the desktop to open the agents folder', async () => {
+  const callsFile = join(userData, 'desktop-calls.jsonl');
+  const calls = () =>
+    existsSync(callsFile)
+      ? readFileSync(callsFile, 'utf8')
+          .split('\n')
+          .filter(Boolean)
+          .map((line) => JSON.parse(line) as unknown)
+      : [];
+
+  await page.getByRole('button', { name: 'Open folder' }).click();
+
+  await expect.poll(calls).toContainEqual({ type: 'openPath', path: join(userData, 'agents') });
+  await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
 test('shows an inline error when the terminal cannot open', async () => {
