@@ -2,7 +2,7 @@
   "name": "sagelight",
   "productName": "Sagelight",
   "version": "0.1.0",
-  "description": "Desktop command center that ranks Jira, Slack and GitHub work into one inbox.",
+  "description": "Desktop command center that ranks Jira, Slack and GitHub work into one Intake list.",
   "private": true,
   "type": "module",
   "main": "./out/main/index.js",

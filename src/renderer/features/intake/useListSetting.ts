@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import {
   FOCUS_IDS,
-  INBOX_GROUP_IDS,
+  INTAKE_GROUP_IDS,
   type AppSettings,
   type FocusId,
-  type InboxGroupId,
+  type IntakeGroupId,
   type SettingsPatch,
 } from '@shared/domain';
 import { sagelight } from '../../api';
@@ -32,15 +32,15 @@ const FOCUS: ListSetting<FocusId> = {
   patch: (focus) => ({ focus }),
 };
 
-const COLLAPSED_GROUPS: ListSetting<InboxGroupId> = {
+const COLLAPSED_GROUPS: ListSetting<IntakeGroupId> = {
   name: 'the collapsed groups',
-  order: INBOX_GROUP_IDS,
+  order: INTAKE_GROUP_IDS,
   read: (settings) => settings.collapsedGroups,
   patch: (collapsedGroups) => ({ collapsedGroups }),
 };
 
 /**
- * A set of ids the inbox toggles, stored in settings so it survives a restart. `value` is null until it loads; a
+ * A set of ids Intake toggles, stored in settings so it survives a restart. `value` is null until it loads; a
  * failed load leaves it empty and reports why. A toggle shows at once and reverts if saving fails.
  */
 function useListSetting<T extends string>({ name, order, read, patch }: ListSetting<T>) {
@@ -79,5 +79,5 @@ function useListSetting<T extends string>({ name, order, read, patch }: ListSett
 /** The selected focuses, in FOCUS_IDS order. */
 export const useFocus = () => useListSetting(FOCUS);
 
-/** The inbox groups the owner has collapsed. */
+/** Intake groups the owner has collapsed. */
 export const useCollapsedGroups = () => useListSetting(COLLAPSED_GROUPS);

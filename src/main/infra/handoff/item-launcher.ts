@@ -28,14 +28,14 @@ export interface ItemLauncherDeps {
 
 const NEEDS_WORKTREE: ReadonlySet<ItemPurpose> = new Set(['review', 'fix-checks']);
 
-/** Prepares Claude sessions on inbox items: folder, worktree, brief and flags. */
+/** Prepares Claude sessions on Intake items: folder, worktree, brief and flags. */
 export class ItemLauncher {
   constructor(private readonly deps: ItemLauncherDeps) {}
 
   /** Null when the owner cancels the folder picker. */
   async prepare(id: TerminalId, itemId: ItemId, purpose: ItemPurpose): Promise<ItemLaunch | null> {
     const item = this.deps.items.get(itemId);
-    if (!item) throw new Error(`no inbox item ${itemId}`);
+    if (!item) throw new Error(`no Intake item ${itemId}`);
     const needsWorktree = NEEDS_WORKTREE.has(purpose);
     if (needsWorktree && item.kind !== 'github-pr') throw new Error(`${purposeLabel(purpose)} needs a GitHub PR`);
 

@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import type { InboxItem, IsoDate, ItemId, Ranking } from '@shared/domain';
-import type { InboxRepository, StoredRefresh } from '../../domain/ports';
-import { inboxItemSchema, itemIdSchema, sourcesSchema } from '../../domain/schemas';
+import type { IntakeItem, IsoDate, ItemId, Ranking } from '@shared/domain';
+import type { IntakeRepository, StoredRefresh } from '../../domain/ports';
+import { intakeItemSchema, itemIdSchema, sourcesSchema } from '../../domain/schemas';
 import type { Db } from './database';
 
 interface RunRow {
@@ -33,7 +33,7 @@ function parseJson<T>(schema: z.ZodType<T>, text: string): T | null {
   }
 }
 
-export class SqliteInboxRepository implements InboxRepository {
+export class SqliteIntakeRepository implements IntakeRepository {
   /** Refresh runs kept for history; older runs and the items only they reference are pruned. */
   constructor(
     private readonly db: Db,
@@ -78,10 +78,10 @@ export class SqliteInboxRepository implements InboxRepository {
          WHERE r.run_id = ? ORDER BY r.rank`,
       )
       .all(run.id);
-    const items: InboxItem[] = [];
+    const items: IntakeItem[] = [];
     const rankings = new Map<ItemId, Ranking>();
     for (const row of rows) {
-      const item = parseJson(inboxItemSchema, row.data);
+      const item = parseJson(intakeItemSchema, row.data);
       if (!item) continue;
       items.push(item);
       rankings.set(item.id, { rank: row.rank, score: row.score, horizon: row.horizon, rationale: row.rationale });

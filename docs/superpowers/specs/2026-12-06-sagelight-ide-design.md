@@ -4,15 +4,15 @@ Status: approved; amended 2026-12-07 with session and hand-off features (§6.11�
 
 ## 1. Intent
 
-Sagelight is a personal desktop "command center" built like an IDE. Its job is to help one person (the owner) **dispatch and prioritize work**. On refresh it pulls work from Jira, Slack and GitHub, has a Claude agent rank it into a single inbox, and lets the owner steer that ranking by bumping items up or down with a reason. The agent learns from those reasons on later refreshes. Terminal panes inside the app launch shells, apps and Claude Code sessions, so the owner can act on an item without leaving the app.
+Sagelight is a personal desktop "command center" built like an IDE. Its job is to help one person (the owner) **dispatch and prioritize work**. On refresh it pulls work from Jira, Slack and GitHub, has a Claude agent rank it into one list, **Intake**, and lets the owner steer that ranking by bumping items up or down with a reason. The agent learns from those reasons on later refreshes. Terminal panes inside the app launch shells, apps and Claude Code sessions, so the owner can act on an item without leaving the app.
 
 Why: work arrives on several channels at once, with no single prioritized view. Sagelight is that view, and the owner's own preferences drive it.
 
 ## 2. Goals
 
 1. A standalone desktop app for macOS, Windows and Linux.
-2. A **Refresh** that gathers items from Jira, Slack and GitHub and produces one ranked inbox.
-3. Each inbox card shows its **kind** (Jira ticket, Slack message, GitHub PR/issue), title, source link, the agent's one-line ranking rationale, and its **horizon** (short-term or long-term).
+2. A **Refresh** that gathers items from Jira, Slack and GitHub and produces one ranked list, Intake.
+3. Each Intake card shows its **kind** (Jira ticket, Slack message, GitHub PR/issue), title, source link, the agent's one-line ranking rationale, and its **horizon** (short-term or long-term).
 4. The owner can **bump items up or down with a reason**. Bumps reorder the list right away and are fed to the prioritizer on every later refresh.
 5. The owner can **clear items locally**: *Done/Dismiss* (hidden until the item changes at its source) and *Snooze until <date>*. Nothing changes in Jira, Slack or GitHub.
 6. A **terminal panel** with tabs that can run a shell, `claude`, or any command.
@@ -22,11 +22,11 @@ Why: work arrives on several channels at once, with no single prioritized view. 
 
 ## 3. Non-goals (v1)
 
-- Multiple users, teams, shared inboxes, cloud sync.
+- Multiple users, teams, shared queues, cloud sync.
 - Taking outbound actions on the owner's behalf (posting to Slack, moving Jira tickets, commenting on PRs). v1 is read-only toward external systems, **except** merging a PR, or closing the owner's own PR without merging, when the owner confirms (§6.4).
 - A code editor. "IDE" here means the layout (side bar, main view, terminal panel), not editing source.
 - Mobile or web builds.
-- Claude Code as an inbox source. Claude Code is only the engine: it runs the agents and the terminal sessions.
+- Claude Code as a source of items. Claude Code is only the engine: it runs the agents and the terminal sessions.
 - Auto-update, code signing and notarization. These are noted in §9 for later.
 - **Ship it** (an agent chain that takes a Jira ticket to a reviewed PR, writing to Jira and GitHub). Deferred to v2 so v1 stays read-only apart from merging and closing PRs.
 
@@ -36,7 +36,7 @@ Why: work arrives on several channels at once, with no single prioritized view. 
 - A refresh hangs silently. Every source must show progress and fail in isolation.
 - The ranking ignores the owner's feedback, or the owner can't see why something ranked where it did.
 - Secrets or tokens are stored in plaintext app files.
-- Adding a new source or agent means editing the core inbox and prioritizer code.
+- Adding a new source or agent means editing the core Intake and prioritizer code.
 
 ## 5. Approaches considered
 
@@ -56,13 +56,13 @@ Why: work arrives on several channels at once, with no single prioritized view. 
 │ composition root (wires all services, DIP)          │
 │  RefreshOrchestrator ─► ItemSource[] (Jira/Slack/GH)│
 │                     └─► Prioritizer (Claude agent)  │
-│  FeedbackStore · InboxRepository  (SQLite)          │
+│  FeedbackStore · IntakeRepository  (SQLite)          │
 │  AgentRegistry (agents/*.md)  · TerminalHost (pty)  │
 │  SettingsStore (electron-store + OS keychain)       │
 └──────────────▲───────── typed IPC ──────────────────┘
                │ preload (contextBridge, isolated)
 ┌──────────────┴──── Renderer (React + TS) ───────────┐
-│ Sidebar │ Inbox / Agents / Settings │ Terminal panel│
+│ Sidebar │ Intake / Agents / Settings │ Terminal panel│
 └─────────────────────────────────────────────────────┘
 ```
 
@@ -73,8 +73,8 @@ Why: work arrives on several channels at once, with no single prioritized view. 
 
 - **S (single responsibility):** fetching (`ItemSource`), ranking (`Prioritizer`), persistence (`*Repository`/`*Store`), orchestration (`RefreshOrchestrator`), terminals (`TerminalHost`) and agent-file parsing (`AgentRegistry`) are separate classes. React components only render; hooks/services talk to IPC.
 - **O (open/closed):** a new source is a new class that implements `ItemSource`, registered in the composition root. Orchestrator, prioritizer and UI don't change. The UI renders item kinds from a `kind → presentation` registry.
-- **L (Liskov):** every `ItemSource` must return normalized `InboxItem[]` or throw a typed `SourceError`. The orchestrator treats all sources the same. Contract tests run against each implementation.
-- **I (interface segregation):** small interfaces (`ItemSource`, `Prioritizer`, `FeedbackReader`/`FeedbackWriter`, `TerminalHost`, `AgentCatalog`). The renderer API is split by area (`inbox`, `feedback`, `terminals`, `agents`, `settings`).
+- **L (Liskov):** every `ItemSource` must return normalized `IntakeItem[]` or throw a typed `SourceError`. The orchestrator treats all sources the same. Contract tests run against each implementation.
+- **I (interface segregation):** small interfaces (`ItemSource`, `Prioritizer`, `FeedbackReader`/`FeedbackWriter`, `TerminalHost`, `AgentCatalog`). The renderer API is split by area (`intake`, `feedback`, `terminals`, `agents`, `settings`).
 - **D (dependency inversion):** services depend on interfaces in `src/main/domain/`. Concrete classes (Claude SDK, `gh`, SQLite, node-pty) live in `src/main/infra/` and are wired only in `src/main/composition.ts`. Tests use in-memory fakes.
 
 ### 6.3 Core domain types (sketch)
@@ -83,7 +83,7 @@ Why: work arrives on several channels at once, with no single prioritized view. 
 type ItemKind = 'jira' | 'slack' | 'github-pr' | 'github-issue' | 'alert';
 type Horizon = 'short' | 'long';
 
-interface InboxItem {
+interface IntakeItem {
   id: string;            // stable: `${kind}:${externalId}`
   kind: ItemKind;
   title: string;
@@ -94,17 +94,17 @@ interface InboxItem {
   updatedAt: string;     // ISO
 }
 
-interface RankedItem extends InboxItem {
+interface RankedItem extends IntakeItem {
   rank: number; score: number; horizon: Horizon; rationale: string;
 }
 
 interface PriorityFeedback {
-  id: string; itemId: string; itemSnapshot: Pick<InboxItem,'kind'|'title'|'metadata'>;
+  id: string; itemId: string; itemSnapshot: Pick<IntakeItem,'kind'|'title'|'metadata'>;
   direction: 'up' | 'down'; reason: string; createdAt: string; active: boolean;
 }
 
-interface ItemSource { readonly id: string; fetch(signal: AbortSignal): Promise<InboxItem[]>; }
-interface Prioritizer { rank(items: InboxItem[], feedback: PriorityFeedback[], signal: AbortSignal): Promise<RankedItem[]>; }
+interface ItemSource { readonly id: string; fetch(signal: AbortSignal): Promise<IntakeItem[]>; }
+interface Prioritizer { rank(items: IntakeItem[], feedback: PriorityFeedback[], signal: AbortSignal): Promise<RankedItem[]>; }
 ```
 
 ### 6.4 Sources (v1)
@@ -136,7 +136,7 @@ Auth: Claude calls use the owner's existing Claude Code login. If an `ANTHROPIC_
 - Input: all normalized items, plus the active feedback entries (newest first, capped at 50), plus today's date.
 - Output: a JSON list `{id, rank, score 0–100, horizon, rationale}`, validated with zod. Items the model leaves out are appended at the bottom with the rationale "unranked".
 - The owner's own open, non-draft PRs weigh more than other items of the same urgency, oldest (`createdAt`) first: the per-run prompt says so, and the heuristic adds 15 points and breaks ties by `createdAt`.
-- If the call fails, the inbox falls back to a deterministic `HeuristicPrioritizer` (by source priority and due date) and shows a banner. This is another implementation of the same interface.
+- If the call fails, Intake falls back to a deterministic `HeuristicPrioritizer` (by source priority and due date) and shows a banner. This is another implementation of the same interface.
 - Model is configurable per role in Settings. Defaults: `claude-sonnet-5-5` for source fetching, `claude-opus-5-5` for ranking.
 
 ### 6.6 Feedback loop
@@ -174,7 +174,7 @@ Auth: Claude calls use the owner's existing Claude Code login. If an `ANTHROPIC_
 
 - xterm.js (with fit and web-links add-ons) in the renderer. node-pty in the main process, behind `TerminalHost` (`spawn`, `write`, `resize`, `kill`, `onData`, `onExit`).
 - A bottom panel with tabs that can be resized and collapsed (VS Code style). New-tab menu: default shell (`$SHELL`, or PowerShell on Windows), `claude`, and custom commands saved in Settings.
-- Each inbox card has an **"Open in Claude"** action: a new tab runs `claude` with a starter prompt containing the item's title, link and summary.
+- Each Intake card has an **"Open in Claude"** action: a new tab runs `claude` with a starter prompt containing the item's title, link and summary.
 - Working directory for that tab: Settings keeps a **workspace map** of keys to local folders. The key is a GitHub `owner/repo` or a Jira project key (e.g. `org/repo → ~/git/repo`, `PLAT → ~/git/platform`). With no mapping, the app shows a folder picker once and saves the choice under that key. Plain shell tabs open in `$HOME`.
 - Working-directory resolution order: workspace map, then `<projectsDir>/<repo name>` if it exists, then a one-time folder picker.
 - **Briefs are written to a file** under `<userData>/briefs/` and the session is spawned with an argv array naming that file. Text from Jira, Slack or GitHub is never passed through a shell.
@@ -207,7 +207,7 @@ The worktree is removed when the session is closed, unless it has uncommitted ch
 
 ### 6.14 Focus modes
 
-The owner can focus the inbox on a kind of work. A **Focus** bar above the filters has three toggle chips, any number on, none by default: **Features**, **Support** and **On-Call**. Each chip counts the items it would pull up. The selection is the setting `focus` (stored in Features, Support, On-Call order), so it survives a restart.
+The owner can focus Intake on a kind of work. A **Focus** bar above the filters has three toggle chips, any number on, none by default: **Features**, **Support** and **On-Call**. Each chip counts the items it would pull up. The selection is the setting `focus` (stored in Features, Support, On-Call order), so it survives a restart.
 
 The list is a stable partition of the entries the kind, horizon and Hidden filters let through, so ranking and bumps still order each group. An item lands in the first group it matches:
 
@@ -221,7 +221,7 @@ Settings → **On-Call** holds `onCall.channels` (Slack channel names; a leading
 ### 6.9 Persistence
 
 - SQLite via `better-sqlite3` in the app data dir. Tables: `items` (latest snapshot per id), `rankings` (per refresh run), `refresh_runs` (time, per-source status), `feedback`, `item_state`.
-- The inbox shows the last ranking at startup, so the app is useful before a refresh finishes.
+- Intake shows the last ranking at startup, so the app is useful before a refresh finishes.
 - Settings are kept with `electron-store`; secrets go through `safeStorage`.
 - Past Claude sessions for resume (§6.11) live in `<userData>/sessions/past.json`, owned by the sessions area (kept out of the shared database on purpose).
 
@@ -229,8 +229,8 @@ Settings → **On-Call** holds `onCall.channels` (Slack channel names; a leading
 
 ```
 ┌─────┬────────────────────────────────────────────────────┐
-│ ▣   │ Inbox                       [⟳ Refresh]  Jira ✔  Slack ⏳  GH ✔ │
-│Inbox│ ┌───────────────────────────────────────────────┐ │
+│ ▣   │ Intake                       [⟳ Refresh]  Jira ✔  Slack ⏳  GH ✔ │
+│Intake│ ┌───────────────────────────────────────────────┐ │
 │ ⚙   │ │ 1 [JIRA] PLAT-123 Fix login timeout   short ↑↓│ │
 │Agnts│ │   Due tomorrow; blocks release. (bumped: "…") │ │
 │ ★   │ ├───────────────────────────────────────────────┤ │
@@ -242,7 +242,7 @@ Settings → **On-Call** holds `onCall.channels` (Slack channel names; a leading
 │     │ $ _                                                │
 └─────┴────────────────────────────────────────────────────┘
 ```
-Filters across the top of the inbox: kind (Jira / Slack / GitHub), horizon (short / long) and Hidden. Card actions: ↑ ↓ · Park · Snooze · Start (Open in Claude) · Hand off ▾ · Merge ▾ (PRs only; ends with Close without merging on the owner's own, §6.4) · Open link. The left column holds the nav plus the sessions list with status dots.
+Filters across the top of Intake: kind (Jira / Slack / GitHub), horizon (short / long) and Hidden. Card actions: ↑ ↓ · Park · Snooze · Start (Open in Claude) · Hand off ▾ · Merge ▾ (PRs only; ends with Close without merging on the owner's own, §6.4) · Open link. The left column holds the nav plus the sessions list with status dots.
 
 ## 7. Tooling and repo layout (builder's defaults, stated)
 
@@ -257,15 +257,15 @@ Filters across the top of the inbox: kind (Jira / Slack / GitHub), horizon (shor
   src/main/ipc/          # handlers, thin
   src/main/composition.ts
   src/preload/index.ts
-  src/renderer/          # React app: features/inbox, terminals, agents, prefs, settings
+  src/renderer/          # React app: features/intake, terminals, agents, prefs, settings
   resources/agents/      # bundled default agent files
   ```
 
 ## 8. Error handling and testing
 
-- Each source gets a 90 s timeout and an AbortSignal. A failed source shows an error chip with details; the inbox still ranks the other sources.
+- Each source gets a 90 s timeout and an AbortSignal. A failed source shows an error chip with details; Intake still ranks the other sources.
 - Agent output that fails zod validation is retried once with the validation error included, then reported as a source error.
-- Tests: domain services with fakes (orchestrator, feedback application, fallback ranking, item merge), contract tests for each `ItemSource`, a parser test for agent files, and an Electron smoke test (app launches, inbox renders, a terminal echoes).
+- Tests: domain services with fakes (orchestrator, feedback application, fallback ranking, item merge), contract tests for each `ItemSource`, a parser test for agent files, and an Electron smoke test (app launches, Intake renders, a terminal echoes).
 
 ## 9. Infrastructure and distribution
 
@@ -281,8 +281,8 @@ Filters across the top of the inbox: kind (Jira / Slack / GitHub), horizon (shor
 - No CI pipelines; local `make publish` builds every target.
 - Electron (on recommendation).
 - SOLID principles throughout.
-- Sources: GitHub, Jira, Slack. Claude Code is the engine only, not an inbox source.
-- A prioritized inbox, bumping up and down with reasons that feed the agent, terminal panes for apps and Claude sessions, and a customizable sub-agent folder.
+- Sources: GitHub, Jira, Slack. Claude Code is the engine only, not a source of items.
+- A prioritized list, Intake, bumping up and down with reasons that feed the agent, terminal panes for apps and Claude sessions, and a customizable sub-agent folder.
 - Local Park and Snooze (§6.6a). More integrations get added over time.
 - Feature set: sessions with status, hand-offs, alerts, park, ready-to-pick-up, free auto-refresh. Ship it is deferred to v2 (builder's call while the owner's answer is pending).
 - Merge PRs from Sagelight, and list the approvers on approved PRs (asked 2026-12-07).

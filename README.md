@@ -18,7 +18,7 @@ The general workflow of this application will be the following:
 
 1. Open the application.
 2. Refresh.
-3. An inbox contains a list of prioritized items to address. Windows will show whether they are work items or slack messages or things of that nature.
+3. Intake contains a list of prioritized items to address. Windows will show whether they are work items or slack messages or things of that nature.
 4. I am able to prioritize up or down certain tickets with certain reasons. This will be used by the underlying prioritizing agent in order to decide which is more or less priority to handle.
 
 There will be a folder, ./AGENTS.md, which allows me to create sub-agents and customize them as best as possible.

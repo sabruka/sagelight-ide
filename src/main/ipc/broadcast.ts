@@ -1,10 +1,10 @@
 import { BrowserWindow } from 'electron';
-import type { InboxSnapshot, TerminalEvent } from '@shared/domain';
+import type { IntakeSnapshot, TerminalEvent } from '@shared/domain';
 import type { IPC } from '@shared/ipc';
 
 /** Payload of each main -> renderer event channel. */
 export interface MainEvents {
-  [IPC.inbox.snapshot]: InboxSnapshot;
+  [IPC.intake.snapshot]: IntakeSnapshot;
   [IPC.terminals.event]: TerminalEvent;
 }
 

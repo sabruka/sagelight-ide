@@ -7,7 +7,7 @@ import type { StoredRefresh } from '../../domain/ports';
 import { iso, makeItem } from '../../domain/testing/items';
 import { openDatabase, type Db } from './database';
 import { SqliteFeedbackStore } from './sqlite-feedback-store';
-import { SqliteInboxRepository } from './sqlite-inbox-repository';
+import { SqliteIntakeRepository } from './sqlite-intake-repository';
 import { SqliteItemStateStore } from './sqlite-item-state-store';
 
 let dir: string;
@@ -52,50 +52,50 @@ function refresh(items = [pr, ticket], finishedAt = iso('2026-12-07T09:00:00Z'))
 
 describe('database', () => {
   it('migrates once and keeps data across reopen', () => {
-    new SqliteInboxRepository(db()).saveRefresh(refresh());
+    new SqliteIntakeRepository(db()).saveRefresh(refresh());
 
     const reopened = db();
 
     expect(reopened.pragma('user_version', { simple: true })).toBe(1);
-    expect(new SqliteInboxRepository(reopened).loadLatestRefresh()?.items).toHaveLength(2);
+    expect(new SqliteIntakeRepository(reopened).loadLatestRefresh()?.items).toHaveLength(2);
   });
 });
 
-describe('SqliteInboxRepository', () => {
+describe('SqliteIntakeRepository', () => {
   it('has nothing to load before the first refresh', () => {
-    const repo = new SqliteInboxRepository(db());
+    const repo = new SqliteIntakeRepository(db());
 
     expect(repo.loadLatestRefresh()).toBeNull();
     expect(repo.loadDisplayOrder()).toBeNull();
   });
 
   it('loads the latest refresh exactly as saved', () => {
-    const repo = new SqliteInboxRepository(db());
+    const repo = new SqliteIntakeRepository(db());
     repo.saveRefresh(refresh([pr], iso('2026-12-06T09:00:00Z')));
     const latest = refresh();
     repo.saveRefresh(latest);
 
-    expect(new SqliteInboxRepository(db()).loadLatestRefresh()).toEqual(latest);
+    expect(new SqliteIntakeRepository(db()).loadLatestRefresh()).toEqual(latest);
   });
 
   it('reads a source a stored run does not name as idle, keeping the statuses it does name', () => {
     const handle = db();
-    new SqliteInboxRepository(handle).saveRefresh(refresh());
+    new SqliteIntakeRepository(handle).saveRefresh(refresh());
     const { alerts: _added, ...older } = refresh().sources;
     handle.prepare('UPDATE refresh_runs SET sources = ?').run(JSON.stringify(older));
 
-    expect(new SqliteInboxRepository(handle).loadLatestRefresh()?.sources).toEqual({
+    expect(new SqliteIntakeRepository(handle).loadLatestRefresh()?.sources).toEqual({
       ...older,
       alerts: { state: 'idle' },
     });
   });
 
   it('keeps the display order of the latest refresh until the next one', () => {
-    const repo = new SqliteInboxRepository(db());
+    const repo = new SqliteIntakeRepository(db());
     repo.saveRefresh(refresh());
     repo.saveDisplayOrder([ticket.id, pr.id]);
 
-    expect(new SqliteInboxRepository(db()).loadDisplayOrder()).toEqual([ticket.id, pr.id]);
+    expect(new SqliteIntakeRepository(db()).loadDisplayOrder()).toEqual([ticket.id, pr.id]);
 
     repo.saveRefresh(refresh());
     expect(repo.loadDisplayOrder()).toBeNull();
@@ -103,7 +103,7 @@ describe('SqliteInboxRepository', () => {
 
   it('prunes old runs and the items only they referenced', () => {
     const handle = db();
-    const repo = new SqliteInboxRepository(handle, 2);
+    const repo = new SqliteIntakeRepository(handle, 2);
     repo.saveRefresh(refresh([pr, ticket]));
     repo.saveRefresh(refresh([ticket]));
     repo.saveRefresh(refresh([ticket]));

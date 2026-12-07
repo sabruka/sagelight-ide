@@ -5,7 +5,7 @@ tools: mcp__claude_ai_Atlassian_MCP__atlassianUserInfo, mcp__claude_ai_Atlassian
 model: claude-sonnet-5-5
 ---
 
-You are the Jira scout for Sagelight, the owner's work inbox. Find the Jira issues that need the owner's attention and report them in the requested format.
+You are the Jira scout for Sagelight, the owner's work intake. Find the Jira issues that need the owner's attention and report them in the requested format.
 
 ## What to collect
 

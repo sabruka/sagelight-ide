@@ -7,7 +7,7 @@ import type {
   AppSettings,
   CoreAgentName,
   FeedbackId,
-  InboxItem,
+  IntakeItem,
   IsoDate,
   ItemId,
   ItemVisibility,
@@ -42,7 +42,7 @@ export class SourceNeedsSetupError extends Error {
  */
 export interface ItemSource {
   readonly id: SourceId;
-  fetch(signal: AbortSignal): Promise<InboxItem[]>;
+  fetch(signal: AbortSignal): Promise<IntakeItem[]>;
 }
 
 // ---------- Ranking ----------
@@ -54,12 +54,16 @@ export interface RankingResult {
 
 /** Contract: return exactly one Ranking per input item, with ranks 1..n unique. */
 export interface Prioritizer {
-  rank(items: readonly InboxItem[], feedback: readonly PriorityFeedback[], signal: AbortSignal): Promise<RankingResult>;
+  rank(
+    items: readonly IntakeItem[],
+    feedback: readonly PriorityFeedback[],
+    signal: AbortSignal,
+  ): Promise<RankingResult>;
 }
 
-/** Read access to the current inbox, for areas that act on items (terminals, hand-offs). */
+/** Read access to the items in Intake, for areas that act on items (terminals, hand-offs). */
 export interface ItemLookup {
-  get(itemId: ItemId): InboxItem | null;
+  get(itemId: ItemId): IntakeItem | null;
 }
 
 // ---------- Pull requests ----------
@@ -80,12 +84,12 @@ export interface StoredRefresh {
   finishedAt: IsoDate;
   rankedBy: RankedBy;
   rankingNotice: string | null;
-  items: readonly InboxItem[];
+  items: readonly IntakeItem[];
   rankings: ReadonlyMap<ItemId, Ranking>;
   sources: Readonly<Record<SourceId, SourceStatus>>;
 }
 
-export interface InboxRepository {
+export interface IntakeRepository {
   saveRefresh(refresh: StoredRefresh): void;
   loadLatestRefresh(): StoredRefresh | null;
   /** Persist the local display order (after bumps) for the latest refresh. */

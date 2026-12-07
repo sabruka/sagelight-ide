@@ -1,7 +1,7 @@
 import { ipcMain } from 'electron';
 import { z } from 'zod';
 import { IPC } from '@shared/ipc';
-import type { InboxService } from '../domain/inbox-service';
+import type { IntakeService } from '../domain/intake-service';
 import { instantSchema, itemIdSchema } from '../domain/schemas';
 
 const reasonSchema = z
@@ -12,15 +12,15 @@ const reasonSchema = z
   .transform((reason) => reason || null);
 
 export interface ItemStateIpcDeps {
-  inbox: Pick<InboxService, 'park' | 'snooze' | 'restore'>;
+  intake: Pick<IntakeService, 'park' | 'snooze' | 'restore'>;
 }
 
-export function registerItemStateIpc({ inbox }: ItemStateIpcDeps): void {
+export function registerItemStateIpc({ intake }: ItemStateIpcDeps): void {
   ipcMain.handle(IPC.itemState.park, (_event, itemId: unknown, reason: unknown) =>
-    inbox.park(itemIdSchema.parse(itemId), reasonSchema.parse(reason)),
+    intake.park(itemIdSchema.parse(itemId), reasonSchema.parse(reason)),
   );
   ipcMain.handle(IPC.itemState.snooze, (_event, itemId: unknown, until: unknown) =>
-    inbox.snooze(itemIdSchema.parse(itemId), instantSchema.parse(until)),
+    intake.snooze(itemIdSchema.parse(itemId), instantSchema.parse(until)),
   );
-  ipcMain.handle(IPC.itemState.restore, (_event, itemId: unknown) => inbox.restore(itemIdSchema.parse(itemId)));
+  ipcMain.handle(IPC.itemState.restore, (_event, itemId: unknown) => intake.restore(itemIdSchema.parse(itemId)));
 }

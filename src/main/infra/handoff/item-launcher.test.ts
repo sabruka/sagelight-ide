@@ -11,7 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { STATUS_LINE_PREFIXES, type InboxItem, type IsoDate, type ItemId, type TerminalId } from '@shared/domain';
+import { STATUS_LINE_PREFIXES, type IntakeItem, type IsoDate, type ItemId, type TerminalId } from '@shared/domain';
 import { NodePtyHost, type Launch } from '../pty/node-pty-host';
 import { planLaunch, type LaunchContext } from '../sessions/launch';
 import { ItemLauncher, type ItemLauncherDeps } from './item-launcher';
@@ -28,7 +28,7 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-const item = (overrides: Partial<InboxItem> = {}): InboxItem => ({
+const item = (overrides: Partial<IntakeItem> = {}): IntakeItem => ({
   id: 'github-pr:o/r#7' as ItemId,
   kind: 'github-pr',
   sourceId: 'github',
@@ -43,7 +43,7 @@ const item = (overrides: Partial<InboxItem> = {}): InboxItem => ({
   ...overrides,
 });
 
-function launcher(target: InboxItem | null, overrides: Partial<ItemLauncherDeps> = {}) {
+function launcher(target: IntakeItem | null, overrides: Partial<ItemLauncherDeps> = {}) {
   const worktrees: Worktrees = {
     addForPr: vi.fn(async (repoDir: string, path: string) => ({ repoDir, path })),
     removeIfClean: vi.fn(async () => true),
@@ -169,7 +169,7 @@ describe('ItemLauncher', () => {
 
   it('fails clearly for an unknown item', async () => {
     await expect(launcher(null).launcher.prepare(id, 'jira:X-1' as ItemId, 'open')).rejects.toThrow(
-      'no inbox item jira:X-1',
+      'no Intake item jira:X-1',
     );
   });
 });

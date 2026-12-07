@@ -43,7 +43,7 @@ test.beforeAll(async () => {
     },
   });
   page = await app.firstWindow();
-  await page.evaluate(() => window.sagelight.inbox.refresh());
+  await page.evaluate(() => window.sagelight.intake.refresh());
 });
 
 test.afterAll(async () => {
@@ -154,7 +154,7 @@ test('ignoring every approver in Settings re-reads GitHub, and the PR is blocked
   ]);
   await expect.poll(graphqlCalls).toBeGreaterThan(before);
 
-  await nav.getByRole('button', { name: 'Inbox' }).click();
+  await nav.getByRole('button', { name: 'Intake' }).click();
   const pr = row('Cache feature flags per request');
   await expect(pr.getByTitle(/^Approved by/)).toHaveCount(0);
   await select('Cache feature flags per request');
@@ -165,7 +165,7 @@ test('ignoring every approver in Settings re-reads GitHub, and the PR is blocked
   await page.keyboard.press('Escape');
 
   // A free refresh keeps each row's rationale; the next ranking writes it from the approvers that count.
-  await page.evaluate(() => window.sagelight.inbox.refresh());
+  await page.evaluate(() => window.sagelight.intake.refresh());
   await expect(pr).not.toContainText('alex-invented');
   await expect(pr).toContainText('Your open PR');
 });

@@ -1,4 +1,4 @@
-export const VIEW_IDS = ['inbox', 'settings'] as const;
+export const VIEW_IDS = ['intake', 'settings'] as const;
 export type ViewId = (typeof VIEW_IDS)[number];
 
 /** What the shell gives every view. */

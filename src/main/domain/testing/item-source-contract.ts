@@ -1,13 +1,13 @@
 // The ItemSource contract (Liskov): every source's items must satisfy this, whatever the source.
 
 import { expect } from 'vitest';
-import { itemId, type InboxItem, type SourceId } from '@shared/domain';
+import { itemId, type IntakeItem, type SourceId } from '@shared/domain';
 import { fingerprint } from '../fingerprint';
-import { inboxItemSchema } from '../schemas';
+import { intakeItemSchema } from '../schemas';
 
-export function expectContractItems(sourceId: SourceId, items: readonly InboxItem[]): void {
+export function expectContractItems(sourceId: SourceId, items: readonly IntakeItem[]): void {
   for (const item of items) {
-    expect(inboxItemSchema.parse(item)).toEqual(item);
+    expect(intakeItemSchema.parse(item)).toEqual(item);
     expect(item.sourceId).toBe(sourceId);
     expect(item.id).toBe(itemId(item.kind, item.externalId));
     expect(item.fingerprint).toBe(fingerprint(item));

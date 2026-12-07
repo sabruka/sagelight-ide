@@ -2,16 +2,16 @@
 
 import {
   itemId,
-  type InboxEntry,
-  type InboxItem,
-  type InboxSnapshot,
+  type IntakeEntry,
+  type IntakeItem,
+  type IntakeSnapshot,
   type IsoDate,
   type ItemKind,
   type ItemVisibility,
   type Ranking,
 } from '@shared/domain';
 
-const SOURCE_OF: Record<ItemKind, InboxItem['sourceId']> = {
+const SOURCE_OF: Record<ItemKind, IntakeItem['sourceId']> = {
   jira: 'jira',
   slack: 'slack',
   'github-pr': 'github',
@@ -19,7 +19,7 @@ const SOURCE_OF: Record<ItemKind, InboxItem['sourceId']> = {
   alert: 'alerts',
 };
 
-export function testItem(kind: ItemKind, externalId: string, metadata: InboxItem['metadata'] = {}): InboxItem {
+export function testItem(kind: ItemKind, externalId: string, metadata: IntakeItem['metadata'] = {}): IntakeItem {
   return {
     id: itemId(kind, externalId),
     kind,
@@ -38,8 +38,8 @@ export function testItem(kind: ItemKind, externalId: string, metadata: InboxItem
 export function testEntry(
   kind: ItemKind,
   externalId: string,
-  overrides: { metadata?: InboxItem['metadata']; ranking?: Partial<Ranking>; visibility?: ItemVisibility } = {},
-): InboxEntry {
+  overrides: { metadata?: IntakeItem['metadata']; ranking?: Partial<Ranking>; visibility?: ItemVisibility } = {},
+): IntakeEntry {
   return {
     item: testItem(kind, externalId, overrides.metadata),
     ranking: { rank: 1, score: 50, horizon: 'short', rationale: '', ...overrides.ranking },
@@ -49,7 +49,7 @@ export function testEntry(
   };
 }
 
-export const testSnapshot = (entries: InboxEntry[]): InboxSnapshot => ({
+export const testSnapshot = (entries: IntakeEntry[]): IntakeSnapshot => ({
   entries,
   sources: { jira: { state: 'idle' }, slack: { state: 'idle' }, github: { state: 'idle' }, alerts: { state: 'idle' } },
   refreshing: false,

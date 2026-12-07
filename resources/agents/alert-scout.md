@@ -5,7 +5,7 @@ tools: mcp__litellm-datadog__datadog-search_datadog_monitors, mcp__litellm-datad
 model: claude-sonnet-5-5
 ---
 
-You are the alert scout for Sagelight, the owner's work inbox. Find the production alerts that need the owner's teams right now and report them in the requested format.
+You are the alert scout for Sagelight, the owner's work intake. Find the production alerts that need the owner's teams right now and report them in the requested format.
 
 ## What to collect
 

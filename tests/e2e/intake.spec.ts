@@ -1,4 +1,4 @@
-// The inbox end to end, in background mode with a throwaway profile. Offline and free on any machine:
+// Intake end to end, in background mode with a throwaway profile. Offline and free on any machine:
 // the sandbox fake `gh` (playwright.config.ts) serves the invented GitHub fixture, and SAGELIGHT_CLAUDE=off keeps
 // Claude Code out, so Jira and Slack fail fast and ranking falls back to the heuristic.
 
@@ -7,7 +7,7 @@ import Database from 'better-sqlite3';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { InboxSnapshot, ItemId } from '@shared/domain';
+import type { IntakeSnapshot, ItemId } from '@shared/domain';
 
 const root = join(import.meta.dirname, '..', '..');
 const fixture = join(root, 'src', 'main', 'infra', 'github', 'fixtures', 'search.json');
@@ -25,14 +25,14 @@ async function launch(): Promise<void> {
   page = await app.firstWindow();
 }
 
-const snapshot = (): Promise<InboxSnapshot> => page.evaluate(() => window.sagelight.inbox.getSnapshot());
-const activeIds = (s: InboxSnapshot): ItemId[] =>
+const snapshot = (): Promise<IntakeSnapshot> => page.evaluate(() => window.sagelight.intake.getSnapshot());
+const activeIds = (s: IntakeSnapshot): ItemId[] =>
   s.entries.filter((e) => e.visibility.state === 'active').map((e) => e.item.id);
 
 test.describe.configure({ mode: 'serial' });
 
 test.beforeAll(async () => {
-  scratch = mkdtempSync(join(tmpdir(), 'sagelight-inbox-e2e-'));
+  scratch = mkdtempSync(join(tmpdir(), 'sagelight-intake-e2e-'));
   userData = join(scratch, 'profile');
   await launch();
 });
@@ -43,7 +43,7 @@ test.afterAll(async () => {
 });
 
 test('refresh reports GitHub ok, Jira and Slack as errors, and the app stays up', async () => {
-  await page.evaluate(() => window.sagelight.inbox.refresh());
+  await page.evaluate(() => window.sagelight.intake.refresh());
   const s = await snapshot();
 
   expect(s.sources.github).toMatchObject({ state: 'ok' });
@@ -61,7 +61,7 @@ test('refresh reports GitHub ok, Jira and Slack as errors, and the app stays up'
   await expect(page.getByRole('navigation', { name: 'Primary' })).toBeVisible();
 });
 
-test('a bump reorders the inbox and writes a feedback row', async () => {
+test('a bump reorders Intake and writes a feedback row', async () => {
   const second = activeIds(await snapshot())[1]!;
 
   await page.evaluate(
@@ -99,7 +99,7 @@ test('park hides an item and restore brings it back', async () => {
 test('openExternal records a desktop call instead of opening the browser', async () => {
   const { item } = (await snapshot()).entries[0]!;
 
-  await page.evaluate((itemId) => window.sagelight.inbox.openExternal(itemId), item.id);
+  await page.evaluate((itemId) => window.sagelight.intake.openExternal(itemId), item.id);
 
   const calls = readFileSync(join(userData, 'desktop-calls.jsonl'), 'utf8')
     .trim()

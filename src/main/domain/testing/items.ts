@@ -1,6 +1,6 @@
-// Invented inbox items for unit tests. Never real tickets or messages.
+// Invented Intake items for unit tests. Never real tickets or messages.
 
-import { itemId, type InboxItem, type IsoDate, type ItemKind, type SourceId } from '@shared/domain';
+import { itemId, type IntakeItem, type IsoDate, type ItemKind, type SourceId } from '@shared/domain';
 import { fingerprint } from '../fingerprint';
 
 const SOURCE: Record<ItemKind, SourceId> = {
@@ -14,8 +14,8 @@ const SOURCE: Record<ItemKind, SourceId> = {
 export function makeItem(
   kind: ItemKind,
   externalId: string,
-  overrides: Partial<Omit<InboxItem, 'id' | 'kind' | 'externalId' | 'fingerprint'>> = {},
-): InboxItem {
+  overrides: Partial<Omit<IntakeItem, 'id' | 'kind' | 'externalId' | 'fingerprint'>> = {},
+): IntakeItem {
   const base = {
     sourceId: SOURCE[kind],
     title: `Invented ${kind} ${externalId}`,

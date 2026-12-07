@@ -2,7 +2,7 @@ import { ITEM_KINDS } from '@shared/domain';
 import { Segmented } from '../../ui/Segmented';
 import { ToggleChip } from '../../ui/ToggleChip';
 import { HORIZON_LABEL, KIND_PRESENTATION } from './presentation';
-import type { InboxFilters } from './selectors';
+import type { IntakeFilters } from './selectors';
 
 const KIND_OPTIONS = [
   { value: 'all', label: 'All' },
@@ -16,9 +16,9 @@ const HORIZON_OPTIONS = [
 ] as const;
 
 interface FilterBarProps {
-  filters: InboxFilters;
+  filters: IntakeFilters;
   hiddenCount: number;
-  onChange: (filters: InboxFilters) => void;
+  onChange: (filters: IntakeFilters) => void;
 }
 
 export function FilterBar({ filters, hiddenCount, onChange }: FilterBarProps) {

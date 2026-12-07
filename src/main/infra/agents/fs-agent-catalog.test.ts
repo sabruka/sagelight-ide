@@ -30,7 +30,7 @@ describe('FsAgentCatalog', () => {
       ['slack-scout.md', true, join(bundledDir, 'slack-scout.md')],
     ]);
     expect(catalog.core('prioritizer').description).toBe(
-      "Ranks the owner's Jira, Slack, GitHub and on-call alert items into one prioritized inbox.",
+      "Ranks the owner's Jira, Slack, GitHub and on-call alert items into one prioritized list.",
     );
   });
 

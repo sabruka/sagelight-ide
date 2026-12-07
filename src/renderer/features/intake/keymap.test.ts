@@ -4,7 +4,7 @@ import { commandForKey, titleWithShortcut } from './keymap';
 const press = (key: string, modifiers: Partial<{ metaKey: boolean; ctrlKey: boolean; altKey: boolean }> = {}) =>
   commandForKey({ key, metaKey: false, ctrlKey: false, altKey: false, editing: false, ...modifiers });
 
-describe('inbox keyboard map', () => {
+describe('Intake keyboard map', () => {
   it('maps every documented key to its command', () => {
     expect({
       j: press('j'),

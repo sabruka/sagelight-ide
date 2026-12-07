@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { FeedbackId, InboxItem, ItemId, Ranking } from '@shared/domain';
+import type { FeedbackId, IntakeItem, ItemId, Ranking } from '@shared/domain';
 import {
   bumpFeedback,
   initialState,
@@ -7,16 +7,16 @@ import {
   reduce,
   toSnapshot,
   toStoredRefresh,
-  type InboxEvent,
-  type InboxState,
-} from './inbox-state';
+  type IntakeEvent,
+  type IntakeState,
+} from './intake-state';
 import { iso, makeItem } from './testing/items';
 
 const T0 = iso('2026-12-07T09:00:00Z');
 const T1 = iso('2026-12-07T09:01:00Z');
 const T2 = iso('2026-12-07T10:00:00Z');
 
-const empty = (): InboxState =>
+const empty = (): IntakeState =>
   initialState({
     refresh: null,
     displayOrder: null,
@@ -25,14 +25,14 @@ const empty = (): InboxState =>
     autoRefresh: { free: 5, claude: null },
   });
 
-const run = (state: InboxState, ...events: InboxEvent[]) => events.reduce(reduce, state);
-const ok = (sourceId: 'github' | 'jira' | 'slack', items: InboxItem[], at = T1): InboxEvent => ({
+const run = (state: IntakeState, ...events: IntakeEvent[]) => events.reduce(reduce, state);
+const ok = (sourceId: 'github' | 'jira' | 'slack', items: IntakeItem[], at = T1): IntakeEvent => ({
   type: 'source-finished',
   sourceId,
   outcome: { type: 'ok', items },
   at,
 });
-const claudeRanked = (order: InboxItem[], at = T1): InboxEvent => ({
+const claudeRanked = (order: IntakeItem[], at = T1): IntakeEvent => ({
   type: 'ranking-applied',
   result: {
     rankedBy: 'claude',
@@ -46,11 +46,11 @@ const claudeRanked = (order: InboxItem[], at = T1): InboxEvent => ({
   notice: null,
   at,
 });
-const titles = (state: InboxState, now = T2) =>
+const titles = (state: IntakeState, now = T2) =>
   toSnapshot(state, now)
     .entries.filter((e) => e.visibility.state === 'active')
     .map((e) => e.item.externalId);
-const entry = (state: InboxState, item: InboxItem, now = T2) =>
+const entry = (state: IntakeState, item: IntakeItem, now = T2) =>
   toSnapshot(state, now).entries.find((e) => e.item.id === item.id);
 const feedbackId = (n: number) => `fb-${n}` as FeedbackId;
 
@@ -169,7 +169,7 @@ describe('free refresh merge', () => {
     expect(entry(merged(), newReview)?.ranking.rationale).toBe('Review requested');
   });
 
-  it('still reports the inbox as ranked by Claude and records the refresh time', () => {
+  it('still reports Intake as ranked by Claude and records the refresh time', () => {
     expect(toSnapshot(merged(), T2)).toMatchObject({ rankedBy: 'claude', refreshing: false, lastRefreshedAt: T2 });
   });
 

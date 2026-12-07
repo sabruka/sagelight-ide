@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import type { HandoffKind, InboxItem } from '@shared/domain';
+import type { HandoffKind, IntakeItem } from '@shared/domain';
 import { Button } from '../../ui/Button';
 import { Icon, type IconName } from '../../ui/Icon';
 import { Kbd } from '../../ui/Kbd';
@@ -151,7 +151,7 @@ export function SnoozeMenu({ open, disabled, now, onToggle, onClose, onSnooze }:
 }
 
 interface HandoffMenuProps {
-  item: InboxItem;
+  item: IntakeItem;
   open: boolean;
   disabled: boolean;
   onToggle: () => void;
@@ -192,7 +192,7 @@ export function HandoffMenu({ item, open, disabled, onToggle, onClose, onHandoff
 }
 
 interface MergeMenuProps {
-  item: InboxItem;
+  item: IntakeItem;
   open: boolean;
   disabled: boolean;
   onToggle: () => void;
@@ -256,7 +256,7 @@ const CONFIRM_PRESENTATION: Record<
 };
 
 interface PullRequestConfirmProps {
-  item: InboxItem;
+  item: IntakeItem;
   action: PullRequestAction;
   busy: boolean;
   onConfirm: () => void;

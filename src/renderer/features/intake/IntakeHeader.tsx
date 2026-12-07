@@ -1,4 +1,4 @@
-import { SOURCE_IDS, type InboxSnapshot, type SourceId } from '@shared/domain';
+import { SOURCE_IDS, type IntakeSnapshot, type SourceId } from '@shared/domain';
 import type { ViewId } from '../../shell/navigation';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
@@ -10,8 +10,8 @@ import { TONE_TEXT } from '../../ui/tone';
 import { titleWithShortcut } from './keymap';
 import { describeSource, RANKED_BY_LABEL, SOURCE_LABEL } from './presentation';
 
-interface InboxHeaderProps {
-  snapshot: InboxSnapshot;
+interface IntakeHeaderProps {
+  snapshot: IntakeSnapshot;
   activeCount: number;
   now: Date;
   refreshError: string | null;
@@ -20,7 +20,7 @@ interface InboxHeaderProps {
   navigate: (view: ViewId) => void;
 }
 
-export function InboxHeader(props: InboxHeaderProps) {
+export function IntakeHeader(props: IntakeHeaderProps) {
   const { snapshot, activeCount, now, refreshError, onRefresh, onDismissRefreshError, navigate } = props;
   const ranked =
     snapshot.lastRefreshedAt === null
@@ -29,7 +29,7 @@ export function InboxHeader(props: InboxHeaderProps) {
 
   return (
     <>
-      <PageHeader title="Inbox" meta={activeCount}>
+      <PageHeader title="Intake" meta={activeCount}>
         <ul aria-label="Sources" className="flex items-center gap-1">
           {SOURCE_IDS.map((id) => (
             <SourceChip key={id} id={id} snapshot={snapshot} now={now} onSetup={() => navigate('settings')} />
@@ -67,7 +67,7 @@ export function InboxHeader(props: InboxHeaderProps) {
 
 interface SourceChipProps {
   id: SourceId;
-  snapshot: InboxSnapshot;
+  snapshot: IntakeSnapshot;
   now: Date;
   onSetup: () => void;
 }

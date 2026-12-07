@@ -2,7 +2,7 @@ import { _electron as electron, expect, test, type ElectronApplication, type Pag
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { InboxSnapshot } from '../../src/shared/domain';
+import type { IntakeSnapshot } from '../../src/shared/domain';
 import { IPC } from '../../src/shared/ipc';
 
 const root = join(import.meta.dirname, '..', '..');
@@ -50,30 +50,30 @@ test.afterAll(async () => {
 });
 
 test('the sidebar switches views by click and by Cmd/Ctrl+digit', async () => {
-  for (const label of ['Settings', 'Inbox']) {
+  for (const label of ['Settings', 'Intake']) {
     await nav().getByRole('button', { name: label }).click();
     await expect(nav().getByRole('button', { name: label })).toHaveAttribute('aria-current', 'page');
   }
-  await expect(page.getByRole('heading', { level: 1, name: 'Inbox' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Intake' })).toBeVisible();
 
   await page.keyboard.press('ControlOrMeta+2');
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
   await page.keyboard.press('ControlOrMeta+1');
-  await expect(page.getByRole('heading', { level: 1, name: 'Inbox' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Intake' })).toBeVisible();
 });
 
 test('every view shows an inline error, with Retry, when the API rejects', async () => {
-  await stubMain([IPC.inbox.getSnapshot, IPC.settings.get, IPC.settings.checkPrerequisites], {
+  await stubMain([IPC.intake.getSnapshot, IPC.settings.get, IPC.settings.checkPrerequisites], {
     reject: true,
   });
   await reloadWindow();
 
-  const inboxError = page.getByRole('alert');
-  await expect(inboxError).toContainText("Couldn't load the inbox");
-  await expect(inboxError).toContainText('stubbed failure: inbox:getSnapshot');
-  await expect(inboxError).not.toContainText('Error invoking remote method');
+  const intakeError = page.getByRole('alert');
+  await expect(intakeError).toContainText("Couldn't load Intake");
+  await expect(intakeError).toContainText('stubbed failure: intake:getSnapshot');
+  await expect(intakeError).not.toContainText('Error invoking remote method');
 
-  const empty: InboxSnapshot = {
+  const empty: IntakeSnapshot = {
     entries: [],
     sources: {
       jira: { state: 'idle' },
@@ -86,10 +86,10 @@ test('every view shows an inline error, with Retry, when the API rejects', async
     rankedBy: null,
     rankingNotice: null,
   };
-  await stubMain([IPC.inbox.getSnapshot], { resolve: empty });
-  await inboxError.getByRole('button', { name: 'Retry' }).click();
+  await stubMain([IPC.intake.getSnapshot], { resolve: empty });
+  await intakeError.getByRole('button', { name: 'Retry' }).click();
   await expect(page.getByText('Nothing here yet')).toBeVisible();
-  // The focus lives in settings, so its failed load shows on the Focus bar and the inbox still works.
+  // The focus lives in settings, so its failed load shows on the Focus bar and Intake still works.
   await expect(page.getByRole('alert').filter({ hasText: "Couldn't load the focus" })).toContainText(
     'stubbed failure: settings:get',
   );
@@ -102,7 +102,7 @@ test('every view shows an inline error, with Retry, when the API rejects', async
   );
 
   // Errors never block: the shell still navigates.
-  await nav().getByRole('button', { name: 'Inbox' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Inbox' })).toBeVisible();
+  await nav().getByRole('button', { name: 'Intake' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Intake' })).toBeVisible();
   expect(dialogs).toEqual([]);
 });
