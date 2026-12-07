@@ -151,7 +151,7 @@ describe('SessionManager', () => {
       itemId: 'jira:PLAT-7' as ItemId,
       handoff: 'investigate',
     };
-    const { manager, deps, ptys, launches } = setup({ items: { prepare: vi.fn(async () => launch) } });
+    const { manager, deps, ptys, launches, events } = setup({ items: { prepare: vi.fn(async () => launch) } });
 
     const session = await manager.handoff({ itemId: launch.itemId, kind: 'investigate', cols: 80, rows: 24 });
     expect(session).toMatchObject({
@@ -170,6 +170,7 @@ describe('SessionManager', () => {
 
     expect(ptys[0]!.killed).toBe(true);
     expect(manager.list()).toEqual([]);
+    expect(events.at(-1)).toEqual({ type: 'closed', id: session!.id });
     expect(deps.forgetEvents).toHaveBeenCalledWith(session!.id);
   });
 

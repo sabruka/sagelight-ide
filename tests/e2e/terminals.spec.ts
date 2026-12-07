@@ -15,6 +15,16 @@ import type { SessionStatus, TerminalEvent, TerminalSession } from '../../src/sh
 
 const root = join(import.meta.dirname, '..', '..');
 
+const isTerminalWindow = (page: Page) => new URL(page.url()).searchParams.get('view') === 'terminal';
+
+/** Shows the terminal window, as the top bar's Terminal button does, and returns its page. */
+async function openTerminalWindow(app: ElectronApplication): Promise<Page> {
+  const main = await app.firstWindow();
+  await main.evaluate(() => window.sagelight.terminals.showWindow());
+  await expect.poll(() => app.windows().some(isTerminalWindow)).toBe(true);
+  return app.windows().find(isTerminalWindow)!;
+}
+
 test.describe('shell sessions', () => {
   let app: ElectronApplication;
   let userData: string;
@@ -42,7 +52,7 @@ test.describe('shell sessions', () => {
   });
 
   test('a shell tab runs commands, shows its status, and closes', async () => {
-    const page = await app.firstWindow();
+    const page = await openTerminalWindow(app);
 
     await page.getByRole('button', { name: 'New terminal' }).click();
     await page.getByRole('menuitem', { name: 'Shell', exact: true }).click();
@@ -67,7 +77,7 @@ test.describe('shell sessions', () => {
   });
 
   test('an agent profile runs the file in resources/agents and leaves the app data copy alone', async () => {
-    const page = await app.firstWindow();
+    const page = await openTerminalWindow(app);
 
     const session = await page.evaluate(() =>
       window.sagelight.terminals.spawn({ profile: { kind: 'claude', agent: 'prioritizer' }, cols: 120, rows: 30 }),
@@ -153,7 +163,7 @@ test.describe('live Claude', () => {
       },
     });
     try {
-      const page = await app.firstWindow();
+      const page = await openTerminalWindow(app);
       await page.evaluate(() => {
         const seen: Record<string, Seen[]> = {};
         (window as unknown as { seen: typeof seen }).seen = seen;

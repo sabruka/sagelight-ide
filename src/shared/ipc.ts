@@ -15,6 +15,7 @@ import type {
   TerminalId,
   TerminalProfile,
   TerminalSession,
+  TerminalWindowState,
 } from './domain';
 
 export type Unsubscribe = () => void;
@@ -53,17 +54,22 @@ export interface PullRequestsApi {
 export interface TerminalsApi {
   spawn(input: { profile: TerminalProfile; cwd?: string; cols: number; rows: number }): Promise<TerminalSession>;
   /**
-   * Starts a Claude session that runs the owner's pick-up skill on a Jira ticket, the key passed as one argv element.
-   * cwd: workspace map, then `<projectsDir>/<project key>`, then a one-time folder picker. Null if the owner cancels.
+   * Starts a Claude session that runs the owner's pick-up skill on a Jira ticket, the key passed as one argv element,
+   * and shows it in the terminal window. cwd: workspace map, then `<projectsDir>/<project key>`, then a one-time folder
+   * picker. Null if the owner cancels.
    */
   pickUp(input: { itemId: ItemId; cols: number; rows: number }): Promise<TerminalSession | null>;
-  /** Gives an item to a Claude session that works on its own. Null if the owner cancels the folder picker. */
+  /** Gives an item to a Claude session that works on its own, in the terminal window. Null if the owner cancels. */
   handoff(input: { itemId: ItemId; kind: HandoffKind; cols: number; rows: number }): Promise<TerminalSession | null>;
   list(): Promise<readonly TerminalSession[]>;
   write(id: TerminalId, data: string): void;
   resize(id: TerminalId, cols: number, rows: number): void;
   kill(id: TerminalId): Promise<void>;
   onEvent(listener: (event: TerminalEvent) => void): Unsubscribe;
+  /** Shows the terminal window, creating it if needed. */
+  showWindow(): Promise<void>;
+  windowState(): Promise<TerminalWindowState>;
+  onWindowState(listener: (state: TerminalWindowState) => void): Unsubscribe;
 }
 
 export interface SettingsApi {
@@ -113,6 +119,9 @@ export const IPC = {
     resize: 'terminals:resize', // fire-and-forget
     kill: 'terminals:kill',
     event: 'terminals:event', // main -> renderer event
+    showWindow: 'terminals:showWindow',
+    windowState: 'terminals:windowState',
+    window: 'terminals:window', // main -> renderer event
   },
   settings: {
     get: 'settings:get',

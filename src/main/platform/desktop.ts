@@ -1,6 +1,7 @@
-// Every call that shows OS-level UI goes through here: browser tabs, Finder windows, folder pickers, notifications.
-// In background mode (SAGELIGHT_BACKGROUND=1: tests, selftests, agents) nothing is shown. Each call is appended to
-// `<userData>/desktop-calls.jsonl` instead, so tests can assert on it, and pickers resolve from SAGELIGHT_PICK_FOLDER.
+// Every call that shows OS-level UI goes through here: the app's own windows, browser tabs, Finder windows, folder
+// pickers, notifications. In background mode (SAGELIGHT_BACKGROUND=1: tests, selftests, agents) nothing is shown.
+// Each call is appended to `<userData>/desktop-calls.jsonl` instead, so tests can assert on it, and pickers resolve
+// from SAGELIGHT_PICK_FOLDER.
 
 import { app, dialog, Notification, shell, type BrowserWindow } from 'electron';
 import { appendFileSync } from 'node:fs';
@@ -9,6 +10,7 @@ import { join } from 'node:path';
 export const isBackground = (): boolean => process.env.SAGELIGHT_BACKGROUND === '1';
 
 export type DesktopCall =
+  | { type: 'showWindow'; title: string }
   | { type: 'openExternal'; url: string }
   | { type: 'openPath'; path: string }
   | { type: 'pickFolder'; title: string }
@@ -20,6 +22,14 @@ function record(call: DesktopCall): void {
 }
 
 export const desktop = {
+  /** Shows one of the app's windows and gives it focus, restoring it if minimized: at launch, or on the owner's click. */
+  showWindow(win: BrowserWindow): void {
+    if (isBackground()) return record({ type: 'showWindow', title: win.getTitle() });
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  },
+
   async openExternal(url: string): Promise<void> {
     if (isBackground()) return record({ type: 'openExternal', url });
     await shell.openExternal(url);

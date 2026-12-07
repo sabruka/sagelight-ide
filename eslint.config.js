@@ -43,6 +43,10 @@ export default defineConfig(
           selector: "MemberExpression[object.name!='desktop'][property.name='setBadgeCount']",
           message: 'Use desktop.setBadgeCount from src/main/platform/desktop.ts.',
         },
+        {
+          selector: 'CallExpression[arguments.length=0][callee.property.name=/^(show|showInactive|focus|moveTop)$/]',
+          message: 'Use desktop.showWindow from src/main/platform/desktop.ts.',
+        },
       ],
     },
   },

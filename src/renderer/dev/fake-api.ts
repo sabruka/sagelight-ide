@@ -16,6 +16,7 @@ import type {
   TerminalId,
   TerminalProfile,
   TerminalSession,
+  TerminalWindowState,
 } from '@shared/domain';
 import type { SagelightApi, Unsubscribe } from '@shared/ipc';
 import { mergeAvailability, offersClose } from '../features/intake/merge';
@@ -97,6 +98,15 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
 
   const snapshots = emitter<IntakeSnapshot>();
   const terminalEvents = emitter<TerminalEvent>();
+  const terminalWindow = emitter<TerminalWindowState>();
+  /** This page is the only window, so the fake terminal window is only a flag. */
+  let terminalWindowVisible = false;
+  const windowState = (): TerminalWindowState => ({ visible: terminalWindowVisible, sessions: sessions.size });
+  const showTerminalWindow = () => {
+    console.info('[fake api] would show the terminal window');
+    terminalWindowVisible = true;
+    terminalWindow.emit(windowState());
+  };
 
   const row = (id: ItemId): Row => {
     const found = rows.get(id);
@@ -223,7 +233,9 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
     };
     sessions.set(session.id, session);
     terminalEvents.emit({ type: 'created', session });
-    terminalEvents.emit({ type: 'data', id: session.id, data: '(fake terminal: nothing runs here)\r\n$ ' });
+    terminalWindow.emit(windowState());
+    const command = profile.kind === 'claude' && profile.prompt ? `$ claude "${profile.prompt}"\r\n` : '';
+    terminalEvents.emit({ type: 'data', id: session.id, data: `${command}(fake terminal: nothing runs here)\r\n$ ` });
     return session;
   }
 
@@ -294,13 +306,17 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
           kind: 'claude',
           prompt: `/personal_scripts:pick-up-ticket ${item.externalId}`,
         };
-        return structuredClone(startSession(profile, cwdFor(item), { title: item.externalId, itemId }));
+        const session = startSession(profile, cwdFor(item), { title: item.externalId, itemId });
+        showTerminalWindow();
+        return structuredClone(session);
       },
       handoff: async ({ itemId, kind }) => {
         await wait(LATENCY_MS);
         const { item } = row(itemId);
         const title = `${kind}: ${item.externalId}`;
-        return structuredClone(startSession({ kind: 'claude' }, cwdFor(item), { title, itemId, handoff: kind }));
+        const session = startSession({ kind: 'claude' }, cwdFor(item), { title, itemId, handoff: kind });
+        showTerminalWindow();
+        return structuredClone(session);
       },
       list: () => reply([...sessions.values()]),
       write: (id, data) => terminalEvents.emit({ type: 'data', id, data: data === '\r' ? '\r\n$ ' : data }),
@@ -309,8 +325,13 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
         act(() => {
           if (!sessions.delete(id)) throw new Error(`no session ${id}`);
           terminalEvents.emit({ type: 'exit', id, exitCode: 0 });
+          terminalEvents.emit({ type: 'closed', id });
+          terminalWindow.emit(windowState());
         }),
       onEvent: terminalEvents.on,
+      showWindow: () => act(showTerminalWindow),
+      windowState: () => reply(windowState()),
+      onWindowState: terminalWindow.on,
     },
     settings: {
       get: () => reply(settings),

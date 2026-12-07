@@ -32,11 +32,16 @@ export const currentTheme = {
   },
 };
 
+// Settings lives in the main window; the terminal window follows its theme through the shared last-shown key.
+window.addEventListener('storage', (event) => {
+  if (event.key === LAST_SHOWN_KEY && isThemeId(event.newValue)) currentTheme.set(event.newValue);
+});
+
 export function useCurrentTheme(): ThemeId {
   return useSyncExternalStore(currentTheme.subscribe, currentTheme.get);
 }
 
-/** Shows the saved theme. Mount once, in App. */
+/** Shows the saved theme. Mount once per window, at its root. */
 export function useThemeFromSettings(): void {
   useEffect(() => {
     // A failed load keeps the theme on screen; the Settings view reports the failure itself.

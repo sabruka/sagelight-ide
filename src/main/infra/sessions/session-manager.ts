@@ -141,6 +141,7 @@ export class SessionManager implements TerminalHost {
     }
     this.sessions.delete(id);
     this.deps.forgetEvents(id);
+    this.emit({ type: 'closed', id });
   }
 
   /** On quit. */
