@@ -91,6 +91,10 @@ test('every view shows an inline error, with Retry, when the API rejects', async
   await stubMain([IPC.inbox.getSnapshot], { resolve: empty });
   await inboxError.getByRole('button', { name: 'Retry' }).click();
   await expect(page.getByText('Nothing here yet')).toBeVisible();
+  // The focus lives in settings, so its failed load shows on the Focus bar and the inbox still works.
+  await expect(page.getByRole('alert').filter({ hasText: "Couldn't load the focus" })).toContainText(
+    'stubbed failure: settings:get',
+  );
 
   await nav().getByRole('button', { name: 'Preferences' }).click();
   const preferencesError = page.getByRole('alert');

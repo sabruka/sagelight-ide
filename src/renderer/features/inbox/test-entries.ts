@@ -38,10 +38,10 @@ export function testItem(kind: ItemKind, externalId: string, metadata: InboxItem
 export function testEntry(
   kind: ItemKind,
   externalId: string,
-  overrides: { ranking?: Partial<Ranking>; visibility?: ItemVisibility } = {},
+  overrides: { metadata?: InboxItem['metadata']; ranking?: Partial<Ranking>; visibility?: ItemVisibility } = {},
 ): InboxEntry {
   return {
-    item: testItem(kind, externalId),
+    item: testItem(kind, externalId, overrides.metadata),
     ranking: { rank: 1, score: 50, horizon: 'short', rationale: '', ...overrides.ranking },
     visibility: overrides.visibility ?? { state: 'active' },
     feedback: [],
