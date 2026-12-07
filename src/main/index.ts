@@ -6,6 +6,10 @@ import { runSelftest, selftestRequested } from './selftest';
 // Lets e2e runs and selftests use a throwaway profile instead of the owner's real data.
 if (process.env.SAGELIGHT_USER_DATA) app.setPath('userData', process.env.SAGELIGHT_USER_DATA);
 
+// Background mode (tests, selftests, agents): never show a window, never take a Dock slot, never steal focus.
+const background = process.env.SAGELIGHT_BACKGROUND === '1';
+if (background && process.platform === 'darwin') app.setActivationPolicy('accessory');
+
 function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
     width: 1280,
@@ -13,6 +17,8 @@ function createWindow(): BrowserWindow {
     minWidth: 900,
     minHeight: 600,
     show: false,
+    paintWhenInitiallyHidden: true,
+    focusable: !background,
     title: 'Sagelight',
     backgroundColor: '#0a0a0a',
     webPreferences: {
@@ -20,10 +26,11 @@ function createWindow(): BrowserWindow {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      backgroundThrottling: !background,
     },
   });
 
-  win.once('ready-to-show', () => win.show());
+  if (!background) win.once('ready-to-show', () => win.show());
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) void shell.openExternal(url);
     return { action: 'deny' };
@@ -36,6 +43,7 @@ function createWindow(): BrowserWindow {
 }
 
 void app.whenReady().then(() => {
+  if (background) app.dock?.hide();
   const composition = compose();
   app.on('will-quit', () => composition.dispose());
 
