@@ -19,14 +19,6 @@ const TASKS: Record<ItemPurpose, { label: string; task: string }> = {
     label: 'Investigate',
     task: `Investigate this item in the current folder and report your findings: what is going on, where in the code, and what you would do next. Editing tools are disabled; do not change files. ${NO_EXTERNAL_WRITES}`,
   },
-  review: {
-    label: 'Review',
-    task: `Review this pull request. Its branch is checked out in the current folder, a throwaway git worktree. You may run the tests. ${NO_EXTERNAL_WRITES} Report the review here.`,
-  },
-  'fix-checks': {
-    label: 'Fix checks',
-    task: `Get this pull request's failing checks passing. Its branch is checked out in the current folder, a throwaway git worktree. You may edit files and run tests locally. ${NO_EXTERNAL_WRITES} Leave your changes uncommitted for the owner to inspect.`,
-  },
 };
 
 export const purposeLabel = (purpose: ItemPurpose): string => TASKS[purpose].label;

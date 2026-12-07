@@ -22,6 +22,4 @@ const disallow = (tools: readonly string[]): string => `--disallowedTools=${tool
 export const CLAUDE_FLAGS: Readonly<Record<ItemPurpose, readonly string[]>> = {
   open: [],
   investigate: [disallow([...EDITS, ...EXTERNAL_WRITES])],
-  review: [disallow(EXTERNAL_WRITES)],
-  'fix-checks': [disallow(EXTERNAL_WRITES)],
 };

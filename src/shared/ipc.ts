@@ -57,7 +57,7 @@ export interface TerminalsApi {
    * cwd: workspace map, then `<projectsDir>/<repo>`, then a one-time folder picker. Null if the owner cancels.
    */
   openItemInClaude(input: { itemId: ItemId; cols: number; rows: number }): Promise<TerminalSession | null>;
-  /** Gives an item to a Claude session that works on its own. review / fix-checks run in a fresh git worktree. */
+  /** Gives an item to a Claude session that works on its own. Null if the owner cancels the folder picker. */
   handoff(input: { itemId: ItemId; kind: HandoffKind; cols: number; rows: number }): Promise<TerminalSession | null>;
   list(): Promise<readonly TerminalSession[]>;
   write(id: TerminalId, data: string): void;

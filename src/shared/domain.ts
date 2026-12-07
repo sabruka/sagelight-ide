@@ -144,8 +144,8 @@ export type TerminalProfile =
   | { kind: 'claude'; prompt?: string; agent?: string; resumeSessionId?: string }
   | { kind: 'custom'; label: string; command: string; args: readonly string[] };
 
-/** Hand-offs give an item to a Claude session that works on its own. Review and fix-checks run in a git worktree. */
-export const HANDOFF_KINDS = ['investigate', 'review', 'fix-checks'] as const;
+/** Hand-offs give an item to a Claude session that works on its own. */
+export const HANDOFF_KINDS = ['investigate'] as const;
 export type HandoffKind = (typeof HANDOFF_KINDS)[number];
 
 /** Final status lines a Claude session started by Sagelight is asked to end with (`done: ...`). */
