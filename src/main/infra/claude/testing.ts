@@ -31,7 +31,6 @@ export function fakeCatalog(tools: Record<string, string[]> = {}): AgentCatalog 
       prompt: `${name} system prompt`,
     }),
     extras: () => [],
-    onChanged: () => () => {},
   };
 }
 

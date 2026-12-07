@@ -115,19 +115,13 @@ export interface ItemStateStore {
 
 // ---------- Agents ----------
 
+/** The agent files the app runs: the ones in `resources/agents`. */
 export interface AgentCatalog {
   list(): readonly AgentFile[];
-  /** The parsed definition of a core agent; falls back to the bundled default if the owner's file is missing or invalid. */
+  /** The parsed definition of a core agent. Throws when its file is missing or invalid. */
   core(name: CoreAgentName): AgentDefinition;
   /** Valid, non-core agents, for passing to SDK queries as delegatable sub-agents. */
   extras(): readonly AgentDefinition[];
-  onChanged(listener: (agents: readonly AgentFile[]) => void): () => void;
-}
-
-export interface AgentFileStore {
-  readonly dir: string;
-  save(fileName: string, content: string): AgentFile;
-  remove(fileName: string): void;
 }
 
 // ---------- Claude runtime ----------

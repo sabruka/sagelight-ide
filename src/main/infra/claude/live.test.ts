@@ -6,14 +6,13 @@
 // back as Support.
 // It prints counts, timings and cost, never item text, straight to stdout: Vitest hides console output of passing tests.
 
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { parse } from 'yaml';
-import type { AgentDefinition, CoreAgentName, InboxItem } from '@shared/domain';
+import type { InboxItem } from '@shared/domain';
 import { ALERT_TYPES } from '../../domain/metadata';
 import type { AgentCatalog } from '../../domain/ports';
 import { expectContractItems } from '../../domain/testing/item-source-contract';
+import { FsAgentCatalog } from '../agents/fs-agent-catalog';
 import { GhSource } from '../github/gh-source';
 import { DEFAULT_SETTINGS } from '../settings/defaults';
 import { InMemorySettingsStore } from '../settings/in-memory-settings-store';
@@ -24,21 +23,6 @@ import { ClaudeSlackSource } from './claude-slack-source';
 import { SdkClaudeRunner, type RunUsage } from './sdk-claude-runner';
 
 const AGENTS_DIR = join(import.meta.dirname, '..', '..', '..', '..', 'resources', 'agents');
-
-/** Just enough of the agent-file format to load the bundled defaults. */
-function bundledAgent(name: CoreAgentName): AgentDefinition {
-  const text = readFileSync(join(AGENTS_DIR, `${name}.md`), 'utf8');
-  const [, frontMatter = '', prompt = ''] = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(text) ?? [];
-  const meta = parse(frontMatter) as { name: string; description: string; tools?: string | string[]; model?: string };
-  const tools = typeof meta.tools === 'string' ? meta.tools.split(',') : (meta.tools ?? []);
-  return {
-    name: meta.name,
-    description: meta.description,
-    tools: tools.map((tool) => tool.trim()).filter(Boolean),
-    model: meta.model ?? null,
-    prompt: prompt.trim(),
-  };
-}
 
 const print = (line: string) => process.stdout.write(`[live] ${line}\n`);
 
@@ -57,7 +41,7 @@ const inLinkedThread = (item: InboxItem, link: NonNullable<typeof linked>) =>
   [`${link.channel}/${link.ts}`, `${link.channel}/${link.threadTs}`].includes(item.externalId) ||
   item.url.endsWith(`?thread_ts=${link.threadTs}&cid=${link.channel}`);
 
-const catalog: AgentCatalog = { list: () => [], core: bundledAgent, extras: () => [], onChanged: () => () => {} };
+const catalog: AgentCatalog = new FsAgentCatalog(AGENTS_DIR);
 
 describe.skipIf(process.env.SAGELIGHT_LIVE !== '1')('live Claude run', () => {
   const usage: RunUsage[] = [];

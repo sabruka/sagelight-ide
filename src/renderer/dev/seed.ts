@@ -524,7 +524,6 @@ export function refreshedEntries(now: Date, sources: InboxSnapshot['sources']): 
 }
 
 export const seedSettings = (scenario: FakeScenario): AppSettings => ({
-  agentsDir: null,
   models: { fetch: 'claude-sonnet-5-5', rank: 'claude-opus-5-5' },
   projectsDir: scenario === 'first-run' ? null : '/Users/you/git',
   workspaceMap:

@@ -93,7 +93,7 @@ function Prerequisites() {
   );
 }
 
-type SectionId = 'claude' | 'refresh' | 'github' | 'support' | 'on-call' | 'workspace' | 'agents' | 'notifications';
+type SectionId = 'claude' | 'refresh' | 'github' | 'support' | 'on-call' | 'workspace' | 'terminal' | 'notifications';
 
 /** "a, #b,, c" -> ["a", "#b", "c"]. Main strips the `#`, so the saved list comes back clean. */
 const splitNames = (text: string): string[] =>
@@ -293,22 +293,11 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
         </Field>
       </Section>
 
-      <Section title="Agents and terminal" {...sectionProps('agents')}>
-        <Field label="Agents folder" description="Markdown agent definitions. Point it at a git repo to version them.">
-          <PathValue path={settings.agentsDir} empty="Default: the app data folder" />
-          <Button icon="folder" onClick={() => void pickInto('agents', (agentsDir) => ({ agentsDir }))()}>
-            Choose…
-          </Button>
-          {settings.agentsDir && (
-            <Button variant="ghost" onClick={() => void update('agents', { agentsDir: null })}>
-              Use default
-            </Button>
-          )}
-        </Field>
+      <Section title="Terminal" {...sectionProps('terminal')}>
         <Field label="Custom commands" description="Extra entries in the terminal's new-tab menu.">
           <CustomCommandsEditor
             commands={settings.customCommands}
-            onSave={(customCommands) => update('agents', { customCommands })}
+            onSave={(customCommands) => update('terminal', { customCommands })}
           />
         </Field>
       </Section>
