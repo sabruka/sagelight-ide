@@ -95,7 +95,10 @@ export class SessionManager implements TerminalHost {
     return this.startOnItem(input, input.kind);
   }
 
-  /** Resumes a past Claude session in its original folder. Returns the live session if it is already running. */
+  /**
+   * Resumes a past Claude session in its original folder. Returns the live session if it is already running.
+   * Nothing calls this or listPast for now: the past sessions list left with the sidebar.
+   */
   resume(input: { claudeSessionId: string; cols: number; rows: number }): TerminalSession {
     const live = this.list().find((session) => session.claudeSessionId === input.claudeSessionId);
     if (live) return live;

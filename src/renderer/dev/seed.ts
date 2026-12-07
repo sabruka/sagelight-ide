@@ -11,7 +11,6 @@ import {
   type IsoDate,
   type ItemKind,
   type ItemVisibility,
-  type PastSession,
   type Prerequisite,
   type PriorityFeedback,
   type SourceId,
@@ -554,16 +553,4 @@ export const seedSettings = (scenario: FakeScenario): AppSettings => ({
 export const seedPrerequisites = (): Prerequisite[] => [
   { id: 'claude', ok: true, detail: 'version 2.4.1, logged in', fixHint: null },
   { id: 'gh', ok: false, detail: 'gh is installed but not logged in', fixHint: 'gh auth login' },
-];
-
-export const seedPastSessions = (now: Date): PastSession[] => [
-  {
-    claudeSessionId: '6f1c2a90-fake-4d6b-9a51-0c3b2e1d7f10',
-    title: 'claude: PLAT-470 Cache warmup',
-    cwd: '/Users/you/git/platform',
-    itemId: itemId('jira', 'PLAT-470'),
-    handoff: 'investigate',
-    endedAt: ago(now, 26 * 60 * MINUTE),
-    lastStatus: { state: 'stopped', outcome: 'done', line: 'done: cache warmup runs before the health check now' },
-  },
 ];

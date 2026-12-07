@@ -44,7 +44,7 @@ async function pickTheme(page, theme) {
   await page.waitForFunction((id) => document.documentElement.dataset.theme === id, theme);
 }
 
-/** Every theme over both views, with a live Claude terminal so the sessions and xterm colours show. */
+/** Every theme over both views, with a live Claude terminal so the terminal tabs and xterm colours show. */
 const THEME_VIEWS = {
   intake: async () => {},
   settings: async (page) => {

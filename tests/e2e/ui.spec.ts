@@ -49,16 +49,43 @@ test.afterAll(async () => {
   rmSync(userData, { recursive: true, force: true });
 });
 
-test('the sidebar switches views by click and by Cmd/Ctrl+digit', async () => {
-  for (const label of ['Settings', 'Intake']) {
-    await nav().getByRole('button', { name: label }).click();
-    await expect(nav().getByRole('button', { name: label })).toHaveAttribute('aria-current', 'page');
-  }
+const tab = (label: string) => nav().getByRole('button', { name: label });
+
+test('the app opens on Intake, under a top bar with the Intake and Settings tabs and no sidebar', async () => {
   await expect(page.getByRole('heading', { level: 1, name: 'Intake' })).toBeVisible();
+  await expect(tab('Intake')).toHaveAttribute('aria-current', 'page');
+  await expect(nav().getByRole('button')).toHaveText(['Intake', 'Settings']);
+
+  // The top bar runs the full width of the window, the brand and tabs sit in it, and the page starts at the left edge.
+  const width = await page.evaluate(() => window.innerWidth);
+  const bar = (await page.getByRole('banner').boundingBox())!;
+  const tabs = (await nav().boundingBox())!;
+  const main = (await page.getByRole('main').boundingBox())!;
+  expect(bar).toMatchObject({ x: 0, y: 0, width });
+  await expect(page.getByRole('banner')).toContainText('Sagelight');
+  expect(tabs.y + tabs.height).toBeLessThanOrEqual(bar.height);
+  expect(main).toMatchObject({ x: 0, y: bar.height, width });
+  await expect(page.getByRole('list', { name: 'Live sessions' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Terminal' })).toBeVisible();
+});
+
+test('the top bar tabs switch views by click and by Cmd/Ctrl+digit', async () => {
+  await tab('Settings').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+  await expect(tab('Settings')).toHaveAttribute('aria-current', 'page');
+  await expect(tab('Intake')).not.toHaveAttribute('aria-current');
+  await tab('Intake').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Intake' })).toBeVisible();
+  await expect(tab('Intake')).toHaveAttribute('aria-current', 'page');
 
   await page.keyboard.press('ControlOrMeta+2');
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+  await expect(tab('Settings')).toHaveAttribute('aria-current', 'page');
   await page.keyboard.press('ControlOrMeta+1');
+  await expect(page.getByRole('heading', { level: 1, name: 'Intake' })).toBeVisible();
+  await expect(tab('Intake')).toHaveAttribute('aria-current', 'page');
+  // A digit with no tab does nothing.
+  await page.keyboard.press('ControlOrMeta+3');
   await expect(page.getByRole('heading', { level: 1, name: 'Intake' })).toBeVisible();
 });
 

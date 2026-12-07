@@ -1,18 +1,17 @@
-// The renderer's view of sessions, shared by the terminal panel and the sessions list.
+// The renderer's view of the live sessions, one per terminal tab.
 
 import { useSyncExternalStore } from 'react';
-import type { PastSession, TerminalEvent, TerminalId, TerminalProfile, TerminalSession } from '@shared/domain';
+import type { TerminalEvent, TerminalId, TerminalProfile, TerminalSession } from '@shared/domain';
 import { sagelight } from '../../api';
 import { dispose, lastSize, writeTo } from './xterms';
 
 export interface SessionsState {
   live: readonly TerminalSession[];
-  past: readonly PastSession[];
   selected: TerminalId | null;
   error: string | null;
 }
 
-let state: SessionsState = { live: [], past: [], selected: null, error: null };
+let state: SessionsState = { live: [], selected: null, error: null };
 const listeners = new Set<() => void>();
 
 function set(patch: Partial<SessionsState>): void {
@@ -27,10 +26,6 @@ function add(session: TerminalSession): void {
 
 function patchSession(id: TerminalId, patch: Partial<TerminalSession>): void {
   set({ live: state.live.map((session) => (session.id === id ? { ...session, ...patch } : session)) });
-}
-
-async function refreshPast(): Promise<void> {
-  set({ past: await sagelight.terminals.listPast() });
 }
 
 /** Runs an action, showing its error in the panel instead of losing it. */
@@ -61,7 +56,6 @@ function onEvent(event: TerminalEvent): void {
       return;
     case 'exit':
       writeTo(event.id, `\r\n[process exited with code ${event.exitCode}]\r\n`);
-      void refreshPast();
       return;
     case 'focus':
       set({ selected: event.id });
@@ -75,7 +69,6 @@ function start(): void {
   started = true;
   sagelight.terminals.onEvent(onEvent);
   void sagelight.terminals.list().then((sessions) => sessions.forEach(add));
-  void refreshPast();
 }
 
 function subscribe(listener: () => void): () => void {
@@ -101,15 +94,6 @@ export const sessions = {
     }
   },
 
-  async resume(claudeSessionId: string): Promise<void> {
-    const session = await attempt(() => sagelight.terminals.resume({ claudeSessionId, ...lastSize }));
-    if (session) {
-      add(session);
-      set({ selected: session.id });
-      void refreshPast();
-    }
-  },
-
   /** Closing a tab kills its session. */
   async close(id: TerminalId): Promise<void> {
     await attempt(() => sagelight.terminals.kill(id));
@@ -118,7 +102,6 @@ export const sessions = {
     const selected = state.selected === id ? (live[Math.min(index, live.length - 1)]?.id ?? null) : state.selected;
     dispose(id);
     set({ live, selected });
-    void refreshPast();
   },
 
   /** Runs an action from a menu, reporting its error in the panel. */

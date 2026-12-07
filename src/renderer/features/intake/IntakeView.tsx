@@ -174,7 +174,7 @@ function Intake({ snapshot, focus, collapsed, navigate }: IntakeProps) {
     start: (entry) =>
       void run(entry, async () => {
         const session = await sagelight.terminals.openItemInClaude({ itemId: entry.item.id, ...SESSION_SIZE });
-        return session ? `Started “${session.title}”. It is in the sessions list.` : NO_FOLDER;
+        return session ? `Started “${session.title}”. It is in the Terminal panel.` : NO_FOLDER;
       }),
     handoff: (entry, kind) =>
       void run(entry, async () => {

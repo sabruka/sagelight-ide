@@ -5,7 +5,7 @@ import { useCurrentTheme } from '../../theme/current-theme';
 import { THEMES } from '../../theme/themes';
 import { Icon } from '../../ui/Icon';
 import { errorMessage } from '../../ui/remote';
-import { TONE_BADGE, TONE_DOT, type Tone } from '../../ui/tone';
+import { TONE_BADGE, type Tone } from '../../ui/tone';
 import { KIND_PRESENTATION } from '../intake/presentation';
 import { Section } from './fields';
 
@@ -67,28 +67,20 @@ function ThemePreview({ id }: { id: ThemeId }) {
       data-theme={id}
       data-screen
       aria-hidden="true"
-      className="relative flex h-24 overflow-hidden rounded bg-canvas font-sans text-[10px] leading-[15px] text-fg ring-1 ring-line"
+      className="relative flex h-24 flex-col overflow-hidden rounded bg-canvas font-sans text-[10px] leading-[15px] text-fg ring-1 ring-line"
     >
       <div
         data-surface="chrome"
-        className="flex w-20 shrink-0 flex-col gap-0.5 border-r border-line-soft bg-panel p-1.5"
+        className="flex shrink-0 items-stretch gap-2.5 border-b border-line-soft bg-panel px-1.5"
       >
-        <span className="mb-0.5 truncate font-brand font-semibold text-fg-strong">Sagelight</span>
-        <span className="flex items-center gap-1 rounded-sm bg-raised px-1 text-fg-strong">
-          <span className="h-2.5 w-0.5 rounded bg-accent-400" />
+        <span className="py-0.5 font-brand font-semibold text-fg-strong">Sagelight</span>
+        <span className="relative py-0.5 text-fg-strong">
           Intake
+          <span className="absolute inset-x-0 bottom-0 h-px bg-accent-400" />
         </span>
-        <span className="px-1 text-fg-muted">Agents</span>
-        <span className="mt-auto flex items-center gap-1 truncate px-1 text-fg-muted">
-          <span className="size-1.5 shrink-0 rounded-full bg-busy" />
-          working
-        </span>
-        <span className="flex items-center gap-1 truncate px-1 text-fg-muted">
-          <span className={`size-1.5 shrink-0 rounded-full ${TONE_DOT.warn}`} />
-          needs you
-        </span>
+        <span className="py-0.5 text-fg-muted">Settings</span>
       </div>
-      <div data-surface="page" className="flex min-w-0 flex-1 flex-col">
+      <div data-surface="page" className="flex min-h-0 flex-1 flex-col">
         <div className="flex items-center gap-1 border-b border-line-soft bg-panel px-1.5 py-0.5">
           <span className="font-display font-semibold text-fg-strong">Intake</span>
           <span className="ml-auto rounded-sm bg-accent-600 px-1 text-on-accent">Refresh</span>

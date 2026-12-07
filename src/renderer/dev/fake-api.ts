@@ -19,15 +19,7 @@ import type {
 } from '@shared/domain';
 import type { SagelightApi, Unsubscribe } from '@shared/ipc';
 import { mergeAvailability, offersClose } from '../features/intake/merge';
-import {
-  refreshedEntries,
-  seed,
-  seedPastSessions,
-  seedPrerequisites,
-  seedSettings,
-  type FakeScenario,
-  type SeedEntry,
-} from './seed';
+import { refreshedEntries, seed, seedPrerequisites, seedSettings, type FakeScenario, type SeedEntry } from './seed';
 
 const LATENCY_MS = 120;
 /** How long each source "takes" during a refresh, so the running state is visible. */
@@ -101,7 +93,6 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
   const gone = new Set<ItemId>();
   let settings = seedSettings(scenario);
   const sessions = new Map<TerminalId, TerminalSession>();
-  const pastSessions = seedPastSessions(clock());
   let sequence = 0;
 
   const snapshots = emitter<IntakeSnapshot>();
@@ -307,16 +298,7 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
         const title = `${kind}: ${item.externalId}`;
         return structuredClone(startSession({ kind: 'claude' }, cwdFor(item), { title, itemId, handoff: kind }));
       },
-      resume: async ({ claudeSessionId }) => {
-        await wait(LATENCY_MS);
-        const past = pastSessions.find((candidate) => candidate.claudeSessionId === claudeSessionId);
-        if (!past) throw new Error(`no past session ${claudeSessionId}`);
-        const profile: TerminalProfile = { kind: 'claude', resumeSessionId: claudeSessionId };
-        const { title, itemId, handoff } = past;
-        return structuredClone(startSession(profile, past.cwd, { title, itemId, handoff }));
-      },
       list: () => reply([...sessions.values()]),
-      listPast: () => reply(pastSessions),
       write: (id, data) => terminalEvents.emit({ type: 'data', id, data: data === '\r' ? '\r\n$ ' : data }),
       resize: () => {},
       kill: (id) =>

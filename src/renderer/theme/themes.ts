@@ -1,6 +1,6 @@
 // The theme registry. A theme is two halves that share an id:
 // - CSS: a block in theme/<id>.css that redefines the semantic tokens of index.css, under [data-theme='<id>'].
-//   Hooks it may style: [data-surface='page' | 'chrome'] (the views, the sidebar and terminal), [data-panel] (a card),
+//   Hooks it may style: [data-surface='page' | 'chrome'] (the views; the top bar and terminal), [data-panel] (a card),
 //   [data-screen] (a preview card's screen), and the font-display and font-brand roles.
 // - This record: what Settings shows and the terminal colours, which xterm cannot read from CSS.
 

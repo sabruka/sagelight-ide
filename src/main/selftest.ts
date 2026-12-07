@@ -12,12 +12,12 @@ import { bundledAgentsDir, claudeExecutablePath } from './paths';
 
 const API_AREAS = ['intake', 'feedback', 'itemState', 'pullRequests', 'terminals', 'settings'];
 
-const SIDEBAR_LABELS = `new Promise((resolve, reject) => {
+const NAV_LABELS = `new Promise((resolve, reject) => {
   const deadline = Date.now() + 10000;
   const poll = () => {
     const labels = [...document.querySelectorAll('nav[aria-label="Primary"] button')].map((b) => b.textContent);
     if (labels.length > 0) resolve(labels);
-    else if (Date.now() > deadline) reject(new Error('sidebar did not render'));
+    else if (Date.now() > deadline) reject(new Error('top bar did not render'));
     else setTimeout(poll, 50);
   };
   poll();
@@ -38,9 +38,9 @@ async function preloadApi(win: BrowserWindow): Promise<string> {
 }
 
 async function windowShown(win: BrowserWindow): Promise<string> {
-  const labels = (await win.webContents.executeJavaScript(SIDEBAR_LABELS)) as string[];
+  const labels = (await win.webContents.executeJavaScript(NAV_LABELS)) as string[];
   if (process.env.SAGELIGHT_BACKGROUND !== '1' && !win.isVisible()) throw new Error('window is not visible');
-  return `window rendered, sidebar shows ${labels.join(', ')}`;
+  return `window rendered, top bar shows ${labels.join(', ')}`;
 }
 
 export async function runSelftest(win: BrowserWindow): Promise<void> {

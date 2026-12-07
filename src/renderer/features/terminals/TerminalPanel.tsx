@@ -34,10 +34,14 @@ export function TerminalPanel() {
             <button
               type="button"
               aria-current={session.id === selected ? 'true' : undefined}
+              title={statusView(session.status).label}
               onClick={() => sessions.select(session.id)}
               className="flex items-center gap-1.5 py-1 pl-2"
             >
-              <span className={`size-1.5 rounded-full ${statusView(session.status).dot}`} />
+              <span
+                data-status={session.status.state}
+                className={`size-1.5 rounded-full ${statusView(session.status).dot}`}
+              />
               <span className="max-w-48 truncate">{session.title}</span>
             </button>
             <button
