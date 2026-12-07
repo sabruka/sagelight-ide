@@ -13,6 +13,8 @@ asarUnpack:
 extraResources:
   - from: resources/agents
     to: agents
+  - from: resources/hooks
+    to: hooks
 # better-sqlite3 and node-pty are Node-API addons with per-platform prebuilds; rebuilding is not needed.
 npmRebuild: false
 # The SDK installs only the host's Claude Code binary, so each arch must be packaged on a matching host.
