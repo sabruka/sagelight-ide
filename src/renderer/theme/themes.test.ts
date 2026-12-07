@@ -3,6 +3,7 @@ import { THEME_IDS, type ThemeId } from '@shared/domain';
 import baseCss from '../index.css?raw';
 import fantasyCss from './fantasy.css?raw';
 import futureCss from './future.css?raw';
+import orchidCss from './orchid.css?raw';
 import { THEMES } from './themes';
 
 // ---------- the token blocks each surface paints with ----------
@@ -21,6 +22,7 @@ function block(css: string, selector: string): Tokens {
 const defaults = block(baseCss, "[data-theme='default']");
 const fantasy = block(fantasyCss, ':scope');
 const future = block(futureCss, ':scope');
+const orchid = block(orchidCss, ':scope');
 
 /** Every surface a theme paints, as the full set of tokens in force there. */
 const SURFACES: Readonly<Record<string, Tokens>> = {
@@ -28,6 +30,7 @@ const SURFACES: Readonly<Record<string, Tokens>> = {
   'fantasy chrome': fantasy,
   'fantasy page': { ...fantasy, ...block(fantasyCss, "[data-surface='page']") },
   future,
+  orchid,
 };
 
 // ---------- colour maths: WCAG contrast and OKLab distance ----------
@@ -153,7 +156,11 @@ describe.each(Object.entries(SURFACES))('the %s surface', (_name, tokens) => {
 describe('the theme registry', () => {
   it('covers every theme id, each with CSS that restyles the tokens', () => {
     expect(Object.keys(THEMES).sort()).toEqual([...THEME_IDS].sort());
-    const css: Record<Exclude<ThemeId, 'default'>, string> = { fantasy: fantasyCss, future: futureCss };
+    const css: Record<Exclude<ThemeId, 'default'>, string> = {
+      fantasy: fantasyCss,
+      future: futureCss,
+      orchid: orchidCss,
+    };
     for (const [id, source] of Object.entries(css)) expect(source).toContain(`@scope ([data-theme='${id}'])`);
   });
 
