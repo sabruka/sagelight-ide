@@ -205,6 +205,10 @@ export type ThemeId = (typeof THEME_IDS)[number];
 export const FOCUS_IDS = ['features', 'support', 'on-call'] as const;
 export type FocusId = (typeof FOCUS_IDS)[number];
 
+/** The inbox's groups: one per selected focus, then everything else. */
+export const INBOX_GROUP_IDS = [...FOCUS_IDS, 'rest'] as const;
+export type InboxGroupId = (typeof INBOX_GROUP_IDS)[number];
+
 export interface OnCallSettings {
   /** Slack channel names without `#`; their unanswered messages count as on-call work. */
   channels: readonly string[];

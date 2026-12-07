@@ -1,7 +1,7 @@
 // Focus modes and the on-call settings, end to end in background mode with a throwaway profile. Offline and free:
 // the sandbox fake `gh` (playwright.config.ts) serves the invented GitHub fixture and SAGELIGHT_CLAUDE=off keeps
 // Claude Code out. The fixture holds a review request (#412), the owner's open PR (#88), a draft (#91) and an issue (#7),
-// which the heuristic ranks #412, #91 (changes requested), #88, #7.
+// which the heuristic ranks #412, #88 (the owner's open PR weighs more), #91 (a draft), #7.
 
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -55,9 +55,9 @@ test.afterAll(async () => {
   rmSync(scratch, { recursive: true, force: true });
 });
 
-test('with no focus, only the owner’s open PR is pulled up, and alerts wait for a team', async () => {
+test('with no focus, the list is one ranked group with the owner’s open PR high in it, and alerts wait for a team', async () => {
   await expect(chip('Features')).toHaveAttribute('aria-pressed', 'false');
-  await expect.poll(listed).toEqual(['# Your open PRs', OWN_PR, '# Everything else', REVIEW, DRAFT, ISSUE]);
+  await expect.poll(listed).toEqual([REVIEW, OWN_PR, DRAFT, ISSUE]);
   const { alerts } = (await page.evaluate(() => window.sagelight.inbox.getSnapshot())).sources;
   expect(alerts).toEqual({ state: 'needs-setup', hint: 'Set your team in Settings → On-Call' });
 });
@@ -66,15 +66,11 @@ test('toggling Features, then also Support, reorders the list under group header
   await chip('Features').click();
 
   await expect(chip('Features')).toHaveAttribute('aria-pressed', 'true');
-  await expect
-    .poll(listed)
-    .toEqual(['# Features', ISSUE, '# Your open PRs', OWN_PR, '# Everything else', REVIEW, DRAFT]);
+  await expect.poll(listed).toEqual(['# Features', ISSUE, '# Everything else', REVIEW, OWN_PR, DRAFT]);
 
   await chip('Support').click();
 
-  await expect
-    .poll(listed)
-    .toEqual(['# Features', ISSUE, '# Support', REVIEW, '# Your open PRs', OWN_PR, '# Everything else', DRAFT]);
+  await expect.poll(listed).toEqual(['# Features', ISSUE, '# Support', REVIEW, '# Everything else', OWN_PR, DRAFT]);
 });
 
 test('j walks the grouped order', async () => {
@@ -94,9 +90,7 @@ test('the selection survives a relaunch', async () => {
   await expect(chip('Features')).toHaveAttribute('aria-pressed', 'true');
   await expect(chip('Support')).toHaveAttribute('aria-pressed', 'true');
   await expect(chip('On-Call')).toHaveAttribute('aria-pressed', 'false');
-  await expect
-    .poll(listed)
-    .toEqual(['# Features', ISSUE, '# Support', REVIEW, '# Your open PRs', OWN_PR, '# Everything else', DRAFT]);
+  await expect.poll(listed).toEqual(['# Features', ISSUE, '# Support', REVIEW, '# Everything else', OWN_PR, DRAFT]);
   expect((await page.evaluate(() => window.sagelight.settings.get())).focus).toEqual(['features', 'support']);
 });
 

@@ -16,6 +16,8 @@ Weigh, roughly in this order:
 4. **Staleness.** Items that have waited a long time without a response.
 5. **Effort.** When two items are otherwise equal, put the quick one first.
 
+The owner's own open PRs (kind `github-pr`, `role: author`, `draft: false`) are their work in flight, so they weigh more than other items of the same urgency. Among them, the oldest (`createdAt`) comes first.
+
 ## Owner feedback
 
 Feedback entries record the owner bumping an item up or down, with a reason. Treat each reason as a standing preference and apply it to similar items, not only to the one that was bumped. A bump is guidance, not a pin: you decide the final order. When feedback shaped an item's place, say so in its rationale.

@@ -15,6 +15,31 @@ describe('heuristic ranking', () => {
     expect(rankings.get(mine.id)?.rank).toBe(2);
   });
 
+  it('weighs the owner’s own open PRs above work of the same urgency, but not their drafts', () => {
+    const mine = makeItem('github-pr', 'acme/api#2', { metadata: { role: 'author', draft: false } });
+    const draft = makeItem('github-pr', 'acme/api#4', { metadata: { role: 'author', draft: true } });
+    const ticket = makeItem('jira', 'PLAT-7', { metadata: { priority: 'Medium' } });
+    const dm = makeItem('slack', 'D1/1', { metadata: { isDm: true } });
+    const approved = makeItem('github-pr', 'acme/api#5', {
+      metadata: { role: 'author', draft: false, reviewDecision: 'approved', approvedBy: 'jo-lee' },
+    });
+
+    const rankings = heuristicRankings([ticket, draft, dm, mine, approved], now);
+
+    expect([approved, dm, mine, ticket, draft].map((item) => rankings.get(item.id)?.rank)).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('puts the oldest of the owner’s equally urgent PRs first, by when each was opened', () => {
+    const pr = (id: string, createdAt: string, updatedAt: string) =>
+      makeItem('github-pr', id, { updatedAt: iso(updatedAt), metadata: { role: 'author', draft: false, createdAt } });
+    const newer = pr('acme/web#2', '2026-12-03T09:00:00.000Z', '2026-12-01T09:00:00Z');
+    const older = pr('acme/web#3', '2026-11-01T09:00:00.000Z', '2026-12-06T09:00:00Z');
+
+    const rankings = heuristicRankings([newer, older], now);
+
+    expect([older, newer].map((item) => rankings.get(item.id)?.rank)).toEqual([1, 2]);
+  });
+
   it('names the approvers and the CI state of an approved PR', () => {
     const pr = (metadata: object) =>
       makeItem('github-pr', 'acme/api#3', { metadata: { role: 'author', reviewDecision: 'approved', ...metadata } });

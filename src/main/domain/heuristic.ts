@@ -27,8 +27,16 @@ const JIRA_PRIORITY: Readonly<Record<string, number>> = {
   lowest: 20,
 };
 
+/** The owner's own open, non-draft PRs are their work in flight: they outweigh other work of the same urgency. */
+const OWN_PR_BOOST = 15;
+
 function githubPr(m: Metadata): Base {
   if (m.role === 'review-requested') return { score: 70, reason: 'Review requested' };
+  const base = ownPr(m);
+  return m.draft === true ? base : { ...base, score: base.score + OWN_PR_BOOST };
+}
+
+function ownPr(m: Metadata): Base {
   if (m.ci === 'failing') return { score: 62, reason: 'CI failing on your PR' };
   if (m.reviewDecision === 'changes-requested') return { score: 58, reason: 'Changes requested on your PR' };
   if (m.reviewDecision === 'approved') return { score: 52, reason: approvedReason(m) };
@@ -113,13 +121,17 @@ export function assess(item: InboxItem, now: Date): Assessment {
   };
 }
 
-/** Highest score first; ties go to the item that has waited longest, then by id so the order is stable. */
+/** How long an item has waited: a PR since it was opened, anything else since its last update. */
+const waitingSince = (item: InboxItem): string =>
+  typeof item.metadata.createdAt === 'string' ? item.metadata.createdAt : item.updatedAt;
+
+/** Highest score first; ties go to the item that has waited longest (the oldest PR), then by id so the order is stable. */
 export function heuristicRankings(items: readonly InboxItem[], now: Date): Map<ItemId, Ranking> {
   const assessed = items.map((item) => ({ item, assessment: assess(item, now) }));
   assessed.sort(
     (a, b) =>
       b.assessment.score - a.assessment.score ||
-      a.item.updatedAt.localeCompare(b.item.updatedAt) ||
+      waitingSince(a.item).localeCompare(waitingSince(b.item)) ||
       a.item.id.localeCompare(b.item.id),
   );
   return new Map(assessed.map(({ item, assessment }, index) => [item.id, { rank: index + 1, ...assessment }]));
