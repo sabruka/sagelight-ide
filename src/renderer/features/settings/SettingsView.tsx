@@ -8,7 +8,7 @@ import { InlineError } from '../../ui/InlineError';
 import { PageHeader } from '../../ui/PageHeader';
 import { errorMessage, useRemote } from '../../ui/remote';
 import { Switch } from '../../ui/Switch';
-import { runCostLabel, workdayCostLabel } from './cost';
+import { claudeUsageNote } from './cost';
 import { Appearance } from './Appearance';
 import { ApiKeyField, CustomCommandsEditor, WorkspaceMapEditor } from './editors';
 import { Field, IntervalSelect, PathValue, Section, TextField } from './fields';
@@ -158,7 +158,7 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
       </Section>
 
       <Section title="Auto-refresh" {...sectionProps('refresh')}>
-        <Field label="GitHub" description="Free: reads through gh, no model calls.">
+        <Field label="GitHub" description="Reads through gh. No Claude usage.">
           <IntervalSelect
             label="GitHub auto-refresh"
             value={autoRefresh.free}
@@ -173,9 +173,8 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
             options={CLAUDE_INTERVALS}
             onChange={(claude) => void update('refresh', { autoRefresh: { ...autoRefresh, claude } })}
           />
-          <span className="text-micro text-warn/80">
-            {runCostLabel}
-            {autoRefresh.claude !== null && ` · ${workdayCostLabel(autoRefresh.claude)}`}
+          <span className={`text-micro ${settings.hasApiKey ? 'text-warn/80' : 'text-fg-muted'}`}>
+            {claudeUsageNote(settings.hasApiKey, autoRefresh.claude)}
           </span>
         </Field>
       </Section>

@@ -123,7 +123,7 @@ MCP access: the Agent SDK loads the owner's Claude Code configuration (`settingS
 
 Delivery order (so the spike's result never blocks v1): the GitHub source (via `gh`) ships first and works on its own. If the spike fails, the Jira and Slack sources show a **"needs setup"** chip linking to Settings → MCP servers, and the rest of the app works without them. New integrations are added later as new `ItemSource` classes.
 
-Refresh cadence: model-free sources (GitHub) auto-refresh every 5 minutes (`autoRefresh.free`). The Claude scouts and re-ranking cost about $0.80–0.95 per run (measured 2026-12-07: Jira $0.31–0.45, Slack $0.20, ranking $0.28), so by default they run only on a manual Refresh (`autoRefresh.claude = null`, configurable). A free refresh re-ranks only when the item set changed; new items go to the heuristic position until the next Claude ranking. When a source fails, its **last good list stays** and the failure shows on its status chip.
+Refresh cadence: model-free sources (GitHub) auto-refresh every 5 minutes (`autoRefresh.free`). The Claude scouts and re-ranking would cost about $0.80–0.95 per run at API prices (measured 2026-12-07: Jira $0.31–0.45, Slack $0.20, ranking $0.28). That is billed only when an API key is set; through Claude Code's own login a run counts toward the Claude plan's usage limits instead, and Settings says which applies. Either way, by default they run only on a manual Refresh (`autoRefresh.claude = null`, configurable). A free refresh re-ranks only when the item set changed; new items go to the heuristic position until the next Claude ranking. When a source fails, its **last good list stays** and the failure shows on its status chip.
 
 **PR merges (the one write).** A PR row's **Merge** menu (key `m`) lists the repo's allowed methods (squash, merge, rebase) when GitHub would merge it: merge state clean, unstable or has_hooks. Otherwise it shows why, disabled: blocked, behind the base, conflicts, draft, or unknown. Picking a method opens an inline confirm, "Squash and merge owner/repo#N into main?"; only Confirm merges. Main runs `gh pr merge <url> --<method>` through `execFile`, with no `--admin`, `--auto` or `--delete-branch`, so branch protection and the repo's own auto-delete setting apply. It refuses anything but a PR, or a method the repo does not allow, before it calls GitHub. A failure shows gh's error on the row; a merge that lands starts the free GitHub refresh, which drops the PR because its live state is no longer open. Hand-off sessions stay blocked from `gh pr merge` (§6.12).
 
@@ -280,7 +280,7 @@ Filters across the top of the inbox: kind (Jira / Slack / GitHub), horizon (shor
 - If the connector spike fails, ship GitHub first; Jira and Slack show "needs setup" and accept local MCP config (§6.4).
 - The workspace map plus a remembered folder picker for "Open in Claude" (§6.8).
 - Park returns an item when its source fingerprint changes. Park reasons also count as feedback.
-- Claude scouts and ranking default to manual refresh because of per-run cost; GitHub auto-refreshes every 5 minutes.
+- Claude scouts and ranking default to manual refresh because each run uses Claude plan limits (or money, with an API key); GitHub auto-refreshes every 5 minutes.
 - Source scopes in §6.4, model defaults in §6.5, and everything in §7.
 
 ## 12. Left to the builder

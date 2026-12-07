@@ -1,18 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { formatMinutes, runCostLabel, workdayCostLabel } from './cost';
+import { claudeUsageNote, formatMinutes } from './cost';
 
-describe('Claude auto-refresh cost note', () => {
-  it('states the per-run range', () => {
-    expect(runCostLabel).toBe('≈ $0.80–0.95 per run');
+describe('Claude auto-refresh usage note', () => {
+  it('speaks of plan usage, not money, without an API key', () => {
+    expect(claudeUsageNote(false, null)).toBe("Uses your Claude plan's usage limits, not money");
+    expect(claudeUsageNote(false, 30)).toBe("Uses your Claude plan's usage limits, not money · 16 runs per 8-hour day");
   });
 
-  it('multiplies by the runs in an 8-hour day', () => {
-    expect(workdayCostLabel(30)).toBe('16 runs ≈ $12.80–15.20 per 8-hour day');
-    expect(workdayCostLabel(240)).toBe('2 runs ≈ $1.60–1.90 per 8-hour day');
+  it('states the per-run price with an API key', () => {
+    expect(claudeUsageNote(true, null)).toBe('≈ $0.80–0.95 per run, billed to your API key');
   });
 
-  it('counts only whole runs', () => {
-    expect(workdayCostLabel(45)).toBe('10 runs ≈ $8.00–9.50 per 8-hour day');
+  it('multiplies the price by the whole runs in an 8-hour day', () => {
+    expect(claudeUsageNote(true, 30)).toBe(
+      '≈ $0.80–0.95 per run, billed to your API key · 16 runs ≈ $12.80–15.20 per 8-hour day',
+    );
+    expect(claudeUsageNote(true, 45)).toBe(
+      '≈ $0.80–0.95 per run, billed to your API key · 10 runs ≈ $8.00–9.50 per 8-hour day',
+    );
   });
 });
 
