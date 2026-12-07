@@ -7,7 +7,7 @@ import { sessions, useSessions } from './sessions-store';
 import { statusView } from './status-view';
 import { attach, fitAndFocus } from './xterms';
 
-/** Bottom-panel terminals: one tab per live session, a "+" menu, and an xterm per tab kept alive while hidden. */
+/** The terminal window's content: one tab per live session, a "+" menu, and an xterm per tab kept alive while hidden. */
 export function TerminalPanel() {
   const { live, selected, error } = useSessions();
   const viewport = useRef<HTMLDivElement>(null);

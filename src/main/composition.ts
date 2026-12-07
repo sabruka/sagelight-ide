@@ -46,6 +46,8 @@ import { SessionManager } from './infra/sessions/session-manager';
 import { WorkspaceFolders } from './infra/workspace/workspace-folders';
 import { focusSession, registerTerminalsIpc } from './ipc/terminals';
 import { desktop } from './platform/desktop';
+import { TerminalWindow } from './terminal-window';
+import { createAppWindow } from './windows';
 
 export interface Composition {
   /** Releases everything the areas hold. Called once, on quit. */
@@ -162,8 +164,20 @@ export function compose(): Composition {
   });
   const hookEvents = new HookEventWatcher(eventsDir, (id, event) => sessions.applyHookEvent(id, event));
   hookEvents.start();
-  const stopAlerts = watchSessionAlerts({ sessions, settings, notify, setBadge: setBadgeCount, focus: focusSession });
-  registerTerminalsIpc({ sessions });
+  const terminalWindow = new TerminalWindow({
+    create: () => createAppWindow('terminal'),
+    show: desktop.showWindow,
+    sessions,
+    publish: (state) => broadcast(IPC.terminals.window, state),
+  });
+  const stopAlerts = watchSessionAlerts({
+    sessions,
+    settings,
+    notify,
+    setBadge: setBadgeCount,
+    focus: (id) => void focusSession(terminalWindow, id),
+  });
+  registerTerminalsIpc({ sessions, window: terminalWindow });
   disposers.push(() => {
     stopAlerts();
     hookEvents.close();

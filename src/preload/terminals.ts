@@ -11,4 +11,7 @@ export const terminals: TerminalsApi = {
   resize: (id, cols, rows) => ipcRenderer.send(IPC.terminals.resize, id, cols, rows),
   kill: (id) => ipcRenderer.invoke(IPC.terminals.kill, id),
   onEvent: (listener) => subscribe(IPC.terminals.event, listener),
+  showWindow: () => ipcRenderer.invoke(IPC.terminals.showWindow),
+  windowState: () => ipcRenderer.invoke(IPC.terminals.windowState),
+  onWindowState: (listener) => subscribe(IPC.terminals.window, listener),
 };

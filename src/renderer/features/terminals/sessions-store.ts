@@ -1,4 +1,4 @@
-// The renderer's view of the live sessions, one per terminal tab.
+// The terminal window's view of the live sessions, one per tab.
 
 import { useSyncExternalStore } from 'react';
 import type { TerminalEvent, TerminalId, TerminalProfile, TerminalSession } from '@shared/domain';
@@ -22,6 +22,16 @@ function set(patch: Partial<SessionsState>): void {
 /** Adds the session if it is new. Both the spawn reply and the `created` event call this. */
 function add(session: TerminalSession): void {
   if (!state.live.some((live) => live.id === session.id)) set({ live: [...state.live, session] });
+}
+
+/** Drops a closed session's tab, selecting its neighbour if it was selected. Both close and `closed` call this. */
+function remove(id: TerminalId): void {
+  const index = state.live.findIndex((session) => session.id === id);
+  if (index === -1) return;
+  const live = state.live.filter((session) => session.id !== id);
+  const selected = state.selected === id ? (live[Math.min(index, live.length - 1)]?.id ?? null) : state.selected;
+  dispose(id);
+  set({ live, selected });
 }
 
 function patchSession(id: TerminalId, patch: Partial<TerminalSession>): void {
@@ -57,6 +67,9 @@ function onEvent(event: TerminalEvent): void {
     case 'exit':
       writeTo(event.id, `\r\n[process exited with code ${event.exitCode}]\r\n`);
       return;
+    case 'closed':
+      remove(event.id);
+      return;
     case 'focus':
       set({ selected: event.id });
       return;
@@ -64,11 +77,15 @@ function onEvent(event: TerminalEvent): void {
 }
 
 let started = false;
-function start(): void {
+/** Starts mirroring the sessions in main, selecting the newest. Once per page; useSessions calls it too. */
+export function listenToSessions(): void {
   if (started) return;
   started = true;
   sagelight.terminals.onEvent(onEvent);
-  void sagelight.terminals.list().then((sessions) => sessions.forEach(add));
+  void sagelight.terminals.list().then((sessions) => {
+    sessions.forEach(add);
+    if (state.selected === null) set({ selected: state.live.at(-1)?.id ?? null });
+  });
 }
 
 function subscribe(listener: () => void): () => void {
@@ -77,7 +94,7 @@ function subscribe(listener: () => void): () => void {
 }
 
 export function useSessions(): SessionsState {
-  start();
+  listenToSessions();
   return useSyncExternalStore(subscribe, () => state);
 }
 
@@ -97,11 +114,7 @@ export const sessions = {
   /** Closing a tab kills its session. */
   async close(id: TerminalId): Promise<void> {
     await attempt(() => sagelight.terminals.kill(id));
-    const index = state.live.findIndex((session) => session.id === id);
-    const live = state.live.filter((session) => session.id !== id);
-    const selected = state.selected === id ? (live[Math.min(index, live.length - 1)]?.id ?? null) : state.selected;
-    dispose(id);
-    set({ live, selected });
+    remove(id);
   },
 
   /** Runs an action from a menu, reporting its error in the panel. */

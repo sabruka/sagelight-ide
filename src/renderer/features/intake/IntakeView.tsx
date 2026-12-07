@@ -23,7 +23,7 @@ import { toIsoDate } from './snooze';
 import { useCollapsedGroups, useFocus } from './useListSetting';
 import { useIntakeSnapshot } from './useIntakeSnapshot';
 
-/** Size for sessions started from Intake; the terminal panel refits when it attaches. */
+/** Size for sessions started from Intake; the terminal window refits each one when it attaches. */
 const SESSION_SIZE = { cols: 120, rows: 30 };
 const NO_FOLDER = 'No folder picked, so nothing started.';
 
@@ -174,12 +174,12 @@ function Intake({ snapshot, focus, collapsed, navigate }: IntakeProps) {
     start: (entry) =>
       void run(entry, async () => {
         const session = await sagelight.terminals.pickUp({ itemId: entry.item.id, ...SESSION_SIZE });
-        return session ? `Picking up ${session.title} in the Terminal panel.` : NO_FOLDER;
+        return session ? `Picking up ${session.title} in the terminal window.` : NO_FOLDER;
       }),
     handoff: (entry, kind) =>
       void run(entry, async () => {
         const session = await sagelight.terminals.handoff({ itemId: entry.item.id, kind, ...SESSION_SIZE });
-        return session ? `${HANDOFFS[kind].label}: handed to “${session.title}”.` : NO_FOLDER;
+        return session ? `${HANDOFFS[kind].label}: handed to “${session.title}” in the terminal window.` : NO_FOLDER;
       }),
     pullRequest: (entry, action) =>
       void run(

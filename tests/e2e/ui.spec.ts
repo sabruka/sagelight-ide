@@ -51,7 +51,7 @@ test.afterAll(async () => {
 
 const tab = (label: string) => nav().getByRole('button', { name: label });
 
-test('the app opens on Intake, under a top bar with the Intake and Settings tabs and no sidebar', async () => {
+test('the app opens on Intake, under a top bar with the Intake and Settings tabs, no sidebar and no terminal panel', async () => {
   await expect(page.getByRole('heading', { level: 1, name: 'Intake' })).toBeVisible();
   await expect(tab('Intake')).toHaveAttribute('aria-current', 'page');
   await expect(nav().getByRole('button')).toHaveText(['Intake', 'Settings']);
@@ -66,7 +66,9 @@ test('the app opens on Intake, under a top bar with the Intake and Settings tabs
   expect(tabs.y + tabs.height).toBeLessThanOrEqual(bar.height);
   expect(main).toMatchObject({ x: 0, y: bar.height, width });
   await expect(page.getByRole('list', { name: 'Live sessions' })).toHaveCount(0);
-  await expect(page.getByRole('region', { name: 'Terminal' })).toBeVisible();
+  // Terminals live in their own window; the page runs to the bottom of this one.
+  await expect(page.getByRole('region', { name: 'Terminal' })).toHaveCount(0);
+  expect(main.y + main.height).toBe(await page.evaluate(() => window.innerHeight));
 });
 
 test('the top bar tabs switch views by click and by Cmd/Ctrl+digit', async () => {

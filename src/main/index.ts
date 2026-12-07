@@ -1,10 +1,10 @@
-import { app, BrowserWindow } from 'electron';
-import { join } from 'node:path';
+import { app, type BrowserWindow } from 'electron';
 import { compose } from './composition';
 import { appIconPath } from './paths';
 import { desktop } from './platform/desktop';
 import { withToolFolders } from './platform/search-path';
 import { runSelftest, selftestRequested } from './selftest';
+import { createAppWindow } from './windows';
 
 // Finder-launched apps get a minimal PATH; gh and claude must still resolve.
 process.env.PATH = withToolFolders(process.env.PATH, process.platform);
@@ -16,37 +16,13 @@ if (process.env.SAGELIGHT_USER_DATA) app.setPath('userData', process.env.SAGELIG
 const background = process.env.SAGELIGHT_BACKGROUND === '1';
 if (background && process.platform === 'darwin') app.setActivationPolicy('accessory');
 
-function createWindow(): BrowserWindow {
-  const win = new BrowserWindow({
-    width: 1280,
-    height: 820,
-    minWidth: 900,
-    minHeight: 600,
-    show: false,
-    paintWhenInitiallyHidden: true,
-    focusable: !background,
-    title: 'Sagelight',
-    // Used on Windows and Linux. macOS takes its Dock icon from the app bundle, or from dock.setIcon in dev.
-    icon: appIconPath(),
-    backgroundColor: '#0a0a0a',
-    webPreferences: {
-      preload: join(import.meta.dirname, '../preload/index.cjs'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      backgroundThrottling: !background,
-    },
+/** Closing the main window quits, except on macOS. The hidden terminal window would otherwise keep the app alive. */
+function createMainWindow(): BrowserWindow {
+  const win = createAppWindow('main');
+  win.once('ready-to-show', () => desktop.showWindow(win));
+  win.on('closed', () => {
+    if (process.platform !== 'darwin') app.quit();
   });
-
-  if (!background) win.once('ready-to-show', () => win.show());
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//.test(url)) void desktop.openExternal(url);
-    return { action: 'deny' };
-  });
-  win.webContents.on('will-navigate', (event) => event.preventDefault());
-
-  if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL);
-  else void win.loadFile(join(import.meta.dirname, '../renderer/index.html'));
   return win;
 }
 
@@ -57,16 +33,17 @@ void app.whenReady().then(() => {
   const composition = compose();
   app.on('will-quit', () => composition.dispose());
 
-  const win = createWindow();
+  let main = createMainWindow();
   if (selftestRequested()) {
-    runSelftest(win).catch((error: unknown) => {
+    runSelftest(main).catch((error: unknown) => {
       console.error('[selftest] ERROR', error);
       app.exit(1);
     });
   }
 
+  // The Dock brings back a closed main window, even while the hidden terminal window lives on.
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (main.isDestroyed()) main = createMainWindow();
   });
 });
 

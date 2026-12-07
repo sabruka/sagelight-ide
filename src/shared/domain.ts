@@ -188,7 +188,14 @@ export type TerminalEvent =
   | { type: 'data'; id: TerminalId; data: string }
   | { type: 'status'; id: TerminalId; status: SessionStatus; claudeSessionId: string | null }
   | { type: 'exit'; id: TerminalId; exitCode: number }
+  | { type: 'closed'; id: TerminalId } // its tab closed: the session is gone
   | { type: 'focus'; id: TerminalId }; // the owner clicked an alert for this session
+
+/** The terminal window, which holds one tab per session. Closing it only hides it; its sessions keep running. */
+export interface TerminalWindowState {
+  visible: boolean;
+  sessions: number;
+}
 
 // ---------- Settings ----------
 
