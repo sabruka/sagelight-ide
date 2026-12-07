@@ -1,19 +1,31 @@
-import { useState } from 'react';
-import { BottomPanel } from './shell/BottomPanel';
-import { Sidebar } from './shell/Sidebar';
-import { VIEWS, type ViewId } from './shell/views';
+import { useEffect, useState } from 'react';
 import { TerminalPanel } from './features/terminals/TerminalPanel';
+import { BottomPanel } from './shell/BottomPanel';
+import { viewForKey, type ViewId } from './shell/navigation';
+import { Sidebar } from './shell/Sidebar';
+import { VIEWS } from './shell/views';
 
 export function App() {
   const [active, setActive] = useState<ViewId>('inbox');
-  const ActiveView = VIEWS.find((view) => view.id === active)?.Component ?? VIEWS[0].Component;
+  const ActiveView = VIEWS[active].Component;
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const view = viewForKey(event);
+      if (!view) return;
+      event.preventDefault();
+      setActive(view);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   return (
-    <div className="flex h-full bg-neutral-950 text-sm text-neutral-200">
+    <div className="flex h-full bg-canvas text-ui text-fg">
       <Sidebar active={active} onSelect={setActive} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <main className="min-h-0 flex-1 overflow-auto">
-          <ActiveView />
+        <main className="flex min-h-0 flex-1 flex-col">
+          <ActiveView navigate={setActive} />
         </main>
         <BottomPanel title="Terminal">
           <TerminalPanel />

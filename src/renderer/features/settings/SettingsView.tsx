@@ -1,8 +1,229 @@
+import { useState } from 'react';
+import type { AppSettings, Prerequisite, SettingsPatch } from '@shared/domain';
+import { sagelight } from '../../api';
+import { Button } from '../../ui/Button';
+import { Icon } from '../../ui/Icon';
+import { InlineError } from '../../ui/InlineError';
+import { PageHeader } from '../../ui/PageHeader';
+import { errorMessage, useRemote } from '../../ui/remote';
+import { Switch } from '../../ui/Switch';
+import { runCostLabel, workdayCostLabel } from './cost';
+import { ApiKeyField, CustomCommandsEditor, WorkspaceMapEditor } from './editors';
+import { Field, IntervalSelect, PathValue, Section, TextField } from './fields';
+
+const loadSettings = () => sagelight.settings.get();
+const loadPrerequisites = () => sagelight.settings.checkPrerequisites();
+
+const PREREQUISITE_LABEL: Record<Prerequisite['id'], string> = { claude: 'Claude Code', gh: 'GitHub CLI (gh)' };
+const FREE_INTERVALS = [1, 2, 5, 10, 15, 30, 60];
+const CLAUDE_INTERVALS = [15, 30, 60, 120, 240];
+
 export function SettingsView() {
+  const { state, retry, replace } = useRemote(loadSettings);
   return (
-    <div className="p-6">
-      <h1 className="text-lg font-semibold text-neutral-100">Settings</h1>
-      <p className="mt-2 text-neutral-500">Models, workspace map, API key and prerequisites will appear here.</p>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <PageHeader title="Settings" />
+      <div className="min-h-0 flex-1 overflow-auto">
+        <div className="mx-auto grid max-w-3xl gap-6 px-6 py-5">
+          <Prerequisites />
+          {state.status === 'loading' && <p className="text-meta text-fg-faint">Loading settings…</p>}
+          {state.status === 'error' && (
+            <InlineError title="Couldn't load settings" message={state.message} onRetry={retry} />
+          )}
+          {state.status === 'ready' && <SettingsForm settings={state.value} onSaved={replace} />}
+        </div>
+      </div>
     </div>
+  );
+}
+
+/** Loads on its own, so a broken setup still shows what to fix. */
+function Prerequisites() {
+  const { state, reload, retry } = useRemote(loadPrerequisites);
+  return (
+    <Section
+      title="Prerequisites"
+      actions={
+        <Button variant="ghost" icon="refresh" onClick={reload}>
+          Check again
+        </Button>
+      }
+    >
+      {state.status === 'loading' && <p className="py-2.5 text-meta text-fg-faint">Checking…</p>}
+      {state.status === 'error' && (
+        <div className="py-2.5">
+          <InlineError title="Couldn't check prerequisites" message={state.message} onRetry={retry} />
+        </div>
+      )}
+      {state.status === 'ready' && (
+        <ul className="grid">
+          {state.value.map((check) => (
+            <li
+              key={check.id}
+              aria-label={PREREQUISITE_LABEL[check.id]}
+              className="flex items-start gap-2.5 border-b border-line-soft py-2.5 last:border-b-0"
+            >
+              <Icon
+                name={check.ok ? 'check' : 'x'}
+                size={14}
+                className={`mt-[3px] ${check.ok ? 'text-emerald-300' : 'text-rose-300'}`}
+              />
+              <div className="grid gap-0.5">
+                <span className="text-fg">
+                  {PREREQUISITE_LABEL[check.id]} <span className="text-meta text-fg-muted">{check.detail}</span>
+                </span>
+                {check.fixHint && (
+                  <span className="text-micro text-fg-faint">
+                    Fix: <code className="rounded bg-canvas px-1 py-px font-mono text-amber-200">{check.fixHint}</code>
+                  </span>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
+type SectionId = 'claude' | 'refresh' | 'workspace' | 'agents' | 'notifications';
+
+function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (settings: AppSettings) => void }) {
+  const [error, setError] = useState<{ section: SectionId; message: string } | null>(null);
+
+  /** Every change goes through here; the returned settings replace the shown ones. */
+  const save = async (section: SectionId, change: () => Promise<AppSettings>): Promise<boolean> => {
+    try {
+      onSaved(await change());
+      setError(null);
+      return true;
+    } catch (failure) {
+      setError({ section, message: errorMessage(failure) });
+      return false;
+    }
+  };
+  const update = (section: SectionId, patch: SettingsPatch) => save(section, () => sagelight.settings.update(patch));
+  const pickFolder = (section: SectionId) => async (): Promise<string | null> => {
+    try {
+      return await sagelight.settings.pickFolder();
+    } catch (failure) {
+      setError({ section, message: errorMessage(failure) });
+      return null;
+    }
+  };
+  const pickInto = (section: SectionId, patch: (path: string) => SettingsPatch) => async () => {
+    const path = await pickFolder(section)();
+    if (path) await update(section, patch(path));
+  };
+  const sectionProps = (section: SectionId) => ({
+    error: error?.section === section ? error.message : null,
+    onDismissError: () => setError(null),
+  });
+  const { models, autoRefresh } = settings;
+
+  return (
+    <>
+      <Section title="Claude" {...sectionProps('claude')}>
+        <Field label="API key" description="Optional. Stored with the OS keychain; never shown again.">
+          <ApiKeyField
+            hasApiKey={settings.hasApiKey}
+            onSave={(key) => save('claude', () => sagelight.settings.setApiKey(key))}
+          />
+        </Field>
+        <Field label="Source model" description="Runs the Jira and Slack scouts.">
+          <TextField
+            key={models.fetch}
+            label="Source model"
+            value={models.fetch}
+            onCommit={(fetch) => void update('claude', { models: { ...models, fetch } })}
+            className="w-64 font-mono"
+          />
+        </Field>
+        <Field label="Ranking model" description="Ranks the inbox and reads your feedback.">
+          <TextField
+            key={models.rank}
+            label="Ranking model"
+            value={models.rank}
+            onCommit={(rank) => void update('claude', { models: { ...models, rank } })}
+            className="w-64 font-mono"
+          />
+        </Field>
+      </Section>
+
+      <Section title="Auto-refresh" {...sectionProps('refresh')}>
+        <Field label="GitHub" description="Free: reads through gh, no model calls.">
+          <IntervalSelect
+            label="GitHub auto-refresh"
+            value={autoRefresh.free}
+            options={FREE_INTERVALS}
+            onChange={(free) => void update('refresh', { autoRefresh: { ...autoRefresh, free } })}
+          />
+        </Field>
+        <Field label="Jira, Slack and ranking" description="Runs the Claude scouts, then re-ranks everything.">
+          <IntervalSelect
+            label="Claude auto-refresh"
+            value={autoRefresh.claude}
+            options={CLAUDE_INTERVALS}
+            onChange={(claude) => void update('refresh', { autoRefresh: { ...autoRefresh, claude } })}
+          />
+          <span className="text-micro text-amber-200/80">
+            {runCostLabel}
+            {autoRefresh.claude !== null && ` · ${workdayCostLabel(autoRefresh.claude)}`}
+          </span>
+        </Field>
+      </Section>
+
+      <Section title="Workspace" {...sectionProps('workspace')}>
+        <Field label="Projects folder" description="Where your clones live. Start tries <folder>/<repo> first.">
+          <PathValue path={settings.projectsDir} empty="Not set" />
+          <Button icon="folder" onClick={() => void pickInto('workspace', (projectsDir) => ({ projectsDir }))()}>
+            Choose…
+          </Button>
+          {settings.projectsDir && (
+            <Button variant="ghost" onClick={() => void update('workspace', { projectsDir: null })}>
+              Clear
+            </Button>
+          )}
+        </Field>
+        <Field label="Workspace map" description="A GitHub repo or Jira project key, and the folder to open it in.">
+          <WorkspaceMapEditor
+            map={settings.workspaceMap}
+            onSave={(workspaceMap) => update('workspace', { workspaceMap })}
+            pickFolder={pickFolder('workspace')}
+          />
+        </Field>
+      </Section>
+
+      <Section title="Agents and terminal" {...sectionProps('agents')}>
+        <Field label="Agents folder" description="Markdown agent definitions. Point it at a git repo to version them.">
+          <PathValue path={settings.agentsDir} empty="Default: the app data folder" />
+          <Button icon="folder" onClick={() => void pickInto('agents', (agentsDir) => ({ agentsDir }))()}>
+            Choose…
+          </Button>
+          {settings.agentsDir && (
+            <Button variant="ghost" onClick={() => void update('agents', { agentsDir: null })}>
+              Use default
+            </Button>
+          )}
+        </Field>
+        <Field label="Custom commands" description="Extra entries in the terminal's new-tab menu.">
+          <CustomCommandsEditor
+            commands={settings.customCommands}
+            onSave={(customCommands) => update('agents', { customCommands })}
+          />
+        </Field>
+      </Section>
+
+      <Section title="Notifications" {...sectionProps('notifications')}>
+        <Field label="Session alerts" description="OS notifications and a Dock badge when a session needs you.">
+          <Switch
+            checked={settings.notifications}
+            label={settings.notifications ? 'Notifications on' : 'Notifications off'}
+            onChange={(notifications) => void update('notifications', { notifications })}
+          />
+          <span className="text-meta text-fg-muted">{settings.notifications ? 'On' : 'Off'}</span>
+        </Field>
+      </Section>
+    </>
   );
 }
