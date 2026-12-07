@@ -179,6 +179,9 @@ export interface CustomCommand {
   args: readonly string[];
 }
 
+export const THEME_IDS = ['default', 'fantasy', 'future'] as const;
+export type ThemeId = (typeof THEME_IDS)[number];
+
 export interface AppSettings {
   /** Null = `<userData>/agents`. */
   agentsDir: string | null;
@@ -195,6 +198,7 @@ export interface AppSettings {
   /** OS notifications and Dock/taskbar badge for sessions that need the owner. */
   notifications: boolean;
   customCommands: readonly CustomCommand[];
+  theme: ThemeId;
   /** Read-only view: whether an API key is stored in the keychain. */
   hasApiKey: boolean;
 }

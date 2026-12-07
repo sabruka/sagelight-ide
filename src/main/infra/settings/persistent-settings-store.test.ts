@@ -48,6 +48,25 @@ describe('PersistentSettingsStore', () => {
     });
   });
 
+  it('reads a stored file with no theme, or an unknown one, as the default theme', () => {
+    const { theme: _dropped, ...withoutTheme } = DEFAULT_SETTINGS;
+    const old = mapStore({ settings: { ...withoutTheme, projectsDir: '/tmp/src' } });
+    const unknown = mapStore({ settings: { ...DEFAULT_SETTINGS, theme: 'neon' } });
+
+    expect(new PersistentSettingsStore(old, cipher()).get()).toMatchObject({
+      theme: 'default',
+      projectsDir: '/tmp/src',
+    });
+    expect(new PersistentSettingsStore(unknown, cipher()).get().theme).toBe('default');
+  });
+
+  it('persists the chosen theme for the next launch', () => {
+    const kv = mapStore();
+    new PersistentSettingsStore(kv, cipher()).update({ theme: 'future' });
+
+    expect(new PersistentSettingsStore(kv, cipher()).get().theme).toBe('future');
+  });
+
   it('stores the API key encrypted and reports only that one is set', () => {
     const kv = mapStore();
     const store = new PersistentSettingsStore(kv, cipher());
@@ -101,6 +120,7 @@ describe('settingsPatchSchema', () => {
     ['an unknown field', { hasApiKey: true }],
     ['a zero interval', { autoRefresh: { free: 0, claude: null } }],
     ['an empty model', { models: { fetch: '', rank: 'x' } }],
+    ['an unknown theme', { theme: 'neon' }],
   ])('rejects %s', (_label, patch) => {
     expect(settingsPatchSchema.safeParse(patch).success).toBe(false);
   });

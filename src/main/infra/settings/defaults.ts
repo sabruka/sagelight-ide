@@ -8,5 +8,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoRefresh: { free: 5, claude: null },
   notifications: true,
   customCommands: [],
+  theme: 'default',
   hasApiKey: false,
 };

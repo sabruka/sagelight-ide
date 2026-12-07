@@ -381,6 +381,7 @@ export const seedSettings = (scenario: FakeScenario): AppSettings => ({
           { label: 'lazygit', command: 'lazygit', args: [] },
           { label: 'htop', command: 'htop', args: ['-d', '20'] },
         ],
+  theme: 'default',
   hasApiKey: false,
 });
 
