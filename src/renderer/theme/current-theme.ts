@@ -1,16 +1,29 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import type { ThemeId } from '@shared/domain';
+import { THEME_IDS, type ThemeId } from '@shared/domain';
 import { sagelight } from '../api';
 
-let current: ThemeId = 'default';
+/** The last theme shown. A launch paints it from the first frame, then settings, the source of truth, confirm it. */
+const LAST_SHOWN_KEY = 'sagelight:last-theme';
+
+const isThemeId = (value: unknown): value is ThemeId => (THEME_IDS as readonly unknown[]).includes(value);
+
+function show(theme: ThemeId): void {
+  document.documentElement.dataset.theme = theme;
+  localStorage.setItem(LAST_SHOWN_KEY, theme);
+}
+
+let current: ThemeId = ((last) => (isThemeId(last) ? last : 'default'))(localStorage.getItem(LAST_SHOWN_KEY));
+show(current);
+
 const listeners = new Set<() => void>();
 
-/** The theme on screen. Settings owns the saved value; this mirrors it for <html>, the terminals and Settings. */
+/** The theme on screen, on `<html data-theme>`. Settings owns the saved value; this mirrors it. */
 export const currentTheme = {
   get: (): ThemeId => current,
   set(theme: ThemeId): void {
     if (theme === current) return;
     current = theme;
+    show(theme);
     for (const listener of listeners) listener();
   },
   subscribe(listener: () => void): () => void {
@@ -23,19 +36,13 @@ export function useCurrentTheme(): ThemeId {
   return useSyncExternalStore(currentTheme.subscribe, currentTheme.get);
 }
 
-/** Loads the saved theme and keeps `<html data-theme>` on the current one. Mount once, in App. */
+/** Shows the saved theme. Mount once, in App. */
 export function useThemeFromSettings(): void {
-  const theme = useCurrentTheme();
-
   useEffect(() => {
-    // A failed load keeps the default; the Settings view reports the failure itself.
+    // A failed load keeps the theme on screen; the Settings view reports the failure itself.
     sagelight.settings.get().then(
       (settings) => currentTheme.set(settings.theme),
       () => {},
     );
   }, []);
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-  }, [theme]);
 }
