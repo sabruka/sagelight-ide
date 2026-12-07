@@ -1,29 +1,18 @@
 // The single composition root: the only module that names concrete infra classes.
 //
-// One block per area, each with a matching import group above. Edit only your area's block and
-// import group. Blocks run top to bottom, so a block may use values built by the blocks above it.
+// One block per area in compose(). Blocks run top to bottom, so a block may use values built by the blocks above it.
 // Push anything that must be released on quit (ptys, watchers, db handles) onto `disposers`.
 
-// ---- settings
-import { safeStorage } from 'electron';
 import Store from 'electron-store';
-import type { AgentCatalog, ItemLookup, SettingsStore } from './domain/ports';
+import { safeStorage, app } from 'electron';
+import type { AgentCatalog, ItemLookup, SettingsStore, ClaudeRunner } from './domain/ports';
 import { registerSettingsIpc } from './ipc/settings';
 import { execFileText } from './infra/github/exec';
 import { PersistentSettingsStore } from './infra/settings/persistent-settings-store';
 import { checkPrerequisites } from './infra/settings/prerequisites';
-import { claudeExecutablePath } from './paths';
-
-// ---- shared externals (one import per module; areas below must not re-import these)
-import { app } from 'electron';
-
-// ---- agents
+import { claudeExecutablePath, bundledAgentsDir } from './paths';
 import { registerAgentsIpc } from './ipc/agents';
 import { FsAgentCatalog } from './infra/agents/fs-agent-catalog';
-import { bundledAgentsDir } from './paths';
-
-// ---- inbox
-import { app } from 'electron';
 import { join } from 'node:path';
 import { IPC } from '@shared/ipc';
 import { HeuristicPrioritizer } from './domain/heuristic';
@@ -34,23 +23,15 @@ import { ClaudeJiraSource } from './infra/claude/claude-jira-source';
 import { ClaudePrioritizer } from './infra/claude/claude-prioritizer';
 import { ClaudeSlackSource } from './infra/claude/claude-slack-source';
 import { claudeOff, SdkClaudeRunner } from './infra/claude/sdk-claude-runner';
-import type { ClaudeRunner } from './domain/ports';
 import { GhSource } from './infra/github/gh-source';
 import { openDatabase } from './infra/sqlite/database';
 import { SqliteFeedbackStore } from './infra/sqlite/sqlite-feedback-store';
 import { SqliteInboxRepository } from './infra/sqlite/sqlite-inbox-repository';
 import { SqliteItemStateStore } from './infra/sqlite/sqlite-item-state-store';
-
-// ---- feedback
 import { registerFeedbackIpc } from './ipc/feedback';
-
-// ---- itemState
 import { registerItemStateIpc } from './ipc/itemState';
-
-// ---- terminals
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import type { TerminalId } from '@shared/domain';
 import { watchSessionAlerts } from './infra/alerts/session-alerts';
 import { ItemLauncher } from './infra/handoff/item-launcher';
@@ -63,7 +44,6 @@ import { PastSessionsStore } from './infra/sessions/past-sessions';
 import { SessionManager } from './infra/sessions/session-manager';
 import { WorkspaceFolders } from './infra/workspace/workspace-folders';
 import { focusSession, registerTerminalsIpc } from './ipc/terminals';
-import { claudeExecutablePath } from './paths';
 import { desktop } from './platform/desktop';
 
 export interface Composition {

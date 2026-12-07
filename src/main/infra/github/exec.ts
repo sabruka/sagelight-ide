@@ -1,6 +1,4 @@
 import { execFile } from 'node:child_process';
-import { homedir } from 'node:os';
-import { delimiter, join } from 'node:path';
 
 export interface ExecResult {
   stdout: string;
@@ -27,11 +25,6 @@ export class ExecError extends Error {
   }
 }
 
-// An app started from the Dock or Finder inherits a bare PATH, which misses Homebrew and ~/.local/bin.
-const EXTRA_PATHS =
-  process.platform === 'win32' ? [] : ['/opt/homebrew/bin', '/usr/local/bin', join(homedir(), '.local', 'bin')];
-const PATH = [process.env.PATH, ...EXTRA_PATHS].filter(Boolean).join(delimiter);
-
 export const execFileText: Exec = (file, args, options = {}) =>
   new Promise((resolve, reject) => {
     execFile(
@@ -42,7 +35,6 @@ export const execFileText: Exec = (file, args, options = {}) =>
         timeout: options.timeoutMs,
         maxBuffer: 32 * 1024 * 1024,
         windowsHide: true,
-        env: { ...process.env, PATH },
       },
       (error, stdout, stderr) => {
         if (!error) return resolve({ stdout, stderr });

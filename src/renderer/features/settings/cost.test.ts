@@ -3,16 +3,16 @@ import { formatMinutes, runCostLabel, workdayCostLabel } from './cost';
 
 describe('Claude auto-refresh cost note', () => {
   it('states the per-run range', () => {
-    expect(runCostLabel).toBe('≈ $0.45–0.70 per run');
+    expect(runCostLabel).toBe('≈ $0.80–0.95 per run');
   });
 
   it('multiplies by the runs in an 8-hour day', () => {
-    expect(workdayCostLabel(30)).toBe('16 runs ≈ $7.20–11.20 per 8-hour day');
-    expect(workdayCostLabel(240)).toBe('2 runs ≈ $0.90–1.40 per 8-hour day');
+    expect(workdayCostLabel(30)).toBe('16 runs ≈ $12.80–15.20 per 8-hour day');
+    expect(workdayCostLabel(240)).toBe('2 runs ≈ $1.60–1.90 per 8-hour day');
   });
 
   it('counts only whole runs', () => {
-    expect(workdayCostLabel(45)).toBe('10 runs ≈ $4.50–7.00 per 8-hour day');
+    expect(workdayCostLabel(45)).toBe('10 runs ≈ $8.00–9.50 per 8-hour day');
   });
 });
 

@@ -123,7 +123,7 @@ MCP access: the Agent SDK loads the owner's Claude Code configuration (`settingS
 
 Delivery order (so the spike's result never blocks v1): the GitHub source (via `gh`) ships first and works on its own. If the spike fails, the Jira and Slack sources show a **"needs setup"** chip linking to Settings → MCP servers, and the rest of the app works without them. New integrations are added later as new `ItemSource` classes.
 
-Refresh cadence: model-free sources (GitHub) auto-refresh every 5 minutes (`autoRefresh.free`). The Claude scouts and re-ranking cost about $0.45–0.70 per run (measured in the spike), so by default they run only on a manual Refresh (`autoRefresh.claude = null`, configurable). A free refresh re-ranks only when the item set changed; new items go to the heuristic position until the next Claude ranking. When a source fails, its **last good list stays** and the failure shows on its status chip.
+Refresh cadence: model-free sources (GitHub) auto-refresh every 5 minutes (`autoRefresh.free`). The Claude scouts and re-ranking cost about $0.80–0.95 per run (measured 2026-12-07: Jira $0.31–0.45, Slack $0.20, ranking $0.28), so by default they run only on a manual Refresh (`autoRefresh.claude = null`, configurable). A free refresh re-ranks only when the item set changed; new items go to the heuristic position until the next Claude ranking. When a source fails, its **last good list stays** and the failure shows on its status chip.
 
 Auth: Claude calls use the owner's existing Claude Code login. If an `ANTHROPIC_API_KEY` is set in Settings, it takes precedence and is stored in the OS keychain via Electron `safeStorage`.
 
@@ -181,7 +181,7 @@ Auth: Claude calls use the owner's existing Claude Code login. If an `ANTHROPIC_
 - Every terminal is a **session**. A sessions list (left, under the nav) shows each one with its status: `working`, `needs-you`, `stopped` (with the `done:` / `blocked:` / `needs-decision:` / `failed:` line), or `exited`.
 - Status comes from Claude Code hooks, not screen scraping. Claude sessions are launched with `--settings <file>` that registers `UserPromptSubmit`, `PreToolUse`, `Notification` and `Stop` hooks. Each hook runs a tiny bundled script that appends `{terminalId, event, claudeSessionId, ts}` to `<userData>/sessions/<terminalId>.jsonl`. The main process watches that folder and runs a small state machine per session.
 - On `Stop`, the last assistant line is read from the transcript path the hook provides. Sessions Sagelight starts are told (in the brief) to end with one line starting `done:`, `blocked:`, `needs-decision:`, `failed:` or `quiet:`.
-- **Past sessions**: finished Claude sessions are recorded (SQLite `sessions` table) and listed below the live ones. Resume runs `claude --resume <claudeSessionId>` in the original cwd.
+- **Past sessions**: finished Claude sessions are recorded (`<userData>/sessions/past.json`) and listed below the live ones. Resume runs `claude --resume <claudeSessionId>` in the original cwd.
 
 ### 6.12 Hand-offs
 
@@ -206,7 +206,7 @@ The worktree is removed when the session is closed, unless it has uncommitted ch
 - SQLite via `better-sqlite3` in the app data dir. Tables: `items` (latest snapshot per id), `rankings` (per refresh run), `refresh_runs` (time, per-source status), `feedback`, `item_state`.
 - The inbox shows the last ranking at startup, so the app is useful before a refresh finishes.
 - Settings are kept with `electron-store`; secrets go through `safeStorage`.
-- `sessions` table: past Claude sessions for resume (§6.11).
+- Past Claude sessions for resume (§6.11) live in `<userData>/sessions/past.json`, owned by the sessions area (kept out of the shared database on purpose).
 
 ### 6.10 UI layout
 

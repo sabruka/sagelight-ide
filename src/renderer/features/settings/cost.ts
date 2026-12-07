@@ -1,5 +1,8 @@
-/** What one Claude refresh (scouts plus ranking) costs, in US dollars. Design §6.5, measured by the owner. */
-export const CLAUDE_RUN_USD = { low: 0.45, high: 0.7 } as const;
+/**
+ * What one Claude refresh (Jira + Slack scouts plus ranking) costs, in US dollars.
+ * Measured 2026-12-07 against the owner's connectors: Jira $0.31–0.45, Slack $0.20, ranking $0.28.
+ */
+export const CLAUDE_RUN_USD = { low: 0.8, high: 0.95 } as const;
 
 const WORKDAY_MINUTES = 8 * 60;
 
