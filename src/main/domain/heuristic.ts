@@ -1,0 +1,94 @@
+// Deterministic, model-free ranking: the fallback when Claude ranking fails, and the placement for items that
+// arrive between Claude rankings.
+
+import type { InboxItem, ItemId, ItemKind, MetadataValue, Ranking } from '@shared/domain';
+import type { Clock, Prioritizer, RankingResult } from './ports';
+
+/** A ranking without its position: position is decided by the display order. */
+export type Assessment = Omit<Ranking, 'rank'>;
+
+type Metadata = InboxItem['metadata'];
+type Base = { score: number; reason: string };
+
+const JIRA_PRIORITY: Readonly<Record<string, number>> = {
+  blocker: 75,
+  critical: 72,
+  highest: 70,
+  high: 60,
+  medium: 45,
+  low: 30,
+  lowest: 20,
+};
+
+function githubPr(m: Metadata): Base {
+  if (m.role === 'review-requested') return { score: 70, reason: 'Review requested' };
+  if (m.ci === 'failing') return { score: 62, reason: 'CI failing on your PR' };
+  if (m.reviewDecision === 'changes-requested') return { score: 58, reason: 'Changes requested on your PR' };
+  if (m.reviewDecision === 'approved') return { score: 52, reason: 'Your PR is approved' };
+  return { score: m.draft === true ? 25 : 35, reason: m.draft === true ? 'Your draft PR' : 'Your open PR' };
+}
+
+function jira(m: Metadata): Base {
+  if (m.assignment === 'unassigned') return { score: 25, reason: 'Ready to pick up' };
+  const priority = typeof m.priority === 'string' ? m.priority : null;
+  const score = priority ? JIRA_PRIORITY[priority.toLowerCase()] : undefined;
+  return score === undefined ? { score: 40, reason: 'Assigned to you' } : { score, reason: `${priority} priority` };
+}
+
+const BASE: Readonly<Record<ItemKind, (m: Metadata) => Base>> = {
+  'github-pr': githubPr,
+  'github-issue': () => ({ score: 40, reason: 'Issue assigned to you' }),
+  slack: (m) => ({ score: 65, reason: m.isDm === true ? 'Unanswered DM' : 'Unanswered mention' }),
+  jira,
+};
+
+const DAY_MS = 86_400_000;
+
+/** Whole local calendar days from `now` to a `YYYY-MM-DD` date; null when unparseable. */
+function daysUntil(due: MetadataValue | undefined, now: Date): number | null {
+  const match = typeof due === 'string' ? /^(\d{4})-(\d{2})-(\d{2})/.exec(due) : null;
+  if (!match) return null;
+  const dueDay = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])).getTime();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  return Math.round((dueDay - today) / DAY_MS);
+}
+
+function dueBonus(days: number | null): Base | null {
+  if (days === null || days > 7) return null;
+  if (days < 0) return { score: 25, reason: `overdue by ${-days}d` };
+  if (days === 0) return { score: 20, reason: 'due today' };
+  return { score: days <= 2 ? 15 : 5, reason: `due in ${days}d` };
+}
+
+export function assess(item: InboxItem, now: Date): Assessment {
+  const base = BASE[item.kind](item.metadata);
+  const days = daysUntil(item.metadata.due, now);
+  const due = dueBonus(days);
+  const score = Math.min(100, base.score + (due?.score ?? 0));
+  const shortTerm = score >= 60 || (days !== null && days <= 2);
+  return {
+    score,
+    horizon: shortTerm ? 'short' : 'long',
+    rationale: due ? `${base.reason}; ${due.reason}` : base.reason,
+  };
+}
+
+/** Highest score first; ties go to the item that has waited longest, then by id so the order is stable. */
+export function heuristicRankings(items: readonly InboxItem[], now: Date): Map<ItemId, Ranking> {
+  const assessed = items.map((item) => ({ item, assessment: assess(item, now) }));
+  assessed.sort(
+    (a, b) =>
+      b.assessment.score - a.assessment.score ||
+      a.item.updatedAt.localeCompare(b.item.updatedAt) ||
+      a.item.id.localeCompare(b.item.id),
+  );
+  return new Map(assessed.map(({ item, assessment }, index) => [item.id, { rank: index + 1, ...assessment }]));
+}
+
+export class HeuristicPrioritizer implements Prioritizer {
+  constructor(private readonly clock: Clock) {}
+
+  async rank(items: readonly InboxItem[]): Promise<RankingResult> {
+    return { rankings: heuristicRankings(items, this.clock.now()), rankedBy: 'heuristic' };
+  }
+}
