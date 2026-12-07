@@ -39,7 +39,11 @@ describe('nextStatus', () => {
   });
 
   it('needs the owner on a notification while working', () => {
-    const input = { event: 'Notification', claudeSessionId: 's1', message: 'Claude needs permission to use Bash' } as const;
+    const input = {
+      event: 'Notification',
+      claudeSessionId: 's1',
+      message: 'Claude needs permission to use Bash',
+    } as const;
     expect(nextStatus(working, input)).toEqual({ state: 'needs-you', why: 'Claude needs permission to use Bash' });
   });
 
