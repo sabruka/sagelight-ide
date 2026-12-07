@@ -50,22 +50,20 @@ test.afterAll(async () => {
 });
 
 test('the sidebar switches views by click and by Cmd/Ctrl+digit', async () => {
-  for (const label of ['Agents', 'Preferences', 'Settings', 'Inbox']) {
+  for (const label of ['Settings', 'Inbox']) {
     await nav().getByRole('button', { name: label }).click();
     await expect(nav().getByRole('button', { name: label })).toHaveAttribute('aria-current', 'page');
   }
   await expect(page.getByRole('heading', { level: 1, name: 'Inbox' })).toBeVisible();
 
-  await page.keyboard.press('ControlOrMeta+4');
+  await page.keyboard.press('ControlOrMeta+2');
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
-  await page.keyboard.press('ControlOrMeta+3');
-  await expect(page.getByRole('heading', { level: 1, name: 'Preferences' })).toBeVisible();
   await page.keyboard.press('ControlOrMeta+1');
   await expect(page.getByRole('heading', { level: 1, name: 'Inbox' })).toBeVisible();
 });
 
 test('every view shows an inline error, with Retry, when the API rejects', async () => {
-  await stubMain([IPC.inbox.getSnapshot, IPC.feedback.list, IPC.settings.get, IPC.settings.checkPrerequisites], {
+  await stubMain([IPC.inbox.getSnapshot, IPC.settings.get, IPC.settings.checkPrerequisites], {
     reject: true,
   });
   await reloadWindow();
@@ -95,11 +93,6 @@ test('every view shows an inline error, with Retry, when the API rejects', async
   await expect(page.getByRole('alert').filter({ hasText: "Couldn't load the focus" })).toContainText(
     'stubbed failure: settings:get',
   );
-
-  await nav().getByRole('button', { name: 'Preferences' }).click();
-  const preferencesError = page.getByRole('alert');
-  await expect(preferencesError).toContainText("Couldn't load your feedback");
-  await expect(preferencesError).toContainText('stubbed failure: feedback:list');
 
   await nav().getByRole('button', { name: 'Settings' }).click();
   const prerequisites = page.getByRole('region', { name: 'Prerequisites' }).getByRole('alert');

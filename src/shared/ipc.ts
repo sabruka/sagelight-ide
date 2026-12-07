@@ -2,10 +2,8 @@
 // The preload exposes an object of type `SagelightApi` as `window.sagelight`.
 
 import type {
-  AgentFile,
   AppSettings,
   BumpDirection,
-  FeedbackId,
   HandoffKind,
   InboxSnapshot,
   IsoDate,
@@ -13,7 +11,6 @@ import type {
   MergeMethod,
   Prerequisite,
   PastSession,
-  PriorityFeedback,
   SettingsPatch,
   TerminalEvent,
   TerminalId,
@@ -35,9 +32,6 @@ export interface InboxApi {
 export interface FeedbackApi {
   /** Records feedback and moves the item one place (or to the edge when `toEdge`) in the current snapshot. */
   bump(input: { itemId: ItemId; direction: BumpDirection; reason: string; toEdge: boolean }): Promise<void>;
-  list(): Promise<readonly PriorityFeedback[]>;
-  setActive(id: FeedbackId, active: boolean): Promise<void>;
-  remove(id: FeedbackId): Promise<void>;
 }
 
 export interface ItemStateApi {
@@ -75,15 +69,6 @@ export interface TerminalsApi {
   onEvent(listener: (event: TerminalEvent) => void): Unsubscribe;
 }
 
-export interface AgentsApi {
-  list(): Promise<readonly AgentFile[]>;
-  /** Creates or overwrites `<agentsDir>/<fileName>`. Returns the parsed result. */
-  save(input: { fileName: string; content: string }): Promise<AgentFile>;
-  remove(fileName: string): Promise<void>;
-  revealFolder(): Promise<void>;
-  onChanged(listener: (agents: readonly AgentFile[]) => void): Unsubscribe;
-}
-
 export interface SettingsApi {
   get(): Promise<AppSettings>;
   update(patch: SettingsPatch): Promise<AppSettings>;
@@ -99,7 +84,6 @@ export interface SagelightApi {
   itemState: ItemStateApi;
   pullRequests: PullRequestsApi;
   terminals: TerminalsApi;
-  agents: AgentsApi;
   settings: SettingsApi;
 }
 
@@ -113,9 +97,6 @@ export const IPC = {
   },
   feedback: {
     bump: 'feedback:bump',
-    list: 'feedback:list',
-    setActive: 'feedback:setActive',
-    remove: 'feedback:remove',
   },
   itemState: {
     park: 'itemState:park',
@@ -137,13 +118,6 @@ export const IPC = {
     resize: 'terminals:resize', // fire-and-forget
     kill: 'terminals:kill',
     event: 'terminals:event', // main -> renderer event
-  },
-  agents: {
-    list: 'agents:list',
-    save: 'agents:save',
-    remove: 'agents:remove',
-    revealFolder: 'agents:revealFolder',
-    changed: 'agents:changed', // main -> renderer event
   },
   settings: {
     get: 'settings:get',

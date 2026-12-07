@@ -116,10 +116,9 @@ test('after a relaunch the last snapshot loads from SQLite before any refresh', 
 
   await launch();
 
-  expect(await snapshot()).toEqual(before);
-  expect(await page.evaluate(() => window.sagelight.feedback.list())).toEqual([
-    expect.objectContaining({ reason: REASON }),
-  ]);
+  const after = await snapshot();
+  expect(after).toEqual(before);
+  expect(after.entries.flatMap((e) => e.feedback)).toEqual([expect.objectContaining({ reason: REASON })]);
   expect(await page.evaluate(() => window.sagelight.settings.get())).toMatchObject({
     autoRefresh: { free: null, claude: null },
   });

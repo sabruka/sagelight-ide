@@ -11,7 +11,6 @@ import { execFileText } from './infra/github/exec';
 import { PersistentSettingsStore } from './infra/settings/persistent-settings-store';
 import { checkPrerequisites } from './infra/settings/prerequisites';
 import { claudeExecutablePath, bundledAgentsDir } from './paths';
-import { registerAgentsIpc } from './ipc/agents';
 import { FsAgentCatalog } from './infra/agents/fs-agent-catalog';
 import { join } from 'node:path';
 import { IPC } from '@shared/ipc';
@@ -72,7 +71,6 @@ export function compose(): Composition {
     bundledDir: bundledAgentsDir(),
   });
   const agentCatalog: AgentCatalog = agentFiles;
-  disposers.push(registerAgentsIpc({ catalog: agentFiles, store: agentFiles }));
   disposers.push(() => void agentFiles.close());
 
   // ======================================================================== inbox

@@ -30,10 +30,6 @@ const SHOTS = {
     await page.getByRole('button', { name: /Hidden/ }).click();
     await page.getByRole('list', { name: 'Hidden items' }).waitFor();
   },
-  preferences: async (page) => {
-    await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Preferences' }).click();
-    await page.getByRole('list', { name: 'Feedback' }).waitFor();
-  },
   settings: async (page) => {
     await page.setViewportSize({ ...VIEWPORT, height: 1600 });
     await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Settings' }).click();
@@ -48,17 +44,13 @@ async function pickTheme(page, theme) {
   await page.waitForFunction((id) => document.documentElement.dataset.theme === id, theme);
 }
 
-/** Every theme over the three main views, with a live Claude terminal so the sessions and xterm colours show. */
+/** Every theme over both views, with a live Claude terminal so the sessions and xterm colours show. */
 const THEME_VIEWS = {
   inbox: async () => {},
   settings: async (page) => {
     await page.setViewportSize({ ...VIEWPORT, height: 1400 });
     await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Settings' }).click();
     await page.getByRole('region', { name: 'Prerequisites' }).getByRole('listitem').first().waitFor();
-  },
-  agents: async (page) => {
-    await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Agents' }).click();
-    await page.getByRole('list', { name: 'Agents' }).waitFor();
   },
 };
 for (const theme of ['default', 'fantasy', 'future', 'orchid']) {

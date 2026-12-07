@@ -21,10 +21,10 @@ test('renders the sidebar and exposes every API area', async () => {
   const page = await app.firstWindow();
 
   const nav = page.getByRole('navigation', { name: 'Primary' });
-  for (const label of ['Inbox', 'Agents', 'Preferences', 'Settings']) {
+  for (const label of ['Inbox', 'Settings']) {
     await expect(nav.getByRole('button', { name: label })).toBeVisible();
   }
 
   const areas = await page.evaluate(() => Object.keys(window.sagelight).sort());
-  expect(areas).toEqual(['agents', 'feedback', 'inbox', 'itemState', 'pullRequests', 'settings', 'terminals']);
+  expect(areas).toEqual(['feedback', 'inbox', 'itemState', 'pullRequests', 'settings', 'terminals']);
 });

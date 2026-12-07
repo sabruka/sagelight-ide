@@ -1,7 +1,7 @@
 // zod parsers for shared domain types, used where they cross a boundary (database rows, IPC arguments).
 
 import { z } from 'zod';
-import { ITEM_KINDS, SOURCE_IDS, type FeedbackId, type IsoDate, type ItemId } from '@shared/domain';
+import { ITEM_KINDS, SOURCE_IDS, type IsoDate, type ItemId } from '@shared/domain';
 
 export const isoDateSchema = z.custom<IsoDate>(
   (value) => typeof value === 'string' && !Number.isNaN(Date.parse(value)),
@@ -14,11 +14,6 @@ export const instantSchema = isoDateSchema.transform((value) => new Date(value).
 export const itemIdSchema = z.custom<ItemId>(
   (value) => typeof value === 'string' && /^[a-z-]+:.+/.test(value),
   'expected an item id',
-);
-
-export const feedbackIdSchema = z.custom<FeedbackId>(
-  (value) => typeof value === 'string' && value !== '',
-  'expected a feedback id',
 );
 
 const metadataSchema = z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]));
