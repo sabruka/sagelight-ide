@@ -140,6 +140,33 @@ describe('PersistentSettingsStore', () => {
     });
   });
 
+  it('loads an older settings file, with agentsDir and the old focus and group values, as it was', () => {
+    // Exactly what the app stored before agents moved into the repo and Inbox became Intake.
+    const stored = {
+      agentsDir: '/Users/you/git/agents',
+      models: { fetch: 'claude-sonnet-5-5', rank: 'claude-opus-5-5' },
+      projectsDir: '/Users/you/git',
+      workspaceMap: { 'acme/web': '/Users/you/git/web' },
+      autoRefresh: { free: 5, claude: null },
+      notifications: true,
+      customCommands: [{ label: 'lazygit', command: 'lazygit', args: [] }],
+      theme: 'orchid',
+      focus: ['features', 'support'],
+      collapsedGroups: ['support', 'rest'],
+      support: { channels: ['gg-devs'] },
+      onCall: { channels: ['ask-grownups-growth-squad'], teams: ['growth'] },
+      ignoredReviewers: ['wott-pr-approver'],
+    };
+    const kv = mapStore({ settings: stored });
+    const store = new PersistentSettingsStore(kv, cipher());
+
+    const { agentsDir: _unread, ...kept } = stored;
+    expect(store.get()).toEqual({ ...kept, hasApiKey: false });
+
+    store.update({ notifications: false });
+    expect(kv.data.get('settings')).toEqual({ ...kept, notifications: false });
+  });
+
   it('falls back to the defaults for each corrupt newer setting and keeps the rest', () => {
     const kv = mapStore({
       settings: {

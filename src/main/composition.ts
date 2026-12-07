@@ -65,13 +65,7 @@ export function compose(): Composition {
   });
 
   // ======================================================================== agents
-  const agentFiles = new FsAgentCatalog({
-    settings,
-    userDataDir: app.getPath('userData'),
-    bundledDir: bundledAgentsDir(),
-  });
-  const agentCatalog: AgentCatalog = agentFiles;
-  disposers.push(() => void agentFiles.close());
+  const agentCatalog: AgentCatalog = new FsAgentCatalog(bundledAgentsDir());
 
   // ======================================================================== inbox
   const db = openDatabase(join(app.getPath('userData'), 'sagelight.db'));

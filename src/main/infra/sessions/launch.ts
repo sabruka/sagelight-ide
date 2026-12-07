@@ -15,7 +15,7 @@ export interface LaunchContext {
   hookSettingsFile: string;
   /** Where the hook script appends each session's events. */
   eventsDir: string;
-  /** The owner's agent by name. Throws when it is missing or invalid. */
+  /** An agent from the catalog, by name. Throws when it is missing or invalid. */
   agent: (name: string) => AgentDefinition;
 }
 
@@ -83,7 +83,7 @@ export function titleFor(profile: TerminalProfile, context: Pick<LaunchContext, 
   }
 }
 
-/** Looks up an agent profile's definition in the owner's agents folder. */
+/** Looks up an agent profile's definition in the agent catalog. */
 export function agentFrom(catalog: Pick<AgentCatalog, 'list'>): (name: string) => AgentDefinition {
   return (name) => {
     const file = catalog.list().find((candidate) => candidate.valid && candidate.definition.name === name);

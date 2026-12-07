@@ -1,5 +1,14 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { SessionStatus, TerminalEvent, TerminalSession } from '../../src/shared/domain';
@@ -11,9 +20,14 @@ test.describe('shell sessions', () => {
   let userData: string;
   let home: string;
 
+  /** A copy an older Sagelight seeded into the app data folder. The app must leave it alone and never run it. */
+  const OLD_COPY = '---\nname: prioritizer\ndescription: An old copy.\nmodel: claude-old-copy\n---\nOld prompt.\n';
+
   test.beforeAll(async () => {
     userData = mkdtempSync(join(tmpdir(), 'sagelight-e2e-'));
     home = mkdtempSync(join(tmpdir(), 'sagelight-e2e-home-'));
+    mkdirSync(join(userData, 'agents'));
+    writeFileSync(join(userData, 'agents', 'prioritizer.md'), OLD_COPY);
     // A bare shell and an empty HOME: the owner's login profile must never run in a test (it can start logins).
     app = await electron.launch({
       args: [root],
@@ -49,6 +63,25 @@ test.describe('shell sessions', () => {
 
     await expect(terminal).toHaveCount(0);
     await expect(page.getByText('No sessions yet.')).toBeVisible();
+  });
+
+  test('an agent profile runs the file in resources/agents and leaves the app data copy alone', async () => {
+    const page = await app.firstWindow();
+
+    const session = await page.evaluate(() =>
+      window.sagelight.terminals.spawn({ profile: { kind: 'claude', agent: 'prioritizer' }, cols: 120, rows: 30 }),
+    );
+
+    // playwright.config.ts puts a fake `claude` first on PATH; it echoes its arguments. The inline JSON is long and
+    // scrolls its start out of view, so assert on its tail.
+    const terminal = page.locator(`[data-terminal="${session.id}"]`);
+    await expect(terminal).toContainText('"model":"claude-opus-5-5"}} --agent prioritizer');
+    await expect(terminal).not.toContainText('claude-old-copy');
+    expect(readdirSync(join(userData, 'agents'))).toEqual(['prioritizer.md']);
+    expect(readFileSync(join(userData, 'agents', 'prioritizer.md'), 'utf8')).toBe(OLD_COPY);
+
+    await page.getByRole('button', { name: `Close ${session.title}` }).click();
+    await expect(terminal).toHaveCount(0);
   });
 });
 

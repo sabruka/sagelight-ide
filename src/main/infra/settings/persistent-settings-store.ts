@@ -34,7 +34,6 @@ const name = z
 const names = z.array(name).transform((list) => [...new Set(list)]);
 
 const fields = {
-  agentsDir: z.string().min(1).nullable(),
   models: z.object({ fetch: z.string().min(1), rank: z.string().min(1) }),
   projectsDir: z.string().min(1).nullable(),
   workspaceMap: z.record(z.string().min(1), z.string().min(1)),
@@ -57,9 +56,11 @@ const fields = {
 /** What the renderer may send to `settings.update`. */
 export const settingsPatchSchema = z.object(fields).partial().strict();
 
-/** What is on disk: a field that fails to parse falls back to its default instead of losing the rest. */
+/**
+ * What is on disk: a field that fails to parse falls back to its default instead of losing the rest. Keys the app no
+ * longer reads, such as `agentsDir`, are dropped.
+ */
 const storedSchema = z.object({
-  agentsDir: fields.agentsDir.catch(DEFAULT_SETTINGS.agentsDir),
   models: fields.models.catch(DEFAULT_SETTINGS.models),
   projectsDir: fields.projectsDir.catch(DEFAULT_SETTINGS.projectsDir),
   workspaceMap: fields.workspaceMap.catch(DEFAULT_SETTINGS.workspaceMap),

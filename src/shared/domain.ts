@@ -133,7 +133,7 @@ export type AgentFile =
   | { valid: true; fileName: string; path: string; content: string; definition: AgentDefinition }
   | { valid: false; fileName: string; path: string; content: string; error: string };
 
-/** Agent names the app itself relies on; seeded on first run. */
+/** Agent names the app itself relies on; each has a file in `resources/agents`. */
 export const CORE_AGENTS = ['prioritizer', 'jira-scout', 'slack-scout', 'alert-scout'] as const;
 export type CoreAgentName = (typeof CORE_AGENTS)[number];
 
@@ -222,8 +222,6 @@ export interface SupportSettings {
 }
 
 export interface AppSettings {
-  /** Null = `<userData>/agents`. */
-  agentsDir: string | null;
   models: { fetch: string; rank: string };
   /** Folder holding the owner's clones; `<projectsDir>/<repo>` is tried before asking for a folder. */
   projectsDir: string | null;
