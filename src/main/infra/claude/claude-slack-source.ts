@@ -25,6 +25,7 @@ const messageSchema = z.object({
   ask: z.string().min(1).describe('One line: what they need from the owner'),
   context: z.string().describe('One or two sentences of context, or an empty string'),
   replyCount: z.number().int().min(0),
+  onCall: z.boolean().describe('True when the message was posted in one of the on-call channels'),
 });
 
 const outputSchema = z
@@ -41,19 +42,32 @@ const outputSchema = z
     path: ['workspaceUrl'],
   });
 
-const prompt = (today: string, since: string) => `Today is ${today}.
+/** The on-call part of the prompt; empty when the owner names no on-call channels. */
+const onCallAsk = (channels: readonly string[], since: string) =>
+  channels.length === 0
+    ? 'Set "onCall" to false for every message.'
+    : `Also collect on-call questions: messages posted since ${since} in ${channels.map((c) => `#${c}`).join(', ')} that nobody has answered (no reply in the thread from anyone). Read each channel from ${since} with slack_read_channel, which shows each message's thread replies; find its channel id with a search such as \`in:#${channels[0]}\`. Skip bot messages. Set "onCall" to true for every message from those channels, including ones that mention the owner, and false for the rest.`;
+
+const prompt = (today: string, since: string, channels: readonly string[]) => `Today is ${today}.
 
 Find the Slack messages waiting on the owner: direct messages to the owner, and messages that @mention the owner, sent since ${since}, that the owner has not answered (no reply from the owner in the thread, or in the channel after the message).
 
+${onCallAsk(channels, since)}
+
 Give the workspace URL from the permalinks you see. For each message give its channel id and ts exactly as Slack returns them; never invent ids. Answer with the structured output only.`;
 
-function toItem(workspaceUrl: string, message: z.infer<typeof messageSchema>): InboxItem {
+/** `#Ask-Ops` and `ask-ops` name the same channel. */
+const channelKey = (name: string) => name.replace(/^#/, '').toLowerCase();
+
+function toItem(workspaceUrl: string, message: z.infer<typeof messageSchema>, onCall: ReadonlySet<string>): InboxItem {
   const metadata: SlackMetadata = {
     channel: message.channelName,
     channelId: message.channelId,
     sender: message.sender,
     isDm: message.isDm,
     replyCount: message.replyCount,
+    // The model's flag only counts for a channel the owner named, so a stray "true" cannot pull a message into On-Call.
+    onCall: message.onCall && onCall.has(channelKey(message.channelName)),
   };
   const externalId = `${message.channelId}/${message.ts}`;
   const thread =
@@ -76,7 +90,7 @@ function toItem(workspaceUrl: string, message: z.infer<typeof messageSchema>): I
   };
 }
 
-/** Unanswered DMs and @mentions from the last week, through the owner's Slack connector. */
+/** Unanswered DMs, @mentions and on-call channel questions from the last week, through the owner's Slack connector. */
 export class ClaudeSlackSource implements ItemSource {
   readonly id = 'slack';
 
@@ -86,12 +100,13 @@ export class ClaudeSlackSource implements ItemSource {
     const agent = scout(this.deps.catalog, 'slack-scout');
     const now = this.deps.clock.now();
     const since = new Date(now.getTime() - LOOKBACK_DAYS * 86_400_000);
+    const { models, onCall } = this.deps.settings.get();
     const output = await runValidated(
       this.deps.runner,
       {
         systemPrompt: agent.prompt,
-        prompt: prompt(localDate(now), localDate(since)),
-        model: this.deps.settings.get().models.fetch,
+        prompt: prompt(localDate(now), localDate(since), onCall.channels),
+        model: models.fetch,
         allowedTools: agent.tools,
         maxTurns: 40,
         signal,
@@ -100,7 +115,8 @@ export class ClaudeSlackSource implements ItemSource {
     );
     const { workspaceUrl } = output;
     if (workspaceUrl === null) return [];
-    const items = output.messages.map((message) => toItem(workspaceUrl, message));
+    const onCallChannels = new Set(onCall.channels.map(channelKey));
+    const items = output.messages.map((message) => toItem(workspaceUrl, message, onCallChannels));
     return [...new Map(items.map((item) => [item.id, item])).values()];
   }
 }

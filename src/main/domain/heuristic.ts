@@ -51,10 +51,16 @@ function jira(m: Metadata): Base {
   return score === undefined ? { score: 40, reason: 'Assigned to you' } : { score, reason: `${priority} priority` };
 }
 
+function slack(m: Metadata): Base {
+  const reason =
+    m.onCall === true ? 'Unanswered on-call question' : m.isDm === true ? 'Unanswered DM' : 'Unanswered mention';
+  return { score: 65, reason };
+}
+
 const BASE: Readonly<Record<ItemKind, (m: Metadata) => Base>> = {
   'github-pr': githubPr,
   'github-issue': () => ({ score: 40, reason: 'Issue assigned to you' }),
-  slack: (m) => ({ score: 65, reason: m.isDm === true ? 'Unanswered DM' : 'Unanswered mention' }),
+  slack,
   jira,
 };
 

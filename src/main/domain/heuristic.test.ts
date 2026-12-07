@@ -56,6 +56,12 @@ describe('heuristic ranking', () => {
     expect(rankings.get(ready.id)).toMatchObject({ rank: 2, horizon: 'long', rationale: 'Ready to pick up' });
   });
 
+  it('says when an unanswered Slack message is an on-call question', () => {
+    const onCall = makeItem('slack', 'C9/1', { metadata: { isDm: false, onCall: true } });
+
+    expect(assess(onCall, now).rationale).toBe('Unanswered on-call question');
+  });
+
   it('breaks ties by putting the item that has waited longest first', () => {
     const newer = makeItem('slack', 'C1/1', { updatedAt: iso('2026-12-06T09:00:00Z') });
     const older = makeItem('slack', 'C1/2', { updatedAt: iso('2026-12-03T09:00:00Z') });

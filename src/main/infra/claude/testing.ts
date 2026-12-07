@@ -1,5 +1,6 @@
 // Fakes for the Claude sources' tests. The answers they return are invented.
 
+import type { SettingsPatch } from '@shared/domain';
 import type { AgentCatalog, ClaudeRunner, StructuredQuery } from '../../domain/ports';
 import { InMemorySettingsStore } from '../settings/in-memory-settings-store';
 import type { ClaudeSourceDeps } from './structured';
@@ -36,9 +37,13 @@ export function fakeCatalog(tools: Record<string, string[]> = {}): AgentCatalog 
 
 export const NOW = new Date(2026, 11, 7, 10, 0);
 
-export const deps = (runner: ClaudeRunner, catalog = fakeCatalog()): ClaudeSourceDeps => ({
+export const deps = (
+  runner: ClaudeRunner,
+  catalog = fakeCatalog(),
+  settings: SettingsPatch = {},
+): ClaudeSourceDeps => ({
   runner,
   catalog,
-  settings: new InMemorySettingsStore({ models: { fetch: 'fetch-model', rank: 'rank-model' } }),
+  settings: new InMemorySettingsStore({ models: { fetch: 'fetch-model', rank: 'rank-model' }, ...settings }),
   clock: { now: () => NOW },
 });

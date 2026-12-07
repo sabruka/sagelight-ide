@@ -48,6 +48,8 @@ export type SlackMetadata = {
   sender: string;
   isDm: boolean;
   replyCount: number;
+  /** Posted in one of the on-call channels (`settings.onCall.channels`). */
+  onCall: boolean;
 };
 
 export const toIsoDate = (date: Date): IsoDate => date.toISOString() as IsoDate;
