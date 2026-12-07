@@ -34,7 +34,7 @@ import {
 
 const LATENCY_MS = 120;
 /** How long each source "takes" during a refresh, so the running state is visible. */
-const SOURCE_DELAY_MS: Record<SourceId, number> = { github: 700, jira: 1200, slack: 1700 };
+const SOURCE_DELAY_MS: Record<SourceId, number> = { github: 700, jira: 1200, slack: 1700, alerts: 1400 };
 const HOME = '/Users/you';
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));

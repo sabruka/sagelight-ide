@@ -1,5 +1,6 @@
-// Live check against the owner's real Claude Code login and claude.ai connectors. Costs about $1, so it only runs
-// with SAGELIGHT_LIVE=1:  SAGELIGHT_LIVE=1 npx vitest run src/main/infra/claude/live.test.ts
+// Live check against the owner's real Claude Code login, claude.ai connectors and Datadog and Sentry MCP servers.
+// Costs about $1.30, so it only runs with SAGELIGHT_LIVE=1:  SAGELIGHT_LIVE=1 npx vitest run src/main/infra/claude/live.test.ts
+// The alert scout also needs the owner's teams: SAGELIGHT_LIVE_TEAMS=team-a,team-b. Pick one scout with -t "Alert scout".
 // It prints counts, timings and cost, never item text, straight to stdout: Vitest hides console output of passing tests.
 
 import { readFileSync } from 'node:fs';
@@ -7,10 +8,13 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import type { AgentDefinition, CoreAgentName, InboxItem } from '@shared/domain';
+import { ALERT_TYPES } from '../../domain/metadata';
 import type { AgentCatalog } from '../../domain/ports';
 import { expectContractItems } from '../../domain/testing/item-source-contract';
 import { GhSource } from '../github/gh-source';
+import { DEFAULT_SETTINGS } from '../settings/defaults';
 import { InMemorySettingsStore } from '../settings/in-memory-settings-store';
+import { ClaudeAlertSource } from './claude-alert-source';
 import { ClaudeJiraSource } from './claude-jira-source';
 import { ClaudePrioritizer } from './claude-prioritizer';
 import { ClaudeSlackSource } from './claude-slack-source';
@@ -40,7 +44,12 @@ const catalog: AgentCatalog = { list: () => [], core: bundledAgent, extras: () =
 describe.skipIf(process.env.SAGELIGHT_LIVE !== '1')('live Claude run', () => {
   const usage: RunUsage[] = [];
   const runner = new SdkClaudeRunner({ settings: { getApiKey: () => null }, onUsage: (u) => usage.push(u) });
-  const deps = { runner, catalog, settings: new InMemorySettingsStore(), clock: { now: () => new Date() } };
+  const teams = (process.env.SAGELIGHT_LIVE_TEAMS ?? '')
+    .split(',')
+    .map((team) => team.trim())
+    .filter(Boolean);
+  const settings = new InMemorySettingsStore({ onCall: { ...DEFAULT_SETTINGS.onCall, teams } });
+  const deps = { runner, catalog, settings, clock: { now: () => new Date() } };
   const signal = new AbortController().signal;
   const found: InboxItem[] = [];
 
@@ -68,12 +77,23 @@ describe.skipIf(process.env.SAGELIGHT_LIVE !== '1')('live Claude run', () => {
     const before = usage.length;
     const items = await new ClaudeSlackSource(deps).fetch(signal);
     report('slack', items, usage.slice(before));
-    print(`slack: ${items.filter((i) => i.metadata.isDm === true).length} DMs`);
+    const count = (key: string) => items.filter((i) => i.metadata[key] === true).length;
+    print(`slack: ${count('isDm')} DMs, ${count('onCall')} on-call in #${settings.get().onCall.channels.join(', #')}`);
     expectContractItems('slack', items);
     found.push(...items);
   });
 
-  it('Claude prioritizer over Jira, Slack and GitHub', { timeout: 300_000 }, async () => {
+  it.skipIf(teams.length === 0)('Alert scout', { timeout: 300_000 }, async () => {
+    const before = usage.length;
+    const items = await new ClaudeAlertSource(deps).fetch(signal);
+    report('alerts', items, usage.slice(before));
+    const counts = ALERT_TYPES.map((type) => `${type} ${items.filter((i) => i.metadata.alertType === type).length}`);
+    print(`alerts for ${teams.join(', ')}: ${counts.join(', ')}`);
+    expectContractItems('alerts', items);
+    found.push(...items);
+  });
+
+  it('Claude prioritizer over Jira, Slack, alerts and GitHub', { timeout: 300_000 }, async () => {
     const github = await new GhSource().fetch(signal);
     const items = [...found, ...github];
     const before = usage.length;

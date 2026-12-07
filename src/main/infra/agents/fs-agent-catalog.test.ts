@@ -35,6 +35,7 @@ describe('FsAgentCatalog', () => {
 
     expect(catalog.dir).toBe(agentsDir);
     expect(catalog.list().map((file) => [file.fileName, file.valid])).toEqual([
+      ['alert-scout.md', true],
       ['jira-scout.md', true],
       ['prioritizer.md', true],
       ['slack-scout.md', true],
@@ -59,7 +60,7 @@ describe('FsAgentCatalog', () => {
 
     expect(catalog.list().find((file) => file.fileName === 'prioritizer.md')?.valid).toBe(false);
     expect(catalog.core('prioritizer').description).toBe(
-      "Ranks the owner's Jira, Slack and GitHub items into one prioritized inbox.",
+      "Ranks the owner's Jira, Slack, GitHub and on-call alert items into one prioritized inbox.",
     );
   });
 
@@ -120,6 +121,6 @@ describe('FsAgentCatalog', () => {
     catalog.save('reviewer.md', reviewer);
 
     expect(existsSync(join(userDataDir, 'other', 'reviewer.md'))).toBe(true);
-    expect(catalog.list()).toHaveLength(4);
+    expect(catalog.list()).toHaveLength(5);
   });
 });

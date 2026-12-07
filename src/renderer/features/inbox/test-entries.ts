@@ -16,6 +16,7 @@ const SOURCE_OF: Record<ItemKind, InboxItem['sourceId']> = {
   slack: 'slack',
   'github-pr': 'github',
   'github-issue': 'github',
+  alert: 'alerts',
 };
 
 export function testItem(kind: ItemKind, externalId: string, metadata: InboxItem['metadata'] = {}): InboxItem {
@@ -50,7 +51,7 @@ export function testEntry(
 
 export const testSnapshot = (entries: InboxEntry[]): InboxSnapshot => ({
   entries,
-  sources: { jira: { state: 'idle' }, slack: { state: 'idle' }, github: { state: 'idle' } },
+  sources: { jira: { state: 'idle' }, slack: { state: 'idle' }, github: { state: 'idle' }, alerts: { state: 'idle' } },
   refreshing: false,
   lastRefreshedAt: null,
   rankedBy: null,

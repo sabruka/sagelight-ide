@@ -53,6 +53,14 @@ export const KIND_PRESENTATION: Record<ItemKind, KindPresentation> = {
     icon: 'issue',
     showsId: true,
   },
+  // Production is the one place red means the kind: an alert is urgent by nature.
+  alert: {
+    label: 'Alert',
+    plural: 'Alerts',
+    accent: 'text-bad bg-bad/10 ring-bad/20',
+    icon: 'alert',
+    showsId: true,
+  },
 };
 
 export const DIRECTION_PRESENTATION: Record<BumpDirection, { icon: IconName; className: string }> = {
@@ -64,7 +72,12 @@ export const HORIZON_LABEL: Record<Horizon, string> = { short: 'short', long: 'l
 
 export const RANKED_BY_LABEL: Record<RankedBy, string> = { claude: 'Claude', heuristic: 'heuristic fallback' };
 
-export const SOURCE_LABEL: Record<SourceId, string> = { jira: 'Jira', slack: 'Slack', github: 'GitHub' };
+export const SOURCE_LABEL: Record<SourceId, string> = {
+  jira: 'Jira',
+  slack: 'Slack',
+  github: 'GitHub',
+  alerts: 'Alerts',
+};
 
 export interface SourceChip {
   tone: Tone;

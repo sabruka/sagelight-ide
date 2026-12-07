@@ -19,6 +19,7 @@ import { HeuristicPrioritizer } from './domain/heuristic';
 import { InboxService } from './domain/inbox-service';
 import { broadcast } from './ipc/broadcast';
 import { registerInboxIpc } from './ipc/inbox';
+import { ClaudeAlertSource } from './infra/claude/claude-alert-source';
 import { ClaudeJiraSource } from './infra/claude/claude-jira-source';
 import { ClaudePrioritizer } from './infra/claude/claude-prioritizer';
 import { ClaudeSlackSource } from './infra/claude/claude-slack-source';
@@ -96,6 +97,7 @@ export function compose(): Composition {
       { source: new GhSource(), cost: 'free' },
       { source: new ClaudeJiraSource(claude), cost: 'claude' },
       { source: new ClaudeSlackSource(claude), cost: 'claude' },
+      { source: new ClaudeAlertSource(claude), cost: 'claude' },
     ],
     prioritizer: new ClaudePrioritizer(claude),
     fallback: new HeuristicPrioritizer(clock),

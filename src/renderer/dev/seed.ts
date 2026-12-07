@@ -53,6 +53,7 @@ const SOURCE_OF: Record<ItemKind, SourceId> = {
   slack: 'slack',
   'github-pr': 'github',
   'github-issue': 'github',
+  alert: 'alerts',
 };
 
 const URL_OF: Record<ItemKind, (externalId: string) => string> = {
@@ -60,6 +61,11 @@ const URL_OF: Record<ItemKind, (externalId: string) => string> = {
   slack: (id) => `https://northwind.slack.example/archives/${id}`,
   'github-pr': (ref) => `https://github.example/${ref.replace('#', '/pull/')}`,
   'github-issue': (ref) => `https://github.example/${ref.replace('#', '/issues/')}`,
+  alert: (ref) => {
+    const [type, id] = ref.split(':');
+    if (type === 'sentry-issue') return `https://northwind.sentry.example/issues/${id}`;
+    return `https://datadog.example/${type === 'datadog-incident' ? 'incidents' : 'monitors'}/${id}`;
+  },
 };
 
 interface ItemSpec {
@@ -103,6 +109,25 @@ function entry(now: Date, spec: ItemSpec): SeedEntry {
 function seedEntries(now: Date): SeedEntry[] {
   const tomorrowMorning = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 9);
   return [
+    entry(now, {
+      kind: 'alert',
+      externalId: 'datadog-monitor:4242',
+      title: 'Checkout p90 latency is above 2 s',
+      summary:
+        'The storefront checkout endpoint has been slow for 25 minutes. It started a few minutes after the 09:10 deploy of the pricing service.',
+      metadata: {
+        provider: 'datadog',
+        alertType: 'datadog-monitor',
+        alertId: '4242',
+        status: 'Alert',
+        severity: 'P2',
+        team: 'storefront',
+      },
+      updatedAgo: 25 * MINUTE,
+      horizon: 'short',
+      score: 96,
+      rationale: 'Monitor alerting (P2) for storefront: checkout is slow for every shopper right now.',
+    }),
     entry(now, {
       kind: 'jira',
       externalId: 'PLAT-482',
@@ -196,6 +221,25 @@ function seedEntries(now: Date): SeedEntry[] {
       horizon: 'short',
       score: 73,
       rationale: 'Your PR is approved with green CI; merging it is a one-click win.',
+    }),
+    entry(now, {
+      kind: 'alert',
+      externalId: 'sentry-issue:STOREFRONT-WEB-3F1',
+      title: "TypeError: Cannot read properties of undefined (reading 'total') in CartSummary",
+      summary:
+        'New since this morning: 312 events from 140 shoppers, all on the cart page after applying a promo code.',
+      metadata: {
+        provider: 'sentry',
+        alertType: 'sentry-issue',
+        alertId: 'STOREFRONT-WEB-3F1',
+        status: 'unresolved',
+        severity: 'error',
+        team: 'storefront',
+      },
+      updatedAgo: 4 * 60 * MINUTE,
+      horizon: 'short',
+      score: 72,
+      rationale: 'Unresolved Sentry issue for storefront, hitting shoppers who use promo codes.',
     }),
     entry(now, {
       kind: 'jira',
@@ -405,6 +449,7 @@ export function seed(now: Date, scenario: FakeScenario): Seed {
         message: 'Slack scout timed out after 90 s. Showing the last good list.',
       },
       github: { state: 'ok', finishedAt: ago(now, 4 * MINUTE), count: 8 },
+      alerts: { state: 'ok', finishedAt: ago(now, 4 * MINUTE), count: 2 },
     },
     lastRefreshedAt: ago(now, 4 * MINUTE),
     rankedBy: 'claude',
@@ -427,6 +472,7 @@ export function seed(now: Date, scenario: FakeScenario): Seed {
           jira: { state: 'needs-setup', hint: 'Connect the Atlassian connector in Claude Code, then refresh.' },
           slack: { state: 'needs-setup', hint: 'Connect the Slack connector in Claude Code, then refresh.' },
           github: { state: 'idle' },
+          alerts: { state: 'needs-setup', hint: 'Set your team in Settings → On-Call' },
         },
         lastRefreshedAt: null,
         rankedBy: null,
@@ -483,6 +529,11 @@ export const seedAgentFiles = (): { fileName: string; content: string }[] => [
     fileName: 'slack-scout.md',
     content:
       '---\nname: slack-scout\ndescription: Finds Slack messages I have not answered\ntools: mcp__slack__search\nmodel: claude-sonnet-5-5\n---\nFind DMs and mentions from the last 7 days.\n',
+  },
+  {
+    fileName: 'alert-scout.md',
+    content:
+      "---\nname: alert-scout\ndescription: Finds monitors, incidents and errors that need my team\ntools: mcp__datadog__search_monitors, mcp__sentry__search_issues\nmodel: claude-sonnet-5-5\n---\nFind alerts for the owner's teams.\n",
   },
   { fileName: 'release-notes.md', content: '---\nname: release-notes\n---\nDraft release notes.\n' },
 ];

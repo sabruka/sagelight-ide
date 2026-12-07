@@ -96,6 +96,7 @@ export class SqliteInboxRepository implements InboxRepository {
         jira: { state: 'idle' },
         slack: { state: 'idle' },
         github: { state: 'idle' },
+        alerts: { state: 'idle' },
       },
     };
   }

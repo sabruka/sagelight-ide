@@ -56,6 +56,40 @@ describe('heuristic ranking', () => {
     expect(rankings.get(ready.id)).toMatchObject({ rank: 2, horizon: 'long', rationale: 'Ready to pick up' });
   });
 
+  it('ranks a team alert above a review request and a high-priority ticket, as short-term work', () => {
+    const monitor = makeItem('alert', 'datadog-monitor:101', {
+      metadata: { alertType: 'datadog-monitor', status: 'Alert', severity: 'P2', team: 'web' },
+    });
+    const review = makeItem('github-pr', 'acme/api#1', { metadata: { role: 'review-requested' } });
+    const high = makeItem('jira', 'PLAT-2', { metadata: { priority: 'Highest' } });
+
+    const rankings = heuristicRankings([high, review, monitor], now);
+
+    expect(rankings.get(monitor.id)).toMatchObject({
+      rank: 1,
+      horizon: 'short',
+      rationale: 'Monitor alerting (P2) for web',
+    });
+  });
+
+  it('puts an active incident above an alerting monitor, and a warning below both', () => {
+    const alert = (id: string, metadata: object) => makeItem('alert', id, { metadata: { team: 'web', ...metadata } });
+    const incident = alert('datadog-incident:7', {
+      alertType: 'datadog-incident',
+      status: 'active',
+      severity: 'SEV-2',
+    });
+    const alerting = alert('datadog-monitor:1', { alertType: 'datadog-monitor', status: 'Alert', severity: null });
+    const warning = alert('datadog-monitor:2', { alertType: 'datadog-monitor', status: 'Warn', severity: null });
+    const sentry = alert('sentry-issue:WEB-1A', { alertType: 'sentry-issue', status: 'unresolved', severity: 'error' });
+
+    const rankings = heuristicRankings([warning, sentry, alerting, incident], now);
+
+    expect([incident, alerting, sentry, warning].map((item) => rankings.get(item.id)?.rank)).toEqual([1, 2, 3, 4]);
+    expect(rankings.get(incident.id)?.rationale).toBe('Active incident (SEV-2) for web');
+    expect(rankings.get(warning.id)?.rationale).toBe('Monitor warning for web');
+  });
+
   it('says when an unanswered Slack message is an on-call question', () => {
     const onCall = makeItem('slack', 'C9/1', { metadata: { isDm: false, onCall: true } });
 

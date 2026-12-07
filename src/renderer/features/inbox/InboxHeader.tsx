@@ -1,4 +1,4 @@
-import type { InboxSnapshot, SourceId } from '@shared/domain';
+import { SOURCE_IDS, type InboxSnapshot, type SourceId } from '@shared/domain';
 import type { ViewId } from '../../shell/navigation';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
@@ -31,7 +31,7 @@ export function InboxHeader(props: InboxHeaderProps) {
     <>
       <PageHeader title="Inbox" meta={activeCount}>
         <ul aria-label="Sources" className="flex items-center gap-1">
-          {(Object.keys(snapshot.sources) as SourceId[]).map((id) => (
+          {SOURCE_IDS.map((id) => (
             <SourceChip key={id} id={id} snapshot={snapshot} now={now} onSetup={() => navigate('settings')} />
           ))}
         </ul>

@@ -80,6 +80,8 @@ export function metadataHighlights(metadata: Metadata, now: Date): Highlight[] {
   if (status) highlights.push({ key: 'status', text: status, tone: 'neutral' });
   const priority = text(metadata.priority);
   if (priority) highlights.push({ key: 'priority', text: priority, tone: 'neutral' });
+  const severity = text(metadata.severity);
+  if (severity) highlights.push({ key: 'severity', text: severity, tone: 'neutral' });
   const due = text(metadata.due);
   if (due) highlights.push({ key: 'due', ...dueHighlight(due, now) });
   const ci = readCi(metadata);

@@ -71,6 +71,7 @@ const IDLE_SOURCES: Readonly<Record<SourceId, SourceStatus>> = {
   jira: { state: 'idle' },
   slack: { state: 'idle' },
   github: { state: 'idle' },
+  alerts: { state: 'idle' },
 };
 
 export interface LoadedInbox {

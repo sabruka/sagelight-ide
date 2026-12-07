@@ -15,6 +15,13 @@ describe('metadataHighlights', () => {
     ).toEqual(['In Progress:neutral', 'High:neutral', `due ${expectedDay}:neutral`, 'CI failing:bad', '#eng:neutral']);
   });
 
+  it('shows an alert’s status, then its severity', () => {
+    expect(texts({ provider: 'datadog', status: 'Alert', severity: 'P2', team: 'web' })).toEqual([
+      'Alert:neutral',
+      'P2:neutral',
+    ]);
+  });
+
   it('flags due dates by calendar day in local time', () => {
     expect(texts({ due: '2026-12-05' })).toEqual(['overdue 2d:bad']);
     expect(texts({ due: '2026-12-07' })).toEqual(['due today:bad']);
