@@ -85,6 +85,8 @@ export interface InboxEntry {
   visibility: ItemVisibility;
   /** Active feedback for this item, newest first. */
   feedback: readonly PriorityFeedback[];
+  /** True when the item was parked and came back because it changed at its source; cleared when the owner acts on it. */
+  changedSincePark: boolean;
 }
 
 export interface InboxSnapshot {
