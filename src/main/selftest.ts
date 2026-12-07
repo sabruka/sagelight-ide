@@ -3,6 +3,7 @@
 
 import { app, type BrowserWindow } from 'electron';
 import { execFile } from 'node:child_process';
+import { once } from 'node:events';
 import { readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -10,6 +11,17 @@ import { check, runNativeChecks } from './native-checks';
 import { bundledAgentsDir, claudeExecutablePath } from './paths';
 
 const API_AREAS = ['inbox', 'feedback', 'itemState', 'terminals', 'agents', 'settings'];
+
+const SIDEBAR_LABELS = `new Promise((resolve, reject) => {
+  const deadline = Date.now() + 10000;
+  const poll = () => {
+    const labels = [...document.querySelectorAll('nav[aria-label="Primary"] button')].map((b) => b.textContent);
+    if (labels.length > 0) resolve(labels);
+    else if (Date.now() > deadline) reject(new Error('sidebar did not render'));
+    else setTimeout(poll, 50);
+  };
+  poll();
+})`;
 
 export const selftestRequested = (): boolean => process.env.SAGELIGHT_SELFTEST === '1';
 
@@ -25,9 +37,16 @@ async function preloadApi(win: BrowserWindow): Promise<string> {
   return `window.sagelight exposes ${keys.join(', ')}`;
 }
 
+async function windowShown(win: BrowserWindow): Promise<string> {
+  const labels = (await win.webContents.executeJavaScript(SIDEBAR_LABELS)) as string[];
+  if (!win.isVisible()) throw new Error('window is not visible');
+  return `window visible, sidebar shows ${labels.join(', ')}`;
+}
+
 export async function runSelftest(win: BrowserWindow): Promise<void> {
-  await new Promise<void>((resolve) => win.webContents.once('did-finish-load', () => resolve()));
+  await Promise.all([once(win.webContents, 'did-finish-load'), once(win, 'ready-to-show')]);
   const checks = {
+    window: await check(() => windowShown(win)),
     ...(await runNativeChecks()),
     claudeCli: await check(claudeVersion),
     bundledAgents: await check(() => readdirSync(bundledAgentsDir()).join(', ')),

@@ -40,7 +40,12 @@ void app.whenReady().then(() => {
   app.on('will-quit', () => composition.dispose());
 
   const win = createWindow();
-  if (selftestRequested()) void runSelftest(win);
+  if (selftestRequested()) {
+    runSelftest(win).catch((error: unknown) => {
+      console.error('[selftest] ERROR', error);
+      app.exit(1);
+    });
+  }
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
