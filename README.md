@@ -25,7 +25,13 @@ There will be a folder, ./AGENTS.md, which allows me to create sub-agents and cu
 
 ## Installation Instructions
 
-// TODO
+Needs [nvm](https://github.com/nvm-sh/nvm) (the repo pins Node 24 in `.nvmrc`), [Claude Code](https://claude.com/claude-code) signed in, and the GitHub CLI (`gh`) signed in.
+
+```
+make run
+```
+
+`make run` installs dependencies on first use, then starts Sagelight in development mode.
 
 ## Version History
 
