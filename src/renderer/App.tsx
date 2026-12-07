@@ -24,7 +24,7 @@ export function App() {
     <div className="flex h-full bg-canvas text-ui text-fg">
       <Sidebar active={active} onSelect={setActive} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <main className="flex min-h-0 flex-1 flex-col">
+        <main data-surface="page" className="flex min-h-0 flex-1 flex-col">
           <ActiveView navigate={setActive} />
         </main>
         <BottomPanel title="Terminal">

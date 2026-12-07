@@ -28,36 +28,36 @@ export const KIND_PRESENTATION: Record<ItemKind, KindPresentation> = {
   jira: {
     label: 'Jira',
     plural: 'Jira',
-    accent: 'text-sky-300 bg-sky-400/10 ring-sky-400/20',
+    accent: 'text-kind-jira bg-kind-jira/10 ring-kind-jira/20',
     icon: 'ticket',
     showsId: true,
   },
   slack: {
     label: 'Slack',
     plural: 'Slack',
-    accent: 'text-violet-300 bg-violet-400/10 ring-violet-400/20',
+    accent: 'text-kind-slack bg-kind-slack/10 ring-kind-slack/20',
     icon: 'hash',
     showsId: false,
   },
   'github-pr': {
     label: 'PR',
     plural: 'PRs',
-    accent: 'text-teal-300 bg-teal-400/10 ring-teal-400/20',
+    accent: 'text-kind-pr bg-kind-pr/10 ring-kind-pr/20',
     icon: 'pull-request',
     showsId: true,
   },
   'github-issue': {
     label: 'Issue',
     plural: 'Issues',
-    accent: 'text-orange-300 bg-orange-400/10 ring-orange-400/20',
+    accent: 'text-kind-issue bg-kind-issue/10 ring-kind-issue/20',
     icon: 'issue',
     showsId: true,
   },
 };
 
 export const DIRECTION_PRESENTATION: Record<BumpDirection, { icon: IconName; className: string }> = {
-  up: { icon: 'arrow-up', className: 'text-emerald-300' },
-  down: { icon: 'arrow-down', className: 'text-amber-300' },
+  up: { icon: 'arrow-up', className: 'text-good' },
+  down: { icon: 'arrow-down', className: 'text-warn' },
 };
 
 export const HORIZON_LABEL: Record<Horizon, string> = { short: 'short', long: 'long' };

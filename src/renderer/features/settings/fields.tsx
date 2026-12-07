@@ -15,13 +15,15 @@ export function Section({ title, actions, error, onDismissError, children }: Sec
   return (
     <section aria-label={title} className="grid gap-1">
       <div className="flex h-6 items-center justify-between">
-        <h2 className="text-micro font-semibold tracking-wider text-fg-faint uppercase">{title}</h2>
+        <h2 className="font-display text-micro font-semibold tracking-wider text-fg-faint uppercase">{title}</h2>
         {actions}
       </div>
       {error && (
         <InlineError title={`Couldn't save ${title.toLowerCase()}`} message={error} onDismiss={onDismissError} />
       )}
-      <div className="rounded-md bg-panel px-4 ring-1 ring-line-soft">{children}</div>
+      <div data-panel className="rounded-md bg-panel px-4 ring-1 ring-line-soft">
+        {children}
+      </div>
     </section>
   );
 }
@@ -46,7 +48,7 @@ export function Field({ label, description, children }: FieldProps) {
 }
 
 export const inputClass =
-  'h-6 min-w-0 rounded bg-canvas px-2 text-meta text-fg-strong ring-1 ring-line outline-none placeholder:text-fg-faint focus:ring-sage-500';
+  'h-6 min-w-0 rounded bg-canvas px-2 text-meta text-fg-strong ring-1 ring-line outline-none placeholder:text-fg-faint focus:ring-accent-500';
 
 interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> {
   label: string;

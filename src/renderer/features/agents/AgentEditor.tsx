@@ -64,10 +64,10 @@ export function AgentEditor({ file, text, takenFileNames, onChange, onSaved, onD
 
   return (
     <section aria-label="Agent editor" className="flex min-w-0 flex-1 flex-col">
-      <header className="flex items-center gap-2 border-b border-neutral-800 px-4 py-2">
+      <header className="flex items-center gap-2 border-b border-line-soft px-4 py-2">
         <div className="min-w-0 flex-1">
-          <div className="truncate font-mono text-neutral-100">{file?.fileName ?? 'New agent'}</div>
-          <div className="truncate text-xs text-neutral-500">{file?.path ?? 'Not saved yet'}</div>
+          <div className="truncate font-mono text-fg-strong">{file?.fileName ?? 'New agent'}</div>
+          <div className="truncate text-xs text-fg-muted">{file?.path ?? 'Not saved yet'}</div>
         </div>
         {file?.valid && (
           <Button onClick={() => openInTerminal(file.definition.name)} disabled={busy}>
@@ -76,7 +76,7 @@ export function AgentEditor({ file, text, takenFileNames, onChange, onSaved, onD
         )}
         {file !== null &&
           (confirmingDelete ? (
-            <span className="flex items-center gap-1 text-xs text-neutral-300">
+            <span className="flex items-center gap-1 text-xs text-fg">
               Delete {file.fileName}?
               <Button tone="danger" onClick={() => remove(file.fileName)} disabled={busy}>
                 Confirm delete
@@ -93,7 +93,7 @@ export function AgentEditor({ file, text, takenFileNames, onChange, onSaved, onD
         </Button>
       </header>
       {actionError && (
-        <p role="alert" className="border-b border-red-900/60 bg-red-950/40 px-4 py-1.5 text-xs text-red-300">
+        <p role="alert" className="border-b border-bad/30 bg-bad/10 px-4 py-1.5 text-xs text-bad">
           {actionError}
         </p>
       )}
@@ -104,12 +104,12 @@ export function AgentEditor({ file, text, takenFileNames, onChange, onSaved, onD
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={onKeyDown}
         spellCheck={false}
-        className="min-h-0 flex-1 resize-none bg-neutral-950 p-4 font-mono text-xs leading-relaxed text-neutral-200 outline-none"
+        className="min-h-0 flex-1 resize-none bg-canvas p-4 font-mono text-xs leading-relaxed text-fg outline-none"
       />
       <p
         id="agent-validation"
         aria-live="polite"
-        className={`border-t border-neutral-800 px-4 py-1.5 text-xs ${problem ? 'text-red-400' : 'text-emerald-400'}`}
+        className={`border-t border-line-soft px-4 py-1.5 text-xs ${problem ? 'text-bad' : 'text-good'}`}
       >
         {problem ?? `Valid. Saves to ${target}.`}
       </p>
@@ -134,9 +134,9 @@ interface ButtonProps {
 }
 
 const TONES = {
-  default: 'bg-neutral-800 text-neutral-200 hover:bg-neutral-700',
-  primary: 'bg-sky-700 text-white hover:bg-sky-600',
-  danger: 'bg-red-800 text-white hover:bg-red-700',
+  default: 'bg-raised text-fg ring-1 ring-inset ring-line hover:bg-hover hover:text-fg-strong',
+  primary: 'bg-accent-600 text-on-accent hover:bg-accent-500',
+  danger: 'bg-bad/15 text-bad ring-1 ring-inset ring-bad/30 hover:bg-bad/25',
 };
 
 export function Button({ children, onClick, disabled = false, tone = 'default' }: ButtonProps) {

@@ -11,7 +11,7 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
     <div
       role="radiogroup"
       aria-label={label}
-      className="flex items-center rounded bg-white/[0.03] p-0.5 ring-1 ring-line-soft"
+      className="flex items-center rounded bg-fg-strong/[0.03] p-0.5 ring-1 ring-line-soft"
     >
       {options.map((option) => {
         const checked = option.value === value;

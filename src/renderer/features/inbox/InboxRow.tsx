@@ -70,7 +70,7 @@ export function InboxRow({ entry, selected, expanded, panel, busy, notice, now, 
       onClick={() => actions.select(item.id)}
       className={`group relative border-b border-line-soft px-3 pt-1.5 ${selected ? 'bg-raised' : 'hover:bg-panel'}`}
     >
-      {selected && <span aria-hidden="true" className="absolute inset-y-0 left-0 w-0.5 bg-sage-400" />}
+      {selected && <span aria-hidden="true" className="absolute inset-y-0 left-0 w-0.5 bg-accent-400" />}
 
       <div className="flex h-5 items-center gap-2">
         <span className="w-5 shrink-0 text-right text-micro text-fg-faint tabular-nums">
@@ -216,7 +216,7 @@ export function InboxRow({ entry, selected, expanded, panel, busy, notice, now, 
             <InlineError title="That didn't work" message={notice.text} onDismiss={actions.dismissNotice} />
           </div>
         ) : (
-          <div role="status" className="flex items-center gap-1.5 pb-1.5 pl-7 text-micro text-sage-300">
+          <div role="status" className="flex items-center gap-1.5 pb-1.5 pl-7 text-micro text-accent-300">
             <Icon name="check" size={12} />
             {notice.text}
           </div>
@@ -239,7 +239,9 @@ function Details({ entry, now }: { entry: InboxEntry; now: Date }) {
         {item.workspaceKey && <span className="font-mono">{item.workspaceKey}</span>}
       </div>
       <section aria-label="Feedback history">
-        <h3 className="mb-1 text-micro font-semibold tracking-wider text-fg-faint uppercase">Your feedback</h3>
+        <h3 className="mb-1 font-display text-micro font-semibold tracking-wider text-fg-faint uppercase">
+          Your feedback
+        </h3>
         {feedback.length === 0 ? (
           <p className="text-meta text-fg-faint">None yet. Bump it with u or d and say why.</p>
         ) : (

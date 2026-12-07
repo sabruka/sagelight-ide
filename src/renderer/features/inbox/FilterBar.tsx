@@ -43,7 +43,7 @@ export function FilterBar({ filters, hiddenCount, onChange }: FilterBarProps) {
         onClick={() => onChange({ ...filters, hidden: !filters.hidden })}
         className={`ml-auto flex h-6 items-center gap-1.5 rounded px-2 text-micro ring-1 ring-inset transition-colors ${
           filters.hidden
-            ? 'bg-sage-900 text-sage-200 ring-sage-600/60'
+            ? 'bg-accent-900 text-accent-200 ring-accent-600/60'
             : 'text-fg-muted ring-line-soft hover:bg-hover hover:text-fg'
         }`}
       >
