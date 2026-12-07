@@ -52,6 +52,19 @@ describe('ClaudeJiraSource', () => {
     expect(ready).toMatchObject({ workspaceKey: 'PLAT_OPS', metadata: { assignment: 'unassigned' } });
   });
 
+  it('keeps at most 10 ready-to-pick-up tickets, in the order given, and every assigned one', async () => {
+    const ready = Array.from({ length: 12 }, (_, n) => ({ ...readyIssue, key: `OPS-${n + 1}` }));
+    const assigned = Array.from({ length: 12 }, (_, n) => ({ ...assignedIssue, key: `PLAT-${n + 1}` }));
+    const source = new ClaudeJiraSource(deps(fakeRunner({ issues: [...ready, ...assigned] })));
+
+    const items = await source.fetch(signal);
+
+    expect(items.filter((i) => i.metadata.assignment === 'assigned')).toHaveLength(12);
+    expect(items.filter((i) => i.metadata.assignment === 'unassigned').map((i) => i.externalId)).toEqual(
+      ready.slice(0, 10).map((issue) => issue.key),
+    );
+  });
+
   it('asks with the jira-scout prompt, its tools, the fetch model and today’s date', async () => {
     const runner = fakeRunner({ issues: [] });
 
@@ -65,6 +78,7 @@ describe('ClaudeJiraSource', () => {
       signal,
     });
     expect(runner.queries[0]?.prompt).toContain('Ready to pick up');
+    expect(runner.queries[0]?.prompt).toContain('at most 10');
   });
 
   it('retries once with the validation error, then succeeds', async () => {
