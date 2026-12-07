@@ -93,7 +93,7 @@ function Prerequisites() {
   );
 }
 
-type SectionId = 'claude' | 'refresh' | 'on-call' | 'workspace' | 'agents' | 'notifications';
+type SectionId = 'claude' | 'refresh' | 'github' | 'on-call' | 'workspace' | 'agents' | 'notifications';
 
 /** "a, #b,, c" -> ["a", "#b", "c"]. Main strips the `#`, so the saved list comes back clean. */
 const splitNames = (text: string): string[] =>
@@ -136,6 +136,7 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
   const { models, autoRefresh, onCall } = settings;
   const channels = onCall.channels.join(', ');
   const teams = onCall.teams.join(', ');
+  const ignoredReviewers = settings.ignoredReviewers.join(', ');
 
   return (
     <>
@@ -185,6 +186,22 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
           <span className={`text-micro ${settings.hasApiKey ? 'text-warn/80' : 'text-fg-muted'}`}>
             {claudeUsageNote(settings.hasApiKey, autoRefresh.claude)}
           </span>
+        </Field>
+      </Section>
+
+      <Section title="GitHub" {...sectionProps('github')}>
+        <Field
+          label="Ignore reviews from"
+          description="Their approvals don't count: a PR only they approved is not ready to merge. GitHub logins, comma-separated."
+        >
+          <TextField
+            key={ignoredReviewers}
+            label="Ignore reviews from"
+            value={ignoredReviewers}
+            placeholder="auto-approver"
+            onCommit={(text) => void update('github', { ignoredReviewers: splitNames(text) })}
+            className="w-full font-mono"
+          />
         </Field>
       </Section>
 

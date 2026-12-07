@@ -94,7 +94,7 @@ export function compose(): Composition {
   const claude = { runner, catalog: agentCatalog, settings, clock };
   const inbox = new InboxService({
     sources: [
-      { source: new GhSource(), cost: 'free' },
+      { source: new GhSource({ ignoredReviewers: () => settings.get().ignoredReviewers }), cost: 'free' },
       { source: new ClaudeJiraSource(claude), cost: 'claude' },
       { source: new ClaudeSlackSource(claude), cost: 'claude' },
       { source: new ClaudeAlertSource(claude), cost: 'claude' },
@@ -108,7 +108,18 @@ export function compose(): Composition {
     publish: (snapshot) => broadcast(IPC.inbox.snapshot, snapshot),
     autoRefresh: settings.get().autoRefresh,
   });
-  disposers.push(settingsStore.onChanged((next) => inbox.settingsChanged(next.autoRefresh)));
+  // GitHub PRs are mapped with the ignored reviewers, so a change to them re-reads GitHub at once (free: gh only).
+  let ignoredReviewers = settings.get().ignoredReviewers.join(',');
+  disposers.push(
+    settingsStore.onChanged((next) => {
+      inbox.settingsChanged(next.autoRefresh);
+      if (next.ignoredReviewers.join(',') === ignoredReviewers) return;
+      ignoredReviewers = next.ignoredReviewers.join(',');
+      inbox
+        .refresh('free')
+        .catch((error: unknown) => console.error('[inbox] refresh for ignored reviewers failed', error));
+    }),
+  );
   disposers.push(() => inbox.dispose());
   inbox.start();
   const itemLookup: ItemLookup = inbox;

@@ -48,6 +48,24 @@ describe('mergeAvailability', () => {
     });
   });
 
+  it('blocks a PR only ignored reviewers approved, even when GitHub calls it clean, and names them', () => {
+    expect(
+      mergeAvailability(pr({ mergeState: 'clean', approvedBy: '', ignoredApprovers: 'wott-pr-approver' })),
+    ).toEqual({ blocked: 'Needs an approval from someone other than wott-pr-approver' });
+    expect(mergeAvailability(pr({ mergeState: 'clean', approvedBy: '', ignoredApprovers: 'a-bot,b-bot' }))).toEqual({
+      blocked: 'Needs an approval from someone other than a-bot, b-bot',
+    });
+  });
+
+  it('offers the merge once someone else approved too, or when no ignored reviewer approved', () => {
+    const merges = { methods: ['squash', 'rebase'] };
+
+    expect(
+      mergeAvailability(pr({ mergeState: 'clean', approvedBy: 'jo-lee', ignoredApprovers: 'wott-pr-approver' })),
+    ).toEqual(merges);
+    expect(mergeAvailability(pr({ mergeState: 'clean', approvedBy: '', ignoredApprovers: '' }))).toEqual(merges);
+  });
+
   it('never offers a merge for anything but a pull request', () => {
     const issue = testItem('github-issue', 'acme/web#7', { mergeState: 'clean', mergeMethods: 'squash' });
 

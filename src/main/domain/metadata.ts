@@ -14,9 +14,11 @@ export type GithubPrMetadata = {
   reviewDecision: ReviewDecision | null;
   draft: boolean;
   comments: number;
-  /** Comma-separated logins whose latest review approves. */
+  /** Comma-separated logins whose latest review approves, leaving out the ignored reviewers. */
   approvedBy: string;
   approvals: number;
+  /** Comma-separated ignored reviewers (`settings.ignoredReviewers`) whose latest review approves. Not counted. */
+  ignoredApprovers: string;
   /** GitHub's `mergeStateStatus`, lowercased: clean, blocked, behind, dirty, unstable, has_hooks, draft or unknown. */
   mergeState: string;
   /** The repo's allowed merge methods, comma-separated in MERGE_METHODS order. */
