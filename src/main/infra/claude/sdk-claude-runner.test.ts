@@ -8,6 +8,7 @@ const success = {
   subtype: 'success',
   total_cost_usd: 0.12,
   num_turns: 3,
+  permission_denials: [],
   structured_output: { ok: 1 },
 };
 
@@ -81,11 +82,18 @@ describe('SdkClaudeRunner', () => {
 
   it('reports usage and throws on a failed run', async () => {
     const usage: RunUsage[] = [];
-    const failed = { ...success, subtype: 'error_max_turns', errors: ['too many turns'] };
+    const failed = {
+      ...success,
+      subtype: 'error_max_turns',
+      errors: ['too many turns'],
+      permission_denials: [{ tool_name: 'Bash', tool_use_id: 't1', tool_input: {} }],
+    };
     const runner = new SdkClaudeRunner({ settings: noKey, query: fakeQuery(failed), onUsage: (u) => usage.push(u) });
 
     await expect(runner.runStructured(query())).rejects.toThrow(ClaudeRunError);
-    expect(usage).toEqual([{ model: 'claude-test-model', durationMs: expect.any(Number), costUsd: 0.12, turns: 3 }]);
+    expect(usage).toEqual([
+      { model: 'claude-test-model', durationMs: expect.any(Number), costUsd: 0.12, turns: 3, deniedTools: ['Bash'] },
+    ]);
   });
 
   it('aborts the Claude process when the caller aborts', async () => {
