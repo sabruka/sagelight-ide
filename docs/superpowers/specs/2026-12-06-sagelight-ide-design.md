@@ -1,6 +1,6 @@
 # Sagelight IDE — Design
 
-Status: approved; amended 2026-12-07 with session and hand-off features (§6.11–6.13) · Date: 2026-12-06
+Status: approved; amended 2026-12-07 with session and hand-off features (§6.11–6.13) and owner-confirmed PR merges (§6.4) · Date: 2026-12-06
 
 ## 1. Intent
 
@@ -23,16 +23,16 @@ Why: work arrives on several channels at once, with no single prioritized view. 
 ## 3. Non-goals (v1)
 
 - Multiple users, teams, shared inboxes, cloud sync.
-- Taking outbound actions on the owner's behalf (posting to Slack, moving Jira tickets, merging PRs). v1 is read-only toward external systems.
+- Taking outbound actions on the owner's behalf (posting to Slack, moving Jira tickets, commenting on PRs). v1 is read-only toward external systems, **except** PR merges the owner confirms (§6.4).
 - A code editor. "IDE" here means the layout (side bar, main view, terminal panel), not editing source.
 - Mobile or web builds.
 - Claude Code as an inbox source. Claude Code is only the engine: it runs the agents and the terminal sessions.
 - Auto-update, code signing and notarization. These are noted in §9 for later.
-- **Ship it** (an agent chain that takes a Jira ticket to a reviewed PR, writing to Jira and GitHub). Deferred to v2 so v1 stays read-only.
+- **Ship it** (an agent chain that takes a Jira ticket to a reviewed PR, writing to Jira and GitHub). Deferred to v2 so v1 stays read-only apart from merges.
 
 ## 4. Anti-goals (failure even if it "works")
 
-- The app posts, comments or changes anything externally without an explicit click.
+- The app posts, comments or changes anything externally without an explicit click. The one external write in v1, a PR merge, takes a click plus an inline confirm.
 - A refresh hangs silently. Every source must show progress and fail in isolation.
 - The ranking ignores the owner's feedback, or the owner can't see why something ranked where it did.
 - Secrets or tokens are stored in plaintext app files.
@@ -115,7 +115,7 @@ Each source runs on its own with a timeout. Its status (`idle | running | ok | e
 |---|---|---|
 | Jira | Claude Agent SDK `query()` limited to read-only Atlassian MCP tools; returns JSON validated with zod | Unresolved issues assigned to the owner, with priority, status, sprint and due date; plus **ready to pick up**: unassigned tickets in the first column of the owner's open sprint (`metadata.assignment = 'unassigned'`) |
 | Slack | Agent SDK `query()` limited to the Slack MCP tools; JSON validated with zod | DMs and @mentions from the last 7 days that the owner hasn't answered |
-| GitHub | `gh` CLI (`gh search prs/issues … --json`), no LLM | PRs awaiting the owner's review, the owner's open PRs with failing CI or changes requested, and issues assigned to the owner |
+| GitHub | `gh` CLI (one `gh api graphql` call), no LLM | PRs awaiting the owner's review, the owner's open PRs with failing CI or changes requested, and issues assigned to the owner. Each PR carries its approvers (`approvedBy`: logins whose latest review approves), merge state, the repo's allowed merge methods and its base branch |
 
 Why GitHub uses `gh`: it's deterministic, fast and free. The owner's GitHub MCP is also currently failing to connect, while `gh` is installed and logged in.
 
@@ -124,6 +124,8 @@ MCP access: the Agent SDK loads the owner's Claude Code configuration (`settingS
 Delivery order (so the spike's result never blocks v1): the GitHub source (via `gh`) ships first and works on its own. If the spike fails, the Jira and Slack sources show a **"needs setup"** chip linking to Settings → MCP servers, and the rest of the app works without them. New integrations are added later as new `ItemSource` classes.
 
 Refresh cadence: model-free sources (GitHub) auto-refresh every 5 minutes (`autoRefresh.free`). The Claude scouts and re-ranking cost about $0.80–0.95 per run (measured 2026-12-07: Jira $0.31–0.45, Slack $0.20, ranking $0.28), so by default they run only on a manual Refresh (`autoRefresh.claude = null`, configurable). A free refresh re-ranks only when the item set changed; new items go to the heuristic position until the next Claude ranking. When a source fails, its **last good list stays** and the failure shows on its status chip.
+
+**PR merges (the one write).** A PR row's **Merge** menu (key `m`) lists the repo's allowed methods (squash, merge, rebase) when GitHub would merge it: merge state clean, unstable or has_hooks. Otherwise it shows why, disabled: blocked, behind the base, conflicts, draft, or unknown. Picking a method opens an inline confirm, "Squash and merge owner/repo#N into main?"; only Confirm merges. Main runs `gh pr merge <url> --<method>` through `execFile`, with no `--admin`, `--auto` or `--delete-branch`, so branch protection and the repo's own auto-delete setting apply. It refuses anything but a PR, or a method the repo does not allow, before it calls GitHub. A failure shows gh's error on the row; a merge that lands starts the free GitHub refresh, which drops the PR because its live state is no longer open. Hand-off sessions stay blocked from `gh pr merge` (§6.12).
 
 Auth: Claude calls use the owner's existing Claude Code login. If an `ANTHROPIC_API_KEY` is set in Settings, it takes precedence and is stored in the OS keychain via Electron `safeStorage`.
 
@@ -225,7 +227,7 @@ The worktree is removed when the session is closed, unless it has uncommitted ch
 │     │ $ _                                                │
 └─────┴────────────────────────────────────────────────────┘
 ```
-Filters across the top of the inbox: kind (Jira / Slack / GitHub), horizon (short / long) and Hidden. Card actions: ↑ ↓ · Park · Snooze · Start (Open in Claude) · Hand off ▾ · Open link. The left column holds the nav plus the sessions list with status dots.
+Filters across the top of the inbox: kind (Jira / Slack / GitHub), horizon (short / long) and Hidden. Card actions: ↑ ↓ · Park · Snooze · Start (Open in Claude) · Hand off ▾ · Merge ▾ (PRs only, §6.4) · Open link. The left column holds the nav plus the sessions list with status dots.
 
 ## 7. Tooling and repo layout (builder's defaults, stated)
 
@@ -267,11 +269,12 @@ Filters across the top of the inbox: kind (Jira / Slack / GitHub), horizon (shor
 - A prioritized inbox, bumping up and down with reasons that feed the agent, terminal panes for apps and Claude sessions, and a customizable sub-agent folder.
 - Local Park and Snooze (§6.6a). More integrations get added over time.
 - Feature set: sessions with status, hand-offs, alerts, park, ready-to-pick-up, free auto-refresh. Ship it is deferred to v2 (builder's call while the owner's answer is pending).
+- Merge PRs from Sagelight, and list the approvers on approved PRs (asked 2026-12-07).
 
 ## 11. Builder's calls (owner may override)
 
 - GitHub comes through `gh` rather than MCP.
-- v1 is read-only toward external systems.
+- v1 is read-only toward external systems, except PR merges, which take a click plus an inline confirm (§6.4).
 - Bumps are guidance for the agent, not permanent pins.
 - The agents folder lives in the app data dir (configurable), not "./AGENTS.md". An installed app has no meaningful `./`.
 - If the connector spike fails, ship GitHub first; Jira and Slack show "needs setup" and accept local MCP config (§6.4).
