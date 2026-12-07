@@ -1,0 +1,107 @@
+import { describe, expect, it } from 'vitest';
+import type { AppSettings } from '@shared/domain';
+import { DEFAULT_SETTINGS } from './defaults';
+import {
+  PersistentSettingsStore,
+  settingsPatchSchema,
+  type KeyValueStore,
+  type SecretCipher,
+} from './persistent-settings-store';
+
+function mapStore(initial: Record<string, unknown> = {}): KeyValueStore & { data: Map<string, unknown> } {
+  const data = new Map(Object.entries(initial));
+  return { data, get: (k) => data.get(k), set: (k, v) => void data.set(k, v), delete: (k) => void data.delete(k) };
+}
+
+// Reversible but not plaintext, which is all the store relies on.
+const cipher = (available = true): SecretCipher => ({
+  isEncryptionAvailable: () => available,
+  encryptString: (plain) => Buffer.from(`enc:${[...plain].reverse().join('')}`),
+  decryptString: (encrypted) => [...encrypted.toString().replace(/^enc:/, '')].reverse().join(''),
+});
+
+describe('PersistentSettingsStore', () => {
+  it('starts from the defaults', () => {
+    expect(new PersistentSettingsStore(mapStore(), cipher()).get()).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it('persists updates for the next launch', () => {
+    const kv = mapStore();
+    new PersistentSettingsStore(kv, cipher()).update({
+      autoRefresh: { free: 10, claude: null },
+      workspaceMap: { 'acme/api': '/tmp/api' },
+    });
+
+    expect(new PersistentSettingsStore(kv, cipher()).get()).toMatchObject({
+      autoRefresh: { free: 10, claude: null },
+      workspaceMap: { 'acme/api': '/tmp/api' },
+      models: DEFAULT_SETTINGS.models,
+    });
+  });
+
+  it('falls back to the default for a corrupt field and keeps the rest', () => {
+    const kv = mapStore({ settings: { ...DEFAULT_SETTINGS, autoRefresh: 'often', projectsDir: '/tmp/src' } });
+
+    expect(new PersistentSettingsStore(kv, cipher()).get()).toMatchObject({
+      autoRefresh: DEFAULT_SETTINGS.autoRefresh,
+      projectsDir: '/tmp/src',
+    });
+  });
+
+  it('stores the API key encrypted and reports only that one is set', () => {
+    const kv = mapStore();
+    const store = new PersistentSettingsStore(kv, cipher());
+
+    expect(store.setApiKey('sk-invented-123').hasApiKey).toBe(true);
+    expect(JSON.stringify([...kv.data])).not.toContain('sk-invented-123');
+    expect(new PersistentSettingsStore(kv, cipher()).getApiKey()).toBe('sk-invented-123');
+    expect(new PersistentSettingsStore(kv, cipher()).get().hasApiKey).toBe(true);
+  });
+
+  it('clears the API key with null', () => {
+    const store = new PersistentSettingsStore(mapStore(), cipher());
+    store.setApiKey('sk-invented-123');
+
+    expect(store.setApiKey(null).hasApiKey).toBe(false);
+    expect(store.getApiKey()).toBeNull();
+  });
+
+  it('refuses to store an API key when the keychain is unavailable', () => {
+    const kv = mapStore();
+    const store = new PersistentSettingsStore(kv, cipher(false));
+
+    expect(() => store.setApiKey('sk-invented-123')).toThrow(/keychain/);
+    expect(kv.data.size).toBe(0);
+    expect(store.get().hasApiKey).toBe(false);
+  });
+
+  it('notifies listeners of every change', () => {
+    const store = new PersistentSettingsStore(mapStore(), cipher());
+    const seen: AppSettings[] = [];
+    store.onChanged((s) => seen.push(s));
+
+    store.update({ notifications: false });
+    store.setApiKey('sk-invented-123');
+
+    expect(seen.map((s) => [s.notifications, s.hasApiKey])).toEqual([
+      [false, false],
+      [false, true],
+    ]);
+  });
+});
+
+describe('settingsPatchSchema', () => {
+  it('accepts a partial patch', () => {
+    expect(settingsPatchSchema.parse({ autoRefresh: { free: null, claude: 60 } })).toEqual({
+      autoRefresh: { free: null, claude: 60 },
+    });
+  });
+
+  it.each([
+    ['an unknown field', { hasApiKey: true }],
+    ['a zero interval', { autoRefresh: { free: 0, claude: null } }],
+    ['an empty model', { models: { fetch: '', rank: 'x' } }],
+  ])('rejects %s', (_label, patch) => {
+    expect(settingsPatchSchema.safeParse(patch).success).toBe(false);
+  });
+});
