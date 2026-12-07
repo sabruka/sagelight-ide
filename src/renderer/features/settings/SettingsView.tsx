@@ -93,7 +93,14 @@ function Prerequisites() {
   );
 }
 
-type SectionId = 'claude' | 'refresh' | 'workspace' | 'agents' | 'notifications';
+type SectionId = 'claude' | 'refresh' | 'on-call' | 'workspace' | 'agents' | 'notifications';
+
+/** "a, #b,, c" -> ["a", "#b", "c"]. Main strips the `#`, so the saved list comes back clean. */
+const splitNames = (text: string): string[] =>
+  text
+    .split(',')
+    .map((name) => name.trim())
+    .filter(Boolean);
 
 function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (settings: AppSettings) => void }) {
   const [error, setError] = useState<{ section: SectionId; message: string } | null>(null);
@@ -126,7 +133,9 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
     error: error?.section === section ? error.message : null,
     onDismissError: () => setError(null),
   });
-  const { models, autoRefresh } = settings;
+  const { models, autoRefresh, onCall } = settings;
+  const channels = onCall.channels.join(', ');
+  const teams = onCall.teams.join(', ');
 
   return (
     <>
@@ -137,7 +146,7 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
             onSave={(key) => save('claude', () => sagelight.settings.setApiKey(key))}
           />
         </Field>
-        <Field label="Source model" description="Runs the Jira and Slack scouts.">
+        <Field label="Source model" description="Runs the Jira, Slack and alert scouts.">
           <TextField
             key={models.fetch}
             label="Source model"
@@ -176,6 +185,35 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
           <span className={`text-micro ${settings.hasApiKey ? 'text-warn/80' : 'text-fg-muted'}`}>
             {claudeUsageNote(settings.hasApiKey, autoRefresh.claude)}
           </span>
+        </Field>
+      </Section>
+
+      <Section title="On-Call" {...sectionProps('on-call')}>
+        <Field
+          label="Slack channels"
+          description="Unanswered questions here show under the On-Call focus. Comma-separated; a leading # is fine."
+        >
+          <TextField
+            key={channels}
+            label="On-call Slack channels"
+            value={channels}
+            placeholder="ask-my-team"
+            onCommit={(text) => void update('on-call', { onCall: { ...onCall, channels: splitNames(text) } })}
+            className="w-full font-mono"
+          />
+        </Field>
+        <Field
+          label="Teams"
+          description="Datadog team tags and Sentry teams, comma-separated. Their alerts show under On-Call after a Claude refresh."
+        >
+          <TextField
+            key={teams}
+            label="On-call teams"
+            value={teams}
+            placeholder="my-team"
+            onCommit={(text) => void update('on-call', { onCall: { ...onCall, teams: splitNames(text) } })}
+            className="w-full font-mono"
+          />
         </Field>
       </Section>
 
