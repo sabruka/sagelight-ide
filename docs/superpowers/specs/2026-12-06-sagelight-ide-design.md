@@ -1,6 +1,6 @@
 # Sagelight IDE — Design
 
-Status: approved; amended 2026-12-07 with session and hand-off features (§6.11–6.13) and owner-confirmed PR merges (§6.4) · Date: 2026-12-06
+Status: approved; amended 2026-12-07 with session and hand-off features (§6.11–6.13), owner-confirmed PR merges (§6.4), and focus modes with an on-call alerts source (§6.14) · Date: 2026-12-06
 
 ## 1. Intent
 
@@ -80,7 +80,7 @@ Why: work arrives on several channels at once, with no single prioritized view. 
 ### 6.3 Core domain types (sketch)
 
 ```ts
-type ItemKind = 'jira' | 'slack' | 'github-pr' | 'github-issue';
+type ItemKind = 'jira' | 'slack' | 'github-pr' | 'github-issue' | 'alert';
 type Horizon = 'short' | 'long';
 
 interface InboxItem {
@@ -114,8 +114,9 @@ Each source runs on its own with a timeout. Its status (`idle | running | ok | e
 | Source | Mechanism | What it pulls |
 |---|---|---|
 | Jira | Claude Agent SDK `query()` limited to read-only Atlassian MCP tools; returns JSON validated with zod | Unresolved issues assigned to the owner, with priority, status, sprint and due date; plus **ready to pick up**: unassigned tickets in the first column of the owner's open sprint (`metadata.assignment = 'unassigned'`) |
-| Slack | Agent SDK `query()` limited to the Slack MCP tools; JSON validated with zod | DMs and @mentions from the last 7 days that the owner hasn't answered |
-| GitHub | `gh` CLI (one `gh api graphql` call), no LLM | PRs awaiting the owner's review, the owner's open PRs with failing CI or changes requested, and issues assigned to the owner. Each PR carries its approvers (`approvedBy`: logins whose latest review approves), merge state, the repo's allowed merge methods and its base branch |
+| Slack | Agent SDK `query()` limited to the Slack MCP tools; JSON validated with zod | DMs and @mentions from the last 7 days that the owner hasn't answered; in the same run, messages from the last 7 days in the on-call channels (`settings.onCall.channels`) that nobody has answered (`metadata.onCall = true`) |
+| GitHub | `gh` CLI (one `gh api graphql` call), no LLM | PRs awaiting the owner's review, the owner's open PRs with failing CI or changes requested, and issues assigned to the owner. Each PR carries its approvers (`approvedBy`: logins whose latest review approves), merge state, the repo's allowed merge methods, its base branch and when it was opened (`createdAt`) |
+| Alerts | Agent SDK `query()` limited to read-only tools of the owner's `litellm-datadog` and `litellm-sentry` MCP servers (user scope, `~/.claude.json`); JSON validated with zod | For the teams in `settings.onCall.teams`: Datadog monitors in Alert or Warn tagged `team:<team>`, active Datadog incidents for the team, and unresolved Sentry issues assigned to `#<team>` seen in the last 24 h. At most 25. Item kind `alert`, with `provider`, `alertType`, `alertId`, `severity`, `team` and `status`. With no team set it shows "needs setup" |
 
 Why GitHub uses `gh`: it's deterministic, fast and free. The owner's GitHub MCP is also currently failing to connect, while `gh` is installed and logged in.
 
@@ -154,7 +155,7 @@ Auth: Claude calls use the owner's existing Claude Code login. If an `ANTHROPIC_
 
 ### 6.7 Agents folder
 
-- Location: `<app data dir>/agents/` (for example `~/Library/Application Support/Sagelight/agents/` on macOS). A Settings field can point it anywhere, such as a git repo. On first run the app seeds bundled defaults: `prioritizer.md`, `jira-scout.md`, `slack-scout.md`.
+- Location: `<app data dir>/agents/` (for example `~/Library/Application Support/Sagelight/agents/` on macOS). A Settings field can point it anywhere, such as a git repo. On first run the app seeds bundled defaults: `prioritizer.md`, `jira-scout.md`, `slack-scout.md`, `alert-scout.md`. Seeding never overwrites, so a later release's prompt changes reach an existing folder only when the owner deletes the old file.
 - Format: the same as Claude Code sub-agents, so the files work in both places:
   ```md
   ---
@@ -202,6 +203,20 @@ The worktree is removed when the session is closed, unless it has uncommitted ch
 - When a session moves to `needs-you`, or stops with `done` / `blocked` / `needs-decision` / `failed`, the app shows an OS notification whose body is the one-line reason. `quiet:` raises nothing.
 - The Dock/taskbar badge counts sessions in `needs-you` or `needs-decision`. Clicking a notification focuses that session.
 - Toggle: `settings.notifications`. Costs nothing: it reads hook output, with no model calls.
+
+### 6.14 Focus modes
+
+The owner can focus the inbox on a kind of work. A **Focus** bar above the filters has three toggle chips, any number on, none by default: **Features**, **Support** and **On-Call**. Each chip counts the items it would pull up. The selection is the setting `focus` (stored in Features, Support, On-Call order), so it survives a restart.
+
+The list is a stable partition of the entries the kind, horizon and Hidden filters let through, so ranking and bumps still order each group. An item lands in the first group it matches:
+
+1. One group per selected focus, in the order Features, Support, On-Call. Features: Jira work and GitHub issues, sprint work (Jira with a sprint) first. Support: PRs waiting on the owner's review. On-Call: Slack messages from the on-call channels, and alerts.
+2. **Your open PRs**: the owner's open, non-draft PRs, oldest first by `createdAt`. Always applies.
+3. **Everything else**, in display order.
+
+Each non-empty group gets a small header saying why its items sit there. With nothing pulled up (no focus and no open PRs of the owner's) the list has no headers. j/k walk the grouped order. The rank number on each row stays the prioritizer's, so a focused list can read 2, 9, 11.
+
+Settings → **On-Call** holds `onCall.channels` (Slack channel names; a leading `#` is stripped) and `onCall.teams` (Datadog team tags and Sentry teams). The default channel is `ask-grownups-growth-squad`: the owner asked for `#ask-grownups-growth`, and that is the channel's real name.
 
 ### 6.9 Persistence
 
@@ -270,6 +285,7 @@ Filters across the top of the inbox: kind (Jira / Slack / GitHub), horizon (shor
 - Local Park and Snooze (§6.6a). More integrations get added over time.
 - Feature set: sessions with status, hand-offs, alerts, park, ready-to-pick-up, free auto-refresh. Ship it is deferred to v2 (builder's call while the owner's answer is pending).
 - Merge PRs from Sagelight, and list the approvers on approved PRs (asked 2026-12-07).
+- Focus modes (Features, Support, On-Call) with the owner's open PRs next, oldest first; on-call Slack channels and team alerts from Datadog and Sentry, set in Settings (asked 2026-12-07, §6.14).
 
 ## 11. Builder's calls (owner may override)
 

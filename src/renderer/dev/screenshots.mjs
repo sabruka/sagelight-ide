@@ -112,6 +112,32 @@ for (const theme of ['default', 'future']) {
   }
 }
 
+/** Focus modes and the On-Call settings, in the default and fantasy themes. */
+const FOCUS_VIEWS = {
+  inbox: async (page) => {
+    await page.setViewportSize({ ...VIEWPORT, height: 1400 });
+    await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Inbox' }).click();
+    const focus = page.getByRole('group', { name: 'Focus' });
+    await focus.getByRole('button', { name: 'Features' }).click();
+    await focus.getByRole('button', { name: 'On-Call' }).click();
+    await page.getByRole('heading', { name: 'On-Call' }).waitFor();
+  },
+  settings: async (page) => {
+    const section = page.getByRole('region', { name: 'On-Call' });
+    await section.waitFor();
+    await section.scrollIntoViewIfNeeded();
+  },
+};
+for (const theme of ['default', 'fantasy']) {
+  for (const [view, arrange] of Object.entries(FOCUS_VIEWS)) {
+    SHOTS[`focus/${theme}-${view}`] = async (page) => {
+      await pickTheme(page, theme);
+      await arrange(page);
+      await page.evaluate(() => document.fonts.ready);
+    };
+  }
+}
+
 const server = await createServer({
   configFile: resolve(import.meta.dirname, 'vite.config.mjs'),
   server: { port: 5198, strictPort: false },
@@ -122,7 +148,7 @@ const url = server.resolvedUrls.local[0];
 const browser = await chromium.launch({ headless: true });
 
 try {
-  for (const dir of ['themes', 'merge']) mkdirSync(resolve(outDir, dir), { recursive: true });
+  for (const dir of ['themes', 'merge', 'focus']) mkdirSync(resolve(outDir, dir), { recursive: true });
   const page = await browser.newPage({ viewport: VIEWPORT });
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));

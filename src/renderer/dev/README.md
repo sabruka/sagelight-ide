@@ -19,7 +19,7 @@ Pick a scenario with a query string:
 
 | URL                    | What you get                                                               |
 | ---------------------- | -------------------------------------------------------------------------- |
-| `/`                    | 15 items across every kind, feedback, a parked and a snoozed item, one failing source, PRs in several merge states |
+| `/`                    | 18 items across every kind (two alerts and an on-call question included), feedback, a parked and a snoozed item, one failing source, PRs in several merge states |
 | `/?scenario=heuristic` | The same, ranked by the heuristic fallback, with the ranking banner        |
 | `/?scenario=first-run` | An empty inbox; Jira and Slack need setup, GitHub is idle                  |
 
@@ -36,6 +36,7 @@ To run the fake inside Electron instead, start `electron-vite dev` with `VITE_FA
 node src/renderer/dev/screenshots.mjs            # every shot
 node src/renderer/dev/screenshots.mjs settings   # just one
 node src/renderer/dev/screenshots.mjs themes     # Inbox, Settings and Agents in each theme
+node src/renderer/dev/screenshots.mjs focus      # Features and On-Call focused, and Settings → On-Call
 ```
 
 Serves the fake on its own port, drives it with headless Chromium (no window, no focus change) and writes
