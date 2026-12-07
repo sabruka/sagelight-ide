@@ -32,6 +32,12 @@ const messageSchema = z.object({
   reviewRequest: z
     .boolean()
     .describe('True when the message asks for a review of a PR, doc, spike or design, as the request describes'),
+  ownerInThread: z.boolean().describe('True when the owner posted in this message’s thread before this message'),
+  answeredByOthers: z
+    .boolean()
+    .describe(
+      'True when someone other than the owner and the sender replied after this message in its thread, or reacted to it',
+    ),
 });
 
 type Message = z.infer<typeof messageSchema>;
@@ -67,7 +73,7 @@ const reviewAsk = (channels: readonly string[], since: string) => {
     'Set "reviewRequest" to true for these, and for DMs and mentions that ask the owner for a review; false for the rest.';
   return channels.length === 0
     ? 'Set "reviewRequest" to true for DMs and mentions that ask the owner for a review of a PR, doc, spike or design; false for the rest.'
-    : `Also collect review requests: messages and thread replies posted since ${since} in ${channels.map(channelRef).join(', ')} that ask for a review of a PR, doc, spike or design, were not written by the owner, and that the owner has neither answered (no reply from the owner after it in its thread) nor reacted to. Read each channel from ${since} with slack_read_channel, then read the thread of each message with replies with slack_read_thread: a request is often a reply, such as "ready for review again". Report the request itself, even when it is a reply. ${flag}`;
+    : `Also collect review requests: messages and thread replies posted since ${since} in ${channels.map(channelRef).join(', ')} that ask for a review of a PR, doc, spike or design, were not written by the owner, and that the owner has neither answered (no reply from the owner after it in its thread) nor reacted to. Read each channel from ${since} with slack_read_channel, then read the thread of each message with replies with slack_read_thread: a request is often a reply, such as "ready for review again". Report the request itself, even when it is a reply, but only when at least one holds: it @mentions the owner, the owner posted earlier in its thread, or nobody else has answered it yet (no reply after it from anyone but the owner and the sender, and no reaction). Set "ownerInThread" and "answeredByOthers" for every message you report. ${flag}`;
 };
 
 const prompt = (
@@ -95,6 +101,21 @@ const inChannels = (message: Message, channels: ReadonlySet<string>) =>
 interface Channels {
   onCall: ReadonlySet<string>;
   review: ReadonlySet<string>;
+}
+
+/**
+ * A busy review channel holds far more requests than the owner can act on (38 of 40 Slack items in one live run).
+ * A request that is there only because of its review channel stays when it mentions the owner, sits in a thread the
+ * owner took part in, or nobody else has answered it yet. DMs, mentions and on-call questions always stay.
+ */
+function wanted(message: Message, channels: Channels): boolean {
+  const onlyAsReviewChannelRequest =
+    message.reviewRequest &&
+    !message.isDm &&
+    !message.mention &&
+    !(message.onCall && inChannels(message, channels.onCall)) &&
+    inChannels(message, channels.review);
+  return !onlyAsReviewChannelRequest || message.ownerInThread || !message.answeredByOthers;
 }
 
 function toItem(workspaceUrl: string, message: Message, channels: Channels): InboxItem {
@@ -162,7 +183,9 @@ export class ClaudeSlackSource implements ItemSource {
       onCall: new Set(onCall.channels.map(channelKey)),
       review: new Set(support.channels.map(channelKey)),
     };
-    const items = output.messages.map((message) => toItem(workspaceUrl, message, channels));
+    const items = output.messages
+      .filter((message) => wanted(message, channels))
+      .map((message) => toItem(workspaceUrl, message, channels));
     return [...new Map(items.map((item) => [item.id, item])).values()];
   }
 }
