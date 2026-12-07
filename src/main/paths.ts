@@ -7,6 +7,11 @@ export function bundledAgentsDir(): string {
   return app.isPackaged ? join(process.resourcesPath, 'agents') : join(app.getAppPath(), 'resources', 'agents');
 }
 
+/** The app icon PNG: `resources/icon.png` in dev, `<resources>/icon.png` when packaged. */
+export function appIconPath(): string {
+  return app.isPackaged ? join(process.resourcesPath, 'icon.png') : join(app.getAppPath(), 'resources', 'icon.png');
+}
+
 /**
  * The Claude Code binary the Agent SDK ships for this platform. Pass it to `query()` as
  * `pathToClaudeCodeExecutable`: the SDK's own lookup returns a path inside app.asar, which cannot be spawned.
