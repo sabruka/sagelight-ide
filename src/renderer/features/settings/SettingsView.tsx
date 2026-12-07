@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { AppSettings, Prerequisite, SettingsPatch } from '@shared/domain';
 import { sagelight } from '../../api';
 import { currentTheme } from '../../theme/current-theme';
@@ -102,21 +102,34 @@ const splitNames = (text: string): string[] =>
     .map((name) => name.trim())
     .filter(Boolean);
 
+/** A patch, or one built from the settings as the previous save left them, for a field beside others in one object. */
+type Patch = SettingsPatch | ((current: AppSettings) => SettingsPatch);
+
 function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (settings: AppSettings) => void }) {
   const [error, setError] = useState<{ section: SectionId; message: string } | null>(null);
+  // Saves run one at a time, each from the settings the one before returned: two quick edits in one object (On-Call
+  // channels, then teams) would otherwise each copy the other's old value and the second would undo the first.
+  const latest = useRef(settings);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
 
   /** Every change goes through here; the returned settings replace the shown ones. */
-  const save = async (section: SectionId, change: () => Promise<AppSettings>): Promise<boolean> => {
-    try {
-      onSaved(await change());
-      setError(null);
-      return true;
-    } catch (failure) {
-      setError({ section, message: errorMessage(failure) });
-      return false;
-    }
+  const save = (section: SectionId, change: (current: AppSettings) => Promise<AppSettings>): Promise<boolean> => {
+    const saved = queue.current.then(async () => {
+      try {
+        latest.current = await change(latest.current);
+        onSaved(latest.current);
+        setError(null);
+        return true;
+      } catch (failure) {
+        setError({ section, message: errorMessage(failure) });
+        return false;
+      }
+    });
+    queue.current = saved;
+    return saved;
   };
-  const update = (section: SectionId, patch: SettingsPatch) => save(section, () => sagelight.settings.update(patch));
+  const update = (section: SectionId, patch: Patch) =>
+    save(section, (current) => sagelight.settings.update(typeof patch === 'function' ? patch(current) : patch));
   const pickFolder = (section: SectionId) => async (): Promise<string | null> => {
     try {
       return await sagelight.settings.pickFolder();
@@ -152,7 +165,7 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
             key={models.fetch}
             label="Source model"
             value={models.fetch}
-            onCommit={(fetch) => void update('claude', { models: { ...models, fetch } })}
+            onCommit={(fetch) => void update('claude', (current) => ({ models: { ...current.models, fetch } }))}
             className="w-64 font-mono"
           />
         </Field>
@@ -161,7 +174,7 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
             key={models.rank}
             label="Ranking model"
             value={models.rank}
-            onCommit={(rank) => void update('claude', { models: { ...models, rank } })}
+            onCommit={(rank) => void update('claude', (current) => ({ models: { ...current.models, rank } }))}
             className="w-64 font-mono"
           />
         </Field>
@@ -173,7 +186,9 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
             label="GitHub auto-refresh"
             value={autoRefresh.free}
             options={FREE_INTERVALS}
-            onChange={(free) => void update('refresh', { autoRefresh: { ...autoRefresh, free } })}
+            onChange={(free) =>
+              void update('refresh', (current) => ({ autoRefresh: { ...current.autoRefresh, free } }))
+            }
           />
         </Field>
         <Field label="Jira, Slack, alerts and ranking" description="Runs the Claude scouts, then re-ranks everything.">
@@ -181,7 +196,9 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
             label="Claude auto-refresh"
             value={autoRefresh.claude}
             options={CLAUDE_INTERVALS}
-            onChange={(claude) => void update('refresh', { autoRefresh: { ...autoRefresh, claude } })}
+            onChange={(claude) =>
+              void update('refresh', (current) => ({ autoRefresh: { ...current.autoRefresh, claude } }))
+            }
           />
           <span className={`text-micro ${settings.hasApiKey ? 'text-warn/80' : 'text-fg-muted'}`}>
             {claudeUsageNote(settings.hasApiKey, autoRefresh.claude)}
@@ -215,7 +232,9 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
             label="On-call Slack channels"
             value={channels}
             placeholder="ask-my-team"
-            onCommit={(text) => void update('on-call', { onCall: { ...onCall, channels: splitNames(text) } })}
+            onCommit={(text) =>
+              void update('on-call', (current) => ({ onCall: { ...current.onCall, channels: splitNames(text) } }))
+            }
             className="w-full font-mono"
           />
         </Field>
@@ -228,7 +247,9 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
             label="On-call teams"
             value={teams}
             placeholder="my-team"
-            onCommit={(text) => void update('on-call', { onCall: { ...onCall, teams: splitNames(text) } })}
+            onCommit={(text) =>
+              void update('on-call', (current) => ({ onCall: { ...current.onCall, teams: splitNames(text) } }))
+            }
             className="w-full font-mono"
           />
         </Field>
