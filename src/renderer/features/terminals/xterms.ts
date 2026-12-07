@@ -7,6 +7,8 @@ import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import type { TerminalId } from '@shared/domain';
 import { sagelight } from '../../api';
+import { currentTheme } from '../../theme/current-theme';
+import { THEMES } from '../../theme/themes';
 
 interface Xterm {
   term: Terminal;
@@ -27,7 +29,7 @@ function ensure(id: TerminalId): Xterm {
     fontFamily: 'Menlo, Consolas, "DejaVu Sans Mono", monospace',
     fontSize: 12,
     cursorBlink: true,
-    theme: { background: '#171717' },
+    theme: THEMES[currentTheme.get()].xterm,
   });
   const fit = new FitAddon();
   term.loadAddon(fit);
@@ -41,6 +43,12 @@ function ensure(id: TerminalId): Xterm {
   xterms.set(id, xterm);
   return xterm;
 }
+
+// Every open terminal follows a theme change live.
+currentTheme.subscribe(() => {
+  const theme = THEMES[currentTheme.get()].xterm;
+  for (const { term } of xterms.values()) term.options.theme = theme;
+});
 
 export function writeTo(id: TerminalId, data: string): void {
   ensure(id).term.write(data);

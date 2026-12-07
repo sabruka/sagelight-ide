@@ -1,0 +1,119 @@
+@import '@fontsource/cinzel/latin-500.css';
+@import '@fontsource/cinzel/latin-700.css';
+@import '@fontsource/cinzel-decorative/latin-700.css';
+@import '@fontsource/im-fell-english/latin-400.css';
+@import '@fontsource/im-fell-english/latin-400-italic.css';
+
+/*
+ * Fantasy: a bound book. The chrome (sidebar, terminal) is tooled leather with gilt type; the page the views sit on
+ * is parchment with dark inks. Cinzel for headings, IM Fell English for text, a fleuron on section titles.
+ * `to ([data-theme])` stops at a nested preview of another theme.
+ */
+@scope ([data-theme='fantasy']) to ([data-theme]) {
+  :scope {
+    color-scheme: dark;
+
+    --body-font: 'IM Fell English', 'Iowan Old Style', Georgia, serif;
+    --display-font: 'Cinzel', Georgia, serif;
+    --brand-font: 'Cinzel Decorative', 'Cinzel', Georgia, serif;
+    --code-font: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+    /* leather */
+    --canvas: #160e09;
+    --panel: #2a1b12;
+    --raised: #3e2818;
+    --hover: #352217;
+    --line: #6b4b2e;
+    --line-soft: #3f2a1b;
+
+    /* gilt and parchment-white type */
+    --fg: #ead9b6;
+    --fg-strong: #f6e7c8;
+    --fg-muted: #c2a678;
+    --fg-faint: #8f7553;
+
+    --accent-200: #f6e2b0;
+    --accent-300: #f1c76a;
+    --accent-400: #dcae55;
+    --accent-500: #b08a3e;
+    --accent-600: #d0a64e;
+    --accent-900: #3a2a14;
+    --on-accent: #1b110b;
+
+    --good: #a9c77f;
+    --warn: #eea64a;
+    --bad: #ef7a62;
+    --busy: #7cc2cf;
+    --info: #d6a6e6;
+
+    --kind-jira: #80bdf0;
+    --kind-slack: #e0a0d8;
+    --kind-pr: #86d1b5;
+    --kind-issue: #eb9a63;
+  }
+
+  [data-surface='page'] {
+    color-scheme: light;
+
+    /* parchment */
+    --canvas: #f1e4c3;
+    --panel: #f6ecd2;
+    --raised: #e9d8ad;
+    --hover: #ede0bb;
+    --line: #a8865a;
+    --line-soft: #d9c597;
+
+    /* inks */
+    --fg: #2b1f14;
+    --fg-strong: #1d140c;
+    --fg-muted: #6b5640;
+    --fg-faint: #8a7658;
+
+    --accent-200: #3d2a1a;
+    --accent-300: #7a5634;
+    --accent-400: #b08a3e;
+    --accent-500: #6b4b2e;
+    --accent-600: #4a3020;
+    --accent-900: #ead6a6;
+    --on-accent: #f0dcae;
+
+    --good: #3d5e24;
+    --warn: #7d520c;
+    --bad: #8e2a1f;
+    --busy: #1d5560;
+    --info: #6b2f78;
+
+    --kind-jira: #1f4a78;
+    --kind-slack: #6a2d78;
+    --kind-pr: #1f5e4a;
+    --kind-issue: #8a4210;
+
+    /* light from the top left, a stain at the foot, and the page curving into the binding */
+    background-color: var(--canvas);
+    background-image:
+      radial-gradient(ellipse at 18% 0%, #fff6dc80, transparent 55%),
+      radial-gradient(ellipse at 85% 100%, #c9a96b38, transparent 60%);
+    box-shadow: inset 10px 0 14px -10px #00000059;
+  }
+
+  [data-surface='chrome'] {
+    background-image: radial-gradient(ellipse at 50% 0%, #4a302099, transparent 70%);
+  }
+
+  .font-display {
+    letter-spacing: 0.06em;
+  }
+
+  .font-brand {
+    letter-spacing: 0.02em;
+    color: var(--accent-200);
+    text-shadow: 0 1px 0 #000;
+  }
+
+  h2.font-display::before {
+    content: '❧';
+    margin-right: 0.45em;
+    color: var(--accent-400);
+    font-family: var(--body-font);
+  }
+}

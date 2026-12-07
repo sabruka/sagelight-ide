@@ -4,10 +4,12 @@ import { BottomPanel } from './shell/BottomPanel';
 import { viewForKey, type ViewId } from './shell/navigation';
 import { Sidebar } from './shell/Sidebar';
 import { VIEWS } from './shell/views';
+import { useThemeFromSettings } from './theme/current-theme';
 
 export function App() {
   const [active, setActive] = useState<ViewId>('inbox');
   const ActiveView = VIEWS[active].Component;
+  useThemeFromSettings();
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

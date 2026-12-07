@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CustomCommand, TerminalId } from '@shared/domain';
 import { sagelight } from '../../api';
+import { useCurrentTheme } from '../../theme/current-theme';
+import { THEMES } from '../../theme/themes';
 import { sessions, useSessions } from './sessions-store';
 import { statusView } from './status-view';
 import { attach, fitAndFocus } from './xterms';
@@ -9,6 +11,7 @@ import { attach, fitAndFocus } from './xterms';
 export function TerminalPanel() {
   const { live, selected, error } = useSessions();
   const viewport = useRef<HTMLDivElement>(null);
+  const { background } = THEMES[useCurrentTheme()].xterm;
 
   useEffect(() => {
     if (!viewport.current || selected === null) return;
@@ -54,7 +57,7 @@ export function TerminalPanel() {
           {error}
         </div>
       )}
-      <div ref={viewport} className="relative min-h-0 flex-1 bg-[#171717]">
+      <div ref={viewport} style={{ background }} className="relative min-h-0 flex-1">
         {live.map((session) => (
           <TerminalView key={session.id} id={session.id} visible={session.id === selected} />
         ))}
