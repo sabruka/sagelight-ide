@@ -10,6 +10,7 @@ import type {
   InboxSnapshot,
   IsoDate,
   ItemId,
+  MergeMethod,
   Prerequisite,
   PastSession,
   PriorityFeedback,
@@ -43,6 +44,14 @@ export interface ItemStateApi {
   park(itemId: ItemId, reason: string | null): Promise<void>;
   snooze(itemId: ItemId, until: IsoDate): Promise<void>;
   restore(itemId: ItemId): Promise<void>;
+}
+
+export interface PullRequestsApi {
+  /**
+   * Merges a GitHub PR in the inbox with `gh pr merge`: Sagelight's one write to an external system, sent only after
+   * the owner confirms. Rejects with gh's error. On success a GitHub refresh runs, so the PR leaves the inbox.
+   */
+  merge(input: { itemId: ItemId; method: MergeMethod }): Promise<void>;
 }
 
 export interface TerminalsApi {
@@ -85,6 +94,7 @@ export interface SagelightApi {
   inbox: InboxApi;
   feedback: FeedbackApi;
   itemState: ItemStateApi;
+  pullRequests: PullRequestsApi;
   terminals: TerminalsApi;
   agents: AgentsApi;
   settings: SettingsApi;
@@ -108,6 +118,9 @@ export const IPC = {
     park: 'itemState:park',
     snooze: 'itemState:snooze',
     restore: 'itemState:restore',
+  },
+  pullRequests: {
+    merge: 'pullRequests:merge',
   },
   terminals: {
     spawn: 'terminals:spawn',

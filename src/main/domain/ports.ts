@@ -11,6 +11,7 @@ import type {
   IsoDate,
   ItemId,
   ItemVisibility,
+  MergeMethod,
   PriorityFeedback,
   RankedBy,
   Ranking,
@@ -58,6 +59,16 @@ export interface Prioritizer {
 /** Read access to the current inbox, for areas that act on items (terminals, hand-offs). */
 export interface ItemLookup {
   get(itemId: ItemId): InboxItem | null;
+}
+
+// ---------- Pull requests ----------
+
+/**
+ * Sagelight's one write to an external system, run only after the owner clicks and confirms.
+ * Contract: rejects for an item that is not a PR or a method its repo does not allow, without contacting GitHub.
+ */
+export interface PullRequestMerger {
+  merge(item: InboxItem, method: MergeMethod, signal: AbortSignal): Promise<void>;
 }
 
 // ---------- Persistence ----------

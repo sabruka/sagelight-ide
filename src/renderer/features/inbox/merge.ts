@@ -1,0 +1,52 @@
+// Merging a PR from the inbox: which methods a row offers, or why GitHub would refuse. Reads the PR metadata keys
+// `draft`, `mergeState`, `mergeMethods` and `baseRef`.
+
+import { allowedMergeMethods, type InboxItem, type MergeMethod, type MetadataValue } from '@shared/domain';
+
+export type MergeAvailability = { methods: MergeMethod[] } | { blocked: string };
+
+const UNKNOWN = 'State unknown, refresh';
+
+export const MERGE_METHOD_PRESENTATION: Record<MergeMethod, { label: string; verb: string; hint: string }> = {
+  squash: { label: 'Squash and merge', verb: 'Squash and merge', hint: 'Combines every commit into one' },
+  merge: { label: 'Create a merge commit', verb: 'Merge', hint: 'Keeps every commit and adds a merge commit' },
+  rebase: { label: 'Rebase and merge', verb: 'Rebase and merge', hint: 'Replays each commit onto the base branch' },
+};
+
+export const offersMerge = (item: InboxItem): boolean => item.kind === 'github-pr';
+
+const baseOf = (item: InboxItem): string =>
+  typeof item.metadata.baseRef === 'string' && item.metadata.baseRef !== '' ? item.metadata.baseRef : 'its base';
+
+/** Why GitHub would refuse a merge in this state, or null when it would merge. Unstable means optional checks fail. */
+function blockedReason(state: MetadataValue | undefined, base: string): string | null {
+  switch (state) {
+    case 'clean':
+    case 'unstable':
+    case 'has_hooks':
+      return null;
+    case 'blocked':
+      return 'Blocked: needs approval or required checks';
+    case 'behind':
+      return `Behind ${base}`;
+    case 'dirty':
+      return 'Has conflicts';
+    case 'draft':
+      return 'Draft';
+    default:
+      return UNKNOWN;
+  }
+}
+
+export function mergeAvailability(item: InboxItem): MergeAvailability {
+  if (!offersMerge(item)) return { blocked: 'Not a pull request' };
+  // GitHub reports a draft as behind, dirty or unknown, so the draft flag decides first.
+  const blocked = item.metadata.draft === true ? 'Draft' : blockedReason(item.metadata.mergeState, baseOf(item));
+  if (blocked) return { blocked };
+  const methods = allowedMergeMethods(item.metadata.mergeMethods);
+  return methods.length > 0 ? { methods } : { blocked: UNKNOWN };
+}
+
+/** "Squash and merge acme/web#88 into main?" */
+export const mergeQuestion = (item: InboxItem, method: MergeMethod): string =>
+  `${MERGE_METHOD_PRESENTATION[method].verb} ${item.externalId} into ${baseOf(item)}?`;

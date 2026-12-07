@@ -26,5 +26,5 @@ test('renders the sidebar and exposes every API area', async () => {
   }
 
   const areas = await page.evaluate(() => Object.keys(window.sagelight).sort());
-  expect(areas).toEqual(['agents', 'feedback', 'inbox', 'itemState', 'settings', 'terminals']);
+  expect(areas).toEqual(['agents', 'feedback', 'inbox', 'itemState', 'pullRequests', 'settings', 'terminals']);
 });

@@ -10,7 +10,7 @@ import { promisify } from 'node:util';
 import { check, runNativeChecks } from './native-checks';
 import { bundledAgentsDir, claudeExecutablePath } from './paths';
 
-const API_AREAS = ['inbox', 'feedback', 'itemState', 'terminals', 'agents', 'settings'];
+const API_AREAS = ['inbox', 'feedback', 'itemState', 'pullRequests', 'terminals', 'agents', 'settings'];
 
 const SIDEBAR_LABELS = `new Promise((resolve, reject) => {
   const deadline = Date.now() + 10000;
