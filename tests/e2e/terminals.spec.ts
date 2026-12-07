@@ -109,7 +109,14 @@ test.describe('live Claude', () => {
     const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !PARENT_SESSION_ENV.test(key)));
     const app = await electron.launch({
       args: [root],
-      env: { ...env, SAGELIGHT_USER_DATA: userData, ANTHROPIC_MODEL: 'haiku' },
+      env: {
+        ...env,
+        // The live spec needs the real claude and its login; playwright.config.ts sandboxes the rest.
+        PATH: process.env.SAGELIGHT_REAL_PATH ?? '',
+        HOME: process.env.SAGELIGHT_REAL_HOME ?? '',
+        SAGELIGHT_USER_DATA: userData,
+        ANTHROPIC_MODEL: 'haiku',
+      },
     });
     try {
       const page = await app.firstWindow();

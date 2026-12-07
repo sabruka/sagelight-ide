@@ -2,7 +2,11 @@ import { app, BrowserWindow } from 'electron';
 import { join } from 'node:path';
 import { compose } from './composition';
 import { desktop } from './platform/desktop';
+import { withToolFolders } from './platform/search-path';
 import { runSelftest, selftestRequested } from './selftest';
+
+// Finder-launched apps get a minimal PATH; gh and claude must still resolve.
+process.env.PATH = withToolFolders(process.env.PATH, process.platform);
 
 // Lets e2e runs and selftests use a throwaway profile instead of the owner's real data.
 if (process.env.SAGELIGHT_USER_DATA) app.setPath('userData', process.env.SAGELIGHT_USER_DATA);

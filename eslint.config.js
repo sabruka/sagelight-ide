@@ -40,7 +40,7 @@ export default defineConfig(
           message: 'Use desktop.notify from src/main/platform/desktop.ts.',
         },
         {
-          selector: "MemberExpression[property.name='setBadgeCount']",
+          selector: "MemberExpression[object.name!='desktop'][property.name='setBadgeCount']",
           message: 'Use desktop.setBadgeCount from src/main/platform/desktop.ts.',
         },
       ],
