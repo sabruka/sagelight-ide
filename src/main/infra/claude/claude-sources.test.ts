@@ -117,6 +117,7 @@ const dm = {
   ask: 'Can you look at the invented rollout plan?',
   context: 'She needs a yes or no before Friday.',
   replyCount: 0,
+  onCall: false,
 };
 const threadReply = {
   ...dm,
@@ -160,6 +161,59 @@ describe('ClaudeSlackSource', () => {
       systemPrompt: 'slack-scout system prompt',
       allowedTools: ['mcp__fake__slack-scout_search'],
       prompt: expect.stringContaining('since 2026-11-30'),
+    });
+  });
+
+  describe('on-call channels', () => {
+    const onCall = { onCall: { channels: ['invented-oncall'], teams: [] } };
+    const question = {
+      ...dm,
+      channelId: 'C0INVENTED3',
+      ts: '1765000200.000300',
+      channelName: '#Invented-Oncall',
+      isDm: false,
+      sender: 'Kim',
+      onCall: true,
+    };
+
+    it('marks a message from a configured on-call channel as on-call, and the rest as not', async () => {
+      const runner = fakeRunner({ ...answer, messages: [dm, question] });
+
+      const items = await new ClaudeSlackSource(deps(runner, fakeCatalog(), onCall)).fetch(signal);
+
+      expect(items.map((item) => [item.metadata.sender, item.metadata.onCall])).toEqual([
+        ['Dana', false],
+        ['Kim', true],
+      ]);
+    });
+
+    it('does not count a message as on-call when its channel is not one the owner named', async () => {
+      const elsewhere = { ...question, channelName: '#invented-random' };
+      const runner = fakeRunner({ ...answer, messages: [elsewhere] });
+
+      const [item] = await new ClaudeSlackSource(deps(runner, fakeCatalog(), onCall)).fetch(signal);
+
+      expect(item?.metadata.onCall).toBe(false);
+    });
+
+    it('asks for unanswered questions in the configured channels in the same run', async () => {
+      const runner = fakeRunner({ workspaceUrl: null, messages: [] });
+
+      await new ClaudeSlackSource(deps(runner, fakeCatalog(), onCall)).fetch(signal);
+
+      expect(runner.queries).toHaveLength(1);
+      expect(runner.queries[0]?.prompt).toContain('#invented-oncall that nobody has answered');
+      expect(runner.queries[0]?.prompt).toContain('Skip bot messages');
+    });
+
+    it('asks for no on-call questions when the owner names no channels', async () => {
+      const runner = fakeRunner({ workspaceUrl: null, messages: [] });
+      const none = { onCall: { channels: [], teams: [] } };
+
+      await new ClaudeSlackSource(deps(runner, fakeCatalog(), none)).fetch(signal);
+
+      expect(runner.queries[0]?.prompt).not.toContain('on-call questions');
+      expect(runner.queries[0]?.prompt).toContain('Set "onCall" to false for every message.');
     });
   });
 
