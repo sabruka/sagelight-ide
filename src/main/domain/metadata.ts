@@ -52,6 +52,8 @@ export type SlackMetadata = {
   replyCount: number;
   /** Posted in one of the on-call channels (`settings.onCall.channels`). */
   onCall: boolean;
+  /** Asks for a review (PR, doc, spike, design), in a review channel (`settings.support.channels`), a DM or a mention. */
+  reviewRequest: boolean;
 };
 
 export const ALERT_TYPES = ['datadog-monitor', 'datadog-incident', 'sentry-issue'] as const;

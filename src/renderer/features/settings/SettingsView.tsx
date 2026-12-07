@@ -93,7 +93,7 @@ function Prerequisites() {
   );
 }
 
-type SectionId = 'claude' | 'refresh' | 'github' | 'on-call' | 'workspace' | 'agents' | 'notifications';
+type SectionId = 'claude' | 'refresh' | 'github' | 'support' | 'on-call' | 'workspace' | 'agents' | 'notifications';
 
 /** "a, #b,, c" -> ["a", "#b", "c"]. Main strips the `#`, so the saved list comes back clean. */
 const splitNames = (text: string): string[] =>
@@ -150,6 +150,7 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
   const channels = onCall.channels.join(', ');
   const teams = onCall.teams.join(', ');
   const ignoredReviewers = settings.ignoredReviewers.join(', ');
+  const reviewChannels = settings.support.channels.join(', ');
 
   return (
     <>
@@ -217,6 +218,22 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
             value={ignoredReviewers}
             placeholder="auto-approver"
             onCommit={(text) => void update('github', { ignoredReviewers: splitNames(text) })}
+            className="w-full font-mono"
+          />
+        </Field>
+      </Section>
+
+      <Section title="Support" {...sectionProps('support')}>
+        <Field
+          label="Review channels"
+          description="Requests for a review here show under the Support focus after a Claude refresh, as do DMs and mentions asking for one. Channel names or ids, comma-separated."
+        >
+          <TextField
+            key={reviewChannels}
+            label="Review channels"
+            value={reviewChannels}
+            placeholder="team-reviews"
+            onCommit={(text) => void update('support', { support: { channels: splitNames(text) } })}
             className="w-full font-mono"
           />
         </Field>

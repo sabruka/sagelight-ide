@@ -36,7 +36,7 @@ To run the fake inside Electron instead, start `electron-vite dev` with `VITE_FA
 node src/renderer/dev/screenshots.mjs            # every shot
 node src/renderer/dev/screenshots.mjs settings   # just one
 node src/renderer/dev/screenshots.mjs themes     # Inbox, Settings and Agents in each theme
-node src/renderer/dev/screenshots.mjs focus      # Features and On-Call focused, and Settings → On-Call
+node src/renderer/dev/screenshots.mjs focus      # every focus on, Features collapsed; Settings → GitHub, Support, On-Call
 ```
 
 Serves the fake on its own port, drives it with headless Chromium (no window, no focus change) and writes

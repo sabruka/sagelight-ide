@@ -7,6 +7,8 @@ import { localDate, runValidated, scout, type ClaudeSourceDeps } from './structu
 
 const TS = /^\d{10}\.\d{6}$/;
 const LOOKBACK_DAYS = 7;
+// One live run over #gg-devs, reading its threads for review requests, took 38 turns; running out fails the whole source.
+const MAX_TURNS = 60;
 
 const messageSchema = z.object({
   channelId: z
@@ -26,7 +28,13 @@ const messageSchema = z.object({
   context: z.string().describe('One or two sentences of context, or an empty string'),
   replyCount: z.number().int().min(0),
   onCall: z.boolean().describe('True when the message was posted in one of the on-call channels'),
+  mention: z.boolean().describe('True when the message @mentions the owner'),
+  reviewRequest: z
+    .boolean()
+    .describe('True when the message asks for a review of a PR, doc, spike or design, as the request describes'),
 });
+
+type Message = z.infer<typeof messageSchema>;
 
 const outputSchema = z
   .object({
@@ -48,26 +56,58 @@ const onCallAsk = (channels: readonly string[], since: string) =>
     ? 'Set "onCall" to false for every message.'
     : `Also collect on-call questions: messages posted since ${since} in ${channels.map((c) => `#${c}`).join(', ')} that nobody has answered (no reply in the thread from anyone). Read each channel from ${since} with slack_read_channel, which shows each message's thread replies; find its channel id with a search such as \`in:#${channels[0]}\`. Skip bot messages. Set "onCall" to true for every message from those channels, including ones that mention the owner, and false for the rest.`;
 
-const prompt = (today: string, since: string, channels: readonly string[]) => `Today is ${today}.
+const SLACK_ID = /^[CG][A-Z0-9]{6,}$/;
 
-Find the Slack messages waiting on the owner: direct messages to the owner, and messages that @mention the owner, sent since ${since}, that the owner has not answered (no reply from the owner in the thread, or in the channel after the message).
+/** `#gg-devs` for a name; an id as it is. */
+const channelRef = (channel: string) => (SLACK_ID.test(channel) ? channel : `#${channel}`);
 
-${onCallAsk(channels, since)}
+/** The review-request part of the prompt. DMs and mentions that ask for a review count with or without channels. */
+const reviewAsk = (channels: readonly string[], since: string) => {
+  const flag =
+    'Set "reviewRequest" to true for these, and for DMs and mentions that ask the owner for a review; false for the rest.';
+  return channels.length === 0
+    ? 'Set "reviewRequest" to true for DMs and mentions that ask the owner for a review of a PR, doc, spike or design; false for the rest.'
+    : `Also collect review requests: messages and thread replies posted since ${since} in ${channels.map(channelRef).join(', ')} that ask for a review of a PR, doc, spike or design, were not written by the owner, and that the owner has neither answered (no reply from the owner after it in its thread) nor reacted to. Read each channel from ${since} with slack_read_channel, then read the thread of each message with replies with slack_read_thread: a request is often a reply, such as "ready for review again". Report the request itself, even when it is a reply. ${flag}`;
+};
+
+const prompt = (
+  today: string,
+  since: string,
+  onCall: readonly string[],
+  review: readonly string[],
+) => `Today is ${today}.
+
+Find the Slack messages waiting on the owner: direct messages to the owner, and messages that @mention the owner, sent since ${since}, that the owner has not answered (no reply from the owner in the thread, or in the channel after the message). Set "mention" to true for a message that @mentions the owner.
+
+${onCallAsk(onCall, since)}
+
+${reviewAsk(review, since)}
 
 Give the workspace URL from the permalinks you see. For each message give its channel id and ts exactly as Slack returns them; never invent ids. Answer with the structured output only.`;
 
-/** `#Ask-Ops` and `ask-ops` name the same channel. */
+/** `#Ask-Ops` and `ask-ops` name the same channel, and so do `C0ABC` and `c0abc`. */
 const channelKey = (name: string) => name.replace(/^#/, '').toLowerCase();
 
-function toItem(workspaceUrl: string, message: z.infer<typeof messageSchema>, onCall: ReadonlySet<string>): InboxItem {
+/** The owner's configured channels, matched by name or id. */
+const inChannels = (message: Message, channels: ReadonlySet<string>) =>
+  channels.has(channelKey(message.channelName)) || channels.has(channelKey(message.channelId));
+
+interface Channels {
+  onCall: ReadonlySet<string>;
+  review: ReadonlySet<string>;
+}
+
+function toItem(workspaceUrl: string, message: Message, channels: Channels): InboxItem {
   const metadata: SlackMetadata = {
     channel: message.channelName,
     channelId: message.channelId,
     sender: message.sender,
     isDm: message.isDm,
     replyCount: message.replyCount,
-    // The model's flag only counts for a channel the owner named, so a stray "true" cannot pull a message into On-Call.
-    onCall: message.onCall && onCall.has(channelKey(message.channelName)),
+    // The model's flags only count where the owner expects them, so a stray "true" cannot pull a message into a focus:
+    // on-call in an on-call channel; a review request in a review channel, a DM or a mention.
+    onCall: message.onCall && inChannels(message, channels.onCall),
+    reviewRequest: message.reviewRequest && (message.isDm || message.mention || inChannels(message, channels.review)),
   };
   const externalId = `${message.channelId}/${message.ts}`;
   const thread =
@@ -90,7 +130,10 @@ function toItem(workspaceUrl: string, message: z.infer<typeof messageSchema>, on
   };
 }
 
-/** Unanswered DMs, @mentions and on-call channel questions from the last week, through the owner's Slack connector. */
+/**
+ * Unanswered DMs, @mentions, on-call channel questions and review requests from the last week, through the owner's
+ * Slack connector.
+ */
 export class ClaudeSlackSource implements ItemSource {
   readonly id = 'slack';
 
@@ -100,23 +143,26 @@ export class ClaudeSlackSource implements ItemSource {
     const agent = scout(this.deps.catalog, 'slack-scout');
     const now = this.deps.clock.now();
     const since = new Date(now.getTime() - LOOKBACK_DAYS * 86_400_000);
-    const { models, onCall } = this.deps.settings.get();
+    const { models, onCall, support } = this.deps.settings.get();
     const output = await runValidated(
       this.deps.runner,
       {
         systemPrompt: agent.prompt,
-        prompt: prompt(localDate(now), localDate(since), onCall.channels),
+        prompt: prompt(localDate(now), localDate(since), onCall.channels, support.channels),
         model: models.fetch,
         allowedTools: agent.tools,
-        maxTurns: 40,
+        maxTurns: MAX_TURNS,
         signal,
       },
       outputSchema,
     );
     const { workspaceUrl } = output;
     if (workspaceUrl === null) return [];
-    const onCallChannels = new Set(onCall.channels.map(channelKey));
-    const items = output.messages.map((message) => toItem(workspaceUrl, message, onCallChannels));
+    const channels = {
+      onCall: new Set(onCall.channels.map(channelKey)),
+      review: new Set(support.channels.map(channelKey)),
+    };
+    const items = output.messages.map((message) => toItem(workspaceUrl, message, channels));
     return [...new Map(items.map((item) => [item.id, item])).values()];
   }
 }
