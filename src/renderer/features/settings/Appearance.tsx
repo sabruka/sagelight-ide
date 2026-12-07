@@ -9,7 +9,7 @@ import { TONE_BADGE, TONE_DOT, type Tone } from '../../ui/tone';
 import { KIND_PRESENTATION } from '../inbox/presentation';
 import { Section } from './fields';
 
-/** Three theme cards. Picking one saves it, and the app switches when the save succeeds. */
+/** A card per theme. Picking one saves it, and the app switches when the save succeeds. */
 export function Appearance({ onSaved }: { onSaved: (settings: AppSettings) => void }) {
   const current = useCurrentTheme();
   const [error, setError] = useState<string | null>(null);
@@ -25,7 +25,7 @@ export function Appearance({ onSaved }: { onSaved: (settings: AppSettings) => vo
 
   return (
     <Section title="Appearance" error={error} onDismissError={() => setError(null)}>
-      <div role="radiogroup" aria-label="Theme" className="grid grid-cols-3 gap-3 py-3">
+      <div role="radiogroup" aria-label="Theme" className="grid grid-cols-2 gap-3 py-3">
         {THEME_IDS.map((id) => {
           const checked = id === current;
           return (

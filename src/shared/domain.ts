@@ -198,7 +198,7 @@ export interface CustomCommand {
   args: readonly string[];
 }
 
-export const THEME_IDS = ['default', 'fantasy', 'future'] as const;
+export const THEME_IDS = ['default', 'fantasy', 'future', 'orchid'] as const;
 export type ThemeId = (typeof THEME_IDS)[number];
 
 /** The kinds of work the owner can focus on. The inbox shows the selected ones first, in this order. */

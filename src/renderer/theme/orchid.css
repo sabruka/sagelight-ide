@@ -1,0 +1,53 @@
+/*
+ * Orchid: purple and green, easy on the eyes. Deep aubergine surfaces, soft lavender type that is never pure white,
+ * a sage-moss accent for actions, focus and "good", and orchid for selection and info. Every signal is muted but
+ * stays apart from the others. The default fonts. `to ([data-theme])` stops at a nested preview of another theme.
+ */
+@scope ([data-theme='orchid']) to ([data-theme]) {
+  :scope {
+    color-scheme: dark;
+
+    --body-font: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', system-ui, sans-serif;
+    --code-font: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
+    --display-font: var(--body-font);
+    --brand-font: var(--body-font);
+
+    /* aubergine, with plum lifts; raised (the selected row, the current view) leans orchid */
+    --canvas: #190f1c;
+    --panel: #211625;
+    --raised: #33243f;
+    --hover: #291e2f;
+    --line: #483951;
+    --line-soft: #2c2231;
+
+    /* lavender type */
+    --fg: #e4deed;
+    --fg-strong: #f2eef7;
+    --fg-muted: #aea1bf;
+    --fg-faint: #80758e;
+
+    /* sage and moss */
+    --accent-200: #cde7c7;
+    --accent-300: #b0d3a8;
+    --accent-400: #95bf8b;
+    --accent-500: #709967;
+    --accent-600: #51744a;
+    --accent-900: #1e2e1b;
+    --on-accent: #f5f2f9;
+
+    --good: oklch(80% 0.11 145);
+    --warn: oklch(83% 0.1 85);
+    --bad: oklch(74% 0.1 18);
+    --busy: oklch(78% 0.085 225);
+    --info: oklch(78% 0.1 315);
+
+    --kind-jira: oklch(79% 0.085 250);
+    --kind-slack: oklch(80% 0.09 335);
+    --kind-pr: oklch(82% 0.09 175);
+    --kind-issue: oklch(80% 0.09 60);
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--info) 35%, transparent);
+  }
+}
