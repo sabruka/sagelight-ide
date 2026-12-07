@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { AppSettings, SettingsPatch } from '@shared/domain';
+import { THEME_IDS, type AppSettings, type SettingsPatch } from '@shared/domain';
 import type { SettingsStore } from '../../domain/ports';
 import { DEFAULT_SETTINGS } from './defaults';
 
@@ -33,6 +33,7 @@ const fields = {
   customCommands: z.array(
     z.object({ label: z.string().min(1), command: z.string().min(1), args: z.array(z.string()) }),
   ),
+  theme: z.enum(THEME_IDS),
 };
 
 /** What the renderer may send to `settings.update`. */
@@ -47,6 +48,7 @@ const storedSchema = z.object({
   autoRefresh: fields.autoRefresh.catch(DEFAULT_SETTINGS.autoRefresh),
   notifications: fields.notifications.catch(DEFAULT_SETTINGS.notifications),
   customCommands: fields.customCommands.catch([]),
+  theme: fields.theme.catch(DEFAULT_SETTINGS.theme),
 });
 
 type StoredSettings = Omit<AppSettings, 'hasApiKey'>;
