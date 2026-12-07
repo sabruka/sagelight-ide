@@ -1,0 +1,29 @@
+import { app } from 'electron';
+import { createRequire } from 'node:module';
+import { join, sep } from 'node:path';
+
+/** The default agent files shipped with the app: `resources/agents` in dev, `<resources>/agents` when packaged. */
+export function bundledAgentsDir(): string {
+  return app.isPackaged ? join(process.resourcesPath, 'agents') : join(app.getAppPath(), 'resources', 'agents');
+}
+
+/**
+ * The Claude Code binary the Agent SDK ships for this platform. Pass it to `query()` as
+ * `pathToClaudeCodeExecutable`: the SDK's own lookup returns a path inside app.asar, which cannot be spawned.
+ */
+export function claudeExecutablePath(): string {
+  const require = createRequire(import.meta.url);
+  const exe = process.platform === 'win32' ? 'claude.exe' : 'claude';
+  const variants = process.platform === 'linux' ? ['', '-musl'] : [''];
+  for (const variant of variants) {
+    try {
+      const path = require.resolve(
+        `@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}${variant}/${exe}`,
+      );
+      return path.replace(`app.asar${sep}`, `app.asar.unpacked${sep}`);
+    } catch {
+      // try the next variant
+    }
+  }
+  throw new Error(`no bundled Claude Code binary for ${process.platform}-${process.arch}`);
+}
