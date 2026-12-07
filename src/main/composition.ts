@@ -23,6 +23,7 @@ import { ClaudeJiraSource } from './infra/claude/claude-jira-source';
 import { ClaudePrioritizer } from './infra/claude/claude-prioritizer';
 import { ClaudeSlackSource } from './infra/claude/claude-slack-source';
 import { claudeOff, SdkClaudeRunner } from './infra/claude/sdk-claude-runner';
+import { GhPullRequestMerger } from './infra/github/gh-pull-request-merger';
 import { GhSource } from './infra/github/gh-source';
 import { openDatabase } from './infra/sqlite/database';
 import { SqliteFeedbackStore } from './infra/sqlite/sqlite-feedback-store';
@@ -30,6 +31,7 @@ import { SqliteInboxRepository } from './infra/sqlite/sqlite-inbox-repository';
 import { SqliteItemStateStore } from './infra/sqlite/sqlite-item-state-store';
 import { registerFeedbackIpc } from './ipc/feedback';
 import { registerItemStateIpc } from './ipc/itemState';
+import { registerPullRequestsIpc } from './ipc/pullRequests';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import type { TerminalId } from '@shared/domain';
@@ -115,6 +117,15 @@ export function compose(): Composition {
 
   // ======================================================================== itemState
   registerItemStateIpc({ inbox });
+
+  // ======================================================================== pullRequests
+  registerPullRequestsIpc({
+    items: itemLookup,
+    merger: new GhPullRequestMerger(),
+    merged: () => {
+      inbox.refresh('free').catch((error: unknown) => console.error('[inbox] refresh after a merge failed', error));
+    },
+  });
 
   // ======================================================================== terminals
   const userData = app.getPath('userData');
