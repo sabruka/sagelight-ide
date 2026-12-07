@@ -1,0 +1,82 @@
+import { query as sdkQuery, type Options, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import { tmpdir } from 'node:os';
+import type { ClaudeRunner, SettingsStore, StructuredQuery } from '../../domain/ports';
+
+export type QueryFn = (params: { prompt: string; options: Options }) => AsyncIterable<SDKMessage>;
+
+export interface RunUsage {
+  model: string;
+  durationMs: number;
+  costUsd: number;
+  turns: number;
+}
+
+export interface SdkRunnerDeps {
+  settings: Pick<SettingsStore, 'getApiKey'>;
+  /** Packaged builds must name the bundled binary: the SDK's own lookup points inside app.asar. */
+  executablePath?: () => string;
+  query?: QueryFn;
+  onUsage?: (usage: RunUsage) => void;
+}
+
+export class ClaudeRunError extends Error {
+  override readonly name = 'ClaudeRunError';
+}
+
+/**
+ * One headless Claude Code run with the owner's user settings (so their claude.ai connectors load), no prompts
+ * (anything not allow-listed is denied), no built-in tools, and no saved session.
+ */
+export class SdkClaudeRunner implements ClaudeRunner {
+  constructor(private readonly deps: SdkRunnerDeps) {}
+
+  async runStructured(q: StructuredQuery): Promise<unknown> {
+    q.signal.throwIfAborted();
+    const abortController = new AbortController();
+    const abort = () => abortController.abort(q.signal.reason);
+    q.signal.addEventListener('abort', abort, { once: true });
+
+    const apiKey = this.deps.settings.getApiKey();
+    const noTools = q.allowedTools.length === 0;
+    const options: Options = {
+      systemPrompt: q.systemPrompt,
+      model: q.model,
+      tools: [],
+      allowedTools: [...q.allowedTools],
+      // With no tools at all, skip loading MCP servers too.
+      ...(noTools ? { strictMcpConfig: true } : {}),
+      permissionMode: 'dontAsk',
+      settingSources: ['user'],
+      outputFormat: { type: 'json_schema', schema: q.schema },
+      maxTurns: q.maxTurns,
+      abortController,
+      persistSession: false,
+      cwd: tmpdir(),
+      env: apiKey ? { ...process.env, ANTHROPIC_API_KEY: apiKey } : { ...process.env },
+      ...(this.deps.executablePath ? { pathToClaudeCodeExecutable: this.deps.executablePath() } : {}),
+    };
+
+    const started = Date.now();
+    try {
+      for await (const message of (this.deps.query ?? sdkQuery)({ prompt: q.prompt, options })) {
+        if (message.type !== 'result') continue;
+        this.deps.onUsage?.({
+          model: q.model,
+          durationMs: Date.now() - started,
+          costUsd: message.total_cost_usd,
+          turns: message.num_turns,
+        });
+        if (message.subtype !== 'success') {
+          throw new ClaudeRunError(
+            `Claude run failed (${message.subtype}): ${message.errors.join('; ') || 'no detail'}`,
+          );
+        }
+        if (message.structured_output === undefined) throw new ClaudeRunError('Claude returned no structured output');
+        return message.structured_output;
+      }
+      throw new ClaudeRunError('Claude ended without a result');
+    } finally {
+      q.signal.removeEventListener('abort', abort);
+    }
+  }
+}
