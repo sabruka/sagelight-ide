@@ -1,0 +1,60 @@
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { Icon, type IconName } from './Icon';
+
+export interface MenuItem {
+  id: string;
+  label: string;
+  hint?: string;
+  icon?: IconName;
+  onSelect: () => void;
+}
+
+const STEP: Readonly<Record<string, number>> = { ArrowDown: 1, j: 1, ArrowUp: -1, k: -1 };
+
+interface MenuProps {
+  label: string;
+  items: readonly MenuItem[];
+  /** Extra content under the items, such as a date field. */
+  children?: ReactNode;
+}
+
+/** A keyboard-first menu: focus starts on the first item; arrows or j/k move, Enter picks. */
+export function Menu({ label, items, children }: MenuProps) {
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  useEffect(() => {
+    refs.current[0]?.focus();
+  }, []);
+
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const step = STEP[event.key];
+    const index = refs.current.findIndex((item) => item === document.activeElement);
+    if (step === undefined || index === -1) return;
+    event.preventDefault();
+    refs.current[(index + step + items.length) % items.length]?.focus();
+  };
+
+  return (
+    <div role="menu" aria-label={label} onKeyDown={onKeyDown} className="flex flex-col">
+      {items.map((item, index) => (
+        <button
+          key={item.id}
+          ref={(element) => {
+            refs.current[index] = element;
+          }}
+          type="button"
+          role="menuitem"
+          onClick={item.onSelect}
+          className="flex items-start gap-2 rounded px-2 py-1 text-left text-meta text-fg outline-none hover:bg-hover focus:bg-hover"
+        >
+          {item.icon && <Icon name={item.icon} size={13} className="mt-[3px] text-fg-muted" />}
+          <span className="flex min-w-0 flex-col">
+            <span className="text-fg-strong">{item.label}</span>
+            {item.hint && <span className="text-micro text-fg-faint">{item.hint}</span>}
+          </span>
+        </button>
+      ))}
+      {children}
+    </div>
+  );
+}

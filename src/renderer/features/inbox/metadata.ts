@@ -3,6 +3,7 @@
 
 import type { InboxItem, MetadataValue } from '@shared/domain';
 import { calendarDaysBetween, formatDay, parseDate } from '../../ui/time';
+import type { Tone } from '../../ui/tone';
 
 type Metadata = InboxItem['metadata'];
 
@@ -37,8 +38,6 @@ export function readCi(metadata: Metadata): CiState | null {
 }
 
 export const isReadyToPickUp = (metadata: Metadata): boolean => metadata.assignment === 'unassigned';
-
-export type Tone = 'neutral' | 'good' | 'warn' | 'bad';
 
 export interface Highlight {
   key: string;
