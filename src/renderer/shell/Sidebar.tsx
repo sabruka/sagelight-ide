@@ -1,3 +1,4 @@
+import { SessionsList } from '../features/terminals/SessionsList';
 import { VIEWS, type ViewId } from './views';
 
 interface SidebarProps {
@@ -25,6 +26,9 @@ export function Sidebar({ active, onSelect }: SidebarProps) {
           {view.label}
         </button>
       ))}
+      <div className="mt-3 border-t border-neutral-800 pt-2">
+        <SessionsList />
+      </div>
     </nav>
   );
 }

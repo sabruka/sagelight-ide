@@ -5,10 +5,13 @@
 // Push anything that must be released on quit (ptys, watchers, db handles) onto `disposers`.
 
 // ---- settings
+import type { AgentCatalog, ItemLookup, SettingsStore } from './domain/ports';
 import { registerSettingsIpc } from './ipc/settings';
+import { InMemorySettingsStore } from './infra/settings/in-memory-settings-store';
 
 // ---- agents
 import { registerAgentsIpc } from './ipc/agents';
+import { pendingAgentCatalog } from './infra/agents/pending-agent-catalog';
 
 // ---- inbox
 import { registerInboxIpc } from './ipc/inbox';
@@ -31,12 +34,15 @@ export function compose(): Composition {
   const disposers: Array<() => void> = [];
 
   // ======================================================================== settings
+  const settings: SettingsStore = new InMemorySettingsStore(); // placeholder: replaced by the persistent store
   registerSettingsIpc({});
 
   // ======================================================================== agents
+  const agentCatalog: AgentCatalog = pendingAgentCatalog; // placeholder: replaced by the agents area
   registerAgentsIpc({});
 
   // ======================================================================== inbox
+  const itemLookup: ItemLookup = { get: () => null }; // placeholder: replaced by the inbox service
   registerInboxIpc({});
 
   // ======================================================================== feedback
@@ -46,6 +52,9 @@ export function compose(): Composition {
   registerItemStateIpc({});
 
   // ======================================================================== terminals
+  void settings;
+  void agentCatalog;
+  void itemLookup;
   registerTerminalsIpc({});
 
   return {
