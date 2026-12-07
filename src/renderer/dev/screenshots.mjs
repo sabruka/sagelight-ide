@@ -41,6 +41,39 @@ const SHOTS = {
   },
 };
 
+/** Picks a theme the way the owner does: Settings, Appearance, then a card. */
+async function pickTheme(page, theme) {
+  await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('radiogroup', { name: 'Theme' }).getByRole('radio', { name: theme, exact: false }).click();
+  await page.waitForFunction((id) => document.documentElement.dataset.theme === id, theme);
+}
+
+/** Every theme over the three main views, with a live Claude terminal so the sessions and xterm colours show. */
+const THEME_VIEWS = {
+  inbox: async () => {},
+  settings: async (page) => {
+    await page.setViewportSize({ ...VIEWPORT, height: 1400 });
+    await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Settings' }).click();
+    await page.getByRole('region', { name: 'Prerequisites' }).getByRole('listitem').first().waitFor();
+  },
+  agents: async (page) => {
+    await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Agents' }).click();
+    await page.getByRole('list', { name: 'Agents' }).waitFor();
+  },
+};
+for (const theme of ['default', 'fantasy', 'future']) {
+  for (const [view, arrange] of Object.entries(THEME_VIEWS)) {
+    SHOTS[`themes/${theme}-${view}`] = async (page) => {
+      await pickTheme(page, theme);
+      await page.getByRole('button', { name: 'New terminal' }).click();
+      await page.getByRole('menuitem', { name: 'Claude' }).click();
+      await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Inbox' }).click();
+      await arrange(page);
+      await page.evaluate(() => document.fonts.ready);
+    };
+  }
+}
+
 const server = await createServer({
   configFile: resolve(import.meta.dirname, 'vite.config.mjs'),
   server: { port: 5198, strictPort: false },
@@ -51,12 +84,12 @@ const url = server.resolvedUrls.local[0];
 const browser = await chromium.launch({ headless: true });
 
 try {
-  mkdirSync(outDir, { recursive: true });
+  mkdirSync(resolve(outDir, 'themes'), { recursive: true });
   const page = await browser.newPage({ viewport: VIEWPORT });
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   for (const [name, arrange] of Object.entries(SHOTS)) {
-    if (only.size > 0 && !only.has(name)) continue;
+    if (only.size > 0 && ![...only].some((prefix) => name.startsWith(prefix))) continue;
     await page.setViewportSize(VIEWPORT);
     await page.goto(url);
     await page.getByRole('list', { name: 'Inbox items' }).waitFor();
