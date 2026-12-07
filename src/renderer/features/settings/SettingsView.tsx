@@ -175,7 +175,7 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
             onChange={(free) => void update('refresh', { autoRefresh: { ...autoRefresh, free } })}
           />
         </Field>
-        <Field label="Jira, Slack and ranking" description="Runs the Claude scouts, then re-ranks everything.">
+        <Field label="Jira, Slack, alerts and ranking" description="Runs the Claude scouts, then re-ranks everything.">
           <IntervalSelect
             label="Claude auto-refresh"
             value={autoRefresh.claude}

@@ -1,5 +1,5 @@
 // Live check against the owner's real Claude Code login, claude.ai connectors and Datadog and Sentry MCP servers.
-// Costs about $1.30, so it only runs with SAGELIGHT_LIVE=1:  SAGELIGHT_LIVE=1 npx vitest run src/main/infra/claude/live.test.ts
+// Uses about $1.30 of Claude at API prices (plan usage without an API key), so it only runs with SAGELIGHT_LIVE=1:  SAGELIGHT_LIVE=1 npx vitest run src/main/infra/claude/live.test.ts
 // The alert scout also needs the owner's teams: SAGELIGHT_LIVE_TEAMS=team-a,team-b. Pick one scout with -t "Alert scout".
 // It prints counts, timings and cost, never item text, straight to stdout: Vitest hides console output of passing tests.
 
