@@ -29,7 +29,8 @@ import { registerInboxIpc } from './ipc/inbox';
 import { ClaudeJiraSource } from './infra/claude/claude-jira-source';
 import { ClaudePrioritizer } from './infra/claude/claude-prioritizer';
 import { ClaudeSlackSource } from './infra/claude/claude-slack-source';
-import { SdkClaudeRunner } from './infra/claude/sdk-claude-runner';
+import { claudeOff, SdkClaudeRunner } from './infra/claude/sdk-claude-runner';
+import type { ClaudeRunner } from './domain/ports';
 import { GhSource } from './infra/github/gh-source';
 import { openDatabase } from './infra/sqlite/database';
 import { SqliteFeedbackStore } from './infra/sqlite/sqlite-feedback-store';
@@ -69,14 +70,18 @@ export function compose(): Composition {
   const db = openDatabase(join(app.getPath('userData'), 'sagelight.db'));
   disposers.push(() => db.close());
   const clock = { now: () => new Date() };
-  const runner = new SdkClaudeRunner({
-    settings,
-    executablePath: claudeExecutablePath,
-    onUsage: (u) =>
-      console.info(
-        `[claude] ${u.model}: ${u.durationMs} ms, $${u.costUsd.toFixed(2)}, ${u.turns} turns, denied: ${u.deniedTools.join(', ') || 'none'}`,
-      ),
-  });
+  // e2e runs set SAGELIGHT_CLAUDE=off, so a refresh never starts Claude Code or bills the owner.
+  const runner: ClaudeRunner =
+    process.env.SAGELIGHT_CLAUDE === 'off'
+      ? claudeOff
+      : new SdkClaudeRunner({
+          settings,
+          executablePath: claudeExecutablePath,
+          onUsage: (u) =>
+            console.info(
+              `[claude] ${u.model}: ${u.durationMs} ms, $${u.costUsd.toFixed(2)}, ${u.turns} turns, denied: ${u.deniedTools.join(', ') || 'none'}`,
+            ),
+        });
   const claude = { runner, catalog: agentCatalog, settings, clock };
   const inbox = new InboxService({
     sources: [

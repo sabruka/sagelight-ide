@@ -25,6 +25,11 @@ export class ClaudeRunError extends Error {
   override readonly name = 'ClaudeRunError';
 }
 
+/** Stands in for Claude when SAGELIGHT_CLAUDE=off: every query fails at once, so nothing launches or bills. */
+export const claudeOff: ClaudeRunner = {
+  runStructured: () => Promise.reject(new ClaudeRunError('Claude is off for this run (SAGELIGHT_CLAUDE=off)')),
+};
+
 /**
  * One headless Claude Code run with the owner's user settings (so their claude.ai connectors load), no prompts
  * (anything not allow-listed is denied), no built-in tools, and no saved session.

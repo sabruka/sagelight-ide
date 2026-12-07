@@ -1,5 +1,5 @@
-// The inbox end to end, in background mode with a throwaway profile. GitHub comes from the real, logged-in `gh`;
-// Jira and Slack fail because the agents catalog is still a placeholder on this branch.
+// The inbox end to end, in background mode with a throwaway profile. GitHub comes from the real, logged-in `gh`.
+// SAGELIGHT_CLAUDE=off keeps Claude Code out, so Jira and Slack fail fast and ranking falls back to the heuristic.
 
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import Database from 'better-sqlite3';
@@ -14,8 +14,15 @@ let userData: string;
 let app: ElectronApplication;
 let page: Page;
 
+// When the e2e sandbox hides the owner's HOME, point gh at its real config so it stays logged in.
+const realHome = process.env.SAGELIGHT_REAL_HOME;
+const ghConfig: Record<string, string> = realHome ? { GH_CONFIG_DIR: join(realHome, '.config', 'gh') } : {};
+
 async function launch(): Promise<void> {
-  app = await electron.launch({ args: [root], env: { ...process.env, SAGELIGHT_USER_DATA: userData } });
+  app = await electron.launch({
+    args: [root],
+    env: { ...process.env, ...ghConfig, SAGELIGHT_USER_DATA: userData, SAGELIGHT_CLAUDE: 'off' },
+  });
   page = await app.firstWindow();
 }
 
@@ -40,7 +47,7 @@ test('refresh reports GitHub ok, Jira and Slack as errors, and the app stays up'
   const s = await snapshot();
 
   expect(s.sources.github).toMatchObject({ state: 'ok' });
-  expect(s.sources.jira).toMatchObject({ state: 'error', message: expect.stringContaining('agents area') });
+  expect(s.sources.jira).toMatchObject({ state: 'error' });
   expect(s.sources.slack).toMatchObject({ state: 'error' });
   expect(s).toMatchObject({ refreshing: false, rankedBy: 'heuristic' });
   expect(s.rankingNotice).toContain('Claude ranking failed');
