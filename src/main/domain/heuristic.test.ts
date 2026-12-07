@@ -15,6 +15,17 @@ describe('heuristic ranking', () => {
     expect(rankings.get(mine.id)?.rank).toBe(2);
   });
 
+  it('names the approvers and the CI state of an approved PR', () => {
+    const pr = (metadata: object) =>
+      makeItem('github-pr', 'acme/api#3', { metadata: { role: 'author', reviewDecision: 'approved', ...metadata } });
+
+    expect(assess(pr({ approvedBy: 'jo-lee,priya-s', ci: 'passing' }), now).rationale).toBe(
+      'Approved (jo-lee, priya-s) with passing CI',
+    );
+    expect(assess(pr({ approvedBy: 'jo-lee', ci: 'pending' }), now).rationale).toBe('Approved (jo-lee); CI pending');
+    expect(assess(pr({ approvedBy: '', ci: null }), now).rationale).toBe('Approved');
+  });
+
   it('lifts overdue Jira work above higher-priority work that is not due', () => {
     const overdue = makeItem('jira', 'PLAT-1', { metadata: { priority: 'Medium', due: '2026-12-04' } });
     const high = makeItem('jira', 'PLAT-2', { metadata: { priority: 'High' } });

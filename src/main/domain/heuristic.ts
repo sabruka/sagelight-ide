@@ -1,7 +1,14 @@
 // Deterministic, model-free ranking: the fallback when Claude ranking fails, and the placement for items that
 // arrive between Claude rankings.
 
-import type { InboxItem, ItemId, ItemKind, MetadataValue, Ranking } from '@shared/domain';
+import {
+  approvers,
+  type InboxItem,
+  type ItemId,
+  type ItemKind,
+  type MetadataValue,
+  type Ranking,
+} from '@shared/domain';
 import type { Clock, Prioritizer, RankingResult } from './ports';
 
 /** A ranking without its position: position is decided by the display order. */
@@ -24,8 +31,17 @@ function githubPr(m: Metadata): Base {
   if (m.role === 'review-requested') return { score: 70, reason: 'Review requested' };
   if (m.ci === 'failing') return { score: 62, reason: 'CI failing on your PR' };
   if (m.reviewDecision === 'changes-requested') return { score: 58, reason: 'Changes requested on your PR' };
-  if (m.reviewDecision === 'approved') return { score: 52, reason: 'Your PR is approved' };
+  if (m.reviewDecision === 'approved') return { score: 52, reason: approvedReason(m) };
   return { score: m.draft === true ? 25 : 35, reason: m.draft === true ? 'Your draft PR' : 'Your open PR' };
+}
+
+/** "Approved (alice, bob) with passing CI": who approved, then where CI stands. */
+function approvedReason(m: Metadata): string {
+  const names = approvers(m.approvedBy);
+  const who = names.length > 0 ? `Approved (${names.join(', ')})` : 'Approved';
+  if (m.ci === 'passing') return `${who} with passing CI`;
+  if (m.ci === 'pending') return `${who}; CI pending`;
+  return who;
 }
 
 function jira(m: Metadata): Base {
