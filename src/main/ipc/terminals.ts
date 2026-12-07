@@ -26,7 +26,6 @@ const Profile = z.discriminatedUnion('kind', [
 const SpawnInput = z.object({ profile: Profile, cwd: z.string().min(1).optional(), ...size });
 const ItemInput = z.object({ itemId: z.string().transform((id) => id as ItemId), ...size });
 const HandoffInput = ItemInput.extend({ kind: z.enum(HANDOFF_KINDS) });
-const ResumeInput = z.object({ claudeSessionId: z.string().min(1), ...size });
 const Id = z.string().transform((id) => id as TerminalId);
 
 export function registerTerminalsIpc({ sessions }: TerminalsIpcDeps): void {
@@ -38,9 +37,7 @@ export function registerTerminalsIpc({ sessions }: TerminalsIpcDeps): void {
     sessions.openItemInClaude(ItemInput.parse(input)),
   );
   ipcMain.handle(IPC.terminals.handoff, (_event, input: unknown) => sessions.handoff(HandoffInput.parse(input)));
-  ipcMain.handle(IPC.terminals.resume, (_event, input: unknown) => sessions.resume(ResumeInput.parse(input)));
   ipcMain.handle(IPC.terminals.list, () => sessions.list());
-  ipcMain.handle(IPC.terminals.listPast, () => sessions.listPast());
   ipcMain.on(IPC.terminals.write, (_event, id: unknown, data: unknown) => {
     if (typeof data === 'string') sessions.write(Id.parse(id), data);
   });

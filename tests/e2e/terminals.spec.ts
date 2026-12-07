@@ -41,28 +41,29 @@ test.describe('shell sessions', () => {
     rmSync(home, { recursive: true, force: true });
   });
 
-  test('a shell tab runs commands, shows in the sessions list, and closes', async () => {
+  test('a shell tab runs commands, shows its status, and closes', async () => {
     const page = await app.firstWindow();
-    const liveSessions = page.getByRole('list', { name: 'Live sessions' });
 
     await page.getByRole('button', { name: 'New terminal' }).click();
     await page.getByRole('menuitem', { name: 'Shell', exact: true }).click();
 
     const terminal = page.locator('[data-terminal]');
     await expect(terminal).toHaveCount(1);
-    await expect(liveSessions.getByRole('listitem')).toHaveCount(1);
-    await expect(liveSessions.getByText('working')).toBeVisible();
+    // The tab is named after $SHELL, /bin/sh here; its tooltip and dot carry the session's status.
+    const tab = page.locator('[aria-label="Terminal tabs"]').getByRole('button', { name: 'sh', exact: true });
+    await expect(tab).toHaveAttribute('aria-current', 'true');
+    await expect(tab).toHaveAttribute('title', 'working');
+    await expect(tab.locator('[data-status]')).toHaveAttribute('data-status', 'working');
 
     await terminal.locator('.xterm-helper-textarea').pressSequentially('echo sagelight-ok');
     await terminal.locator('.xterm-helper-textarea').press('Enter');
     // The command line also contains the text, so wait for the output row that holds only it.
     await expect(terminal.locator('.xterm-rows > div').filter({ hasText: /^\s*sagelight-ok\s*$/ })).toHaveCount(1);
 
-    const title = await liveSessions.getByRole('button').locator('.truncate').first().innerText();
-    await page.getByRole('button', { name: `Close ${title}` }).click();
+    await page.getByRole('button', { name: 'Close sh' }).click();
 
     await expect(terminal).toHaveCount(0);
-    await expect(page.getByText('No sessions yet.')).toBeVisible();
+    await expect(page.getByText('No terminals. Start one with +.')).toBeVisible();
   });
 
   test('an agent profile runs the file in resources/agents and leaves the app data copy alone', async () => {
@@ -136,7 +137,7 @@ test.describe('live Claude', () => {
     await input.press('Enter');
   }
 
-  test('hooks drive status, alerts fire, and the session resumes', async () => {
+  test('hooks drive status and alerts fire', async () => {
     const userData = mkdtempSync(join(tmpdir(), 'sagelight-live-'));
     const work = realpathSync(mkdtempSync(join(tmpdir(), 'sagelight-live-work-')));
     const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !PARENT_SESSION_ENV.test(key)));
@@ -188,27 +189,8 @@ test.describe('live Claude', () => {
       await waitForStop(page, session, 'needs-decision');
       const firstRun = await statuses(page, session.id);
 
-      // Close the tab: the session ends and becomes resumable.
       await page.getByRole('button', { name: 'Close claude' }).click();
       await expect(page.locator('[data-terminal]')).toHaveCount(0);
-      const past = await page.evaluate(() => window.sagelight.terminals.listPast());
-      expect(past[0]).toMatchObject({
-        claudeSessionId,
-        cwd: work,
-        lastStatus: { state: 'stopped', outcome: 'needs-decision', line: 'needs-decision: pick a or b' },
-      });
-
-      // Resume it from the past list and take one more turn in the same Claude session.
-      await page.getByRole('button', { name: 'Resume claude' }).click();
-      const resumed = (await page.evaluate(() => window.sagelight.terminals.list()))[0]!;
-      expect(resumed).toMatchObject({ profile: { kind: 'claude', resumeSessionId: claudeSessionId }, cwd: work });
-      await expect(page.locator(`[data-terminal="${resumed.id}"] .xterm-rows`)).toContainText('pick a or b', {
-        timeout: 60_000,
-      });
-      await prompt(page, resumed, 'Reply with exactly: done: resumed');
-      const again = await waitForStop(page, resumed, 'done');
-      expect(again).toMatchObject({ status: { line: 'done: resumed' }, claudeSessionId });
-      await page.getByRole('button', { name: 'Close claude' }).click();
 
       const callsFile = join(userData, 'desktop-calls.jsonl');
       const calls = existsSync(callsFile)
@@ -222,13 +204,7 @@ test.describe('live Claude', () => {
       expect(calls).toContainEqual({ type: 'badge', count: 1 });
       expect(calls).toContainEqual({ type: 'badge', count: 0 });
 
-      console.log(
-        JSON.stringify(
-          { claudeSessionId, firstRun, resumed: await statuses(page, resumed.id), past: past[0], desktopCalls: calls },
-          null,
-          2,
-        ),
-      );
+      console.log(JSON.stringify({ claudeSessionId, firstRun, desktopCalls: calls }, null, 2));
     } finally {
       await app.close();
       rmSync(userData, { recursive: true, force: true });

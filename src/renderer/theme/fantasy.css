@@ -5,7 +5,7 @@
 @import '@fontsource/im-fell-english/latin-400-italic.css';
 
 /*
- * Fantasy: a bound book. The chrome (sidebar, terminal) is tooled leather with gilt type; the page the views sit on
+ * Fantasy: a bound book. The chrome (top bar, terminal) is tooled leather with gilt type; the page the views sit on
  * is parchment with dark inks. Cinzel for headings, IM Fell English for text, a fleuron on section titles.
  * `to ([data-theme])` stops at a nested preview of another theme.
  */
@@ -88,12 +88,12 @@
     --kind-pr: #1f5e4a;
     --kind-issue: #8a4210;
 
-    /* light from the top left, a stain at the foot, and the page curving into the binding */
+    /* light from the top left, a stain at the foot, and the page curving under the top bar */
     background-color: var(--canvas);
     background-image:
       radial-gradient(ellipse at 18% 0%, #fff6dc80, transparent 55%),
       radial-gradient(ellipse at 85% 100%, #c9a96b38, transparent 60%);
-    box-shadow: inset 10px 0 14px -10px #00000059;
+    box-shadow: inset 0 10px 14px -10px #00000059;
   }
 
   [data-surface='chrome'] {

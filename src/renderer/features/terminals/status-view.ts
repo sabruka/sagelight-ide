@@ -1,7 +1,7 @@
 import type { SessionStatus } from '@shared/domain';
 
 export interface StatusView {
-  /** Short text for the session row. */
+  /** Short text for the session's tab tooltip. */
   label: string;
   /** Tailwind classes for the status dot. */
   dot: string;

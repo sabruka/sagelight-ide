@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { TerminalPanel } from './features/terminals/TerminalPanel';
 import { BottomPanel } from './shell/BottomPanel';
 import { viewForKey, type ViewId } from './shell/navigation';
-import { Sidebar } from './shell/Sidebar';
+import { TopBar } from './shell/TopBar';
 import { VIEWS } from './shell/views';
 import { useThemeFromSettings } from './theme/current-theme';
 
@@ -23,16 +23,14 @@ export function App() {
   }, []);
 
   return (
-    <div className="flex h-full bg-canvas text-ui text-fg">
-      <Sidebar active={active} onSelect={setActive} />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <main data-surface="page" className="flex min-h-0 flex-1 flex-col">
-          <ActiveView navigate={setActive} />
-        </main>
-        <BottomPanel title="Terminal">
-          <TerminalPanel />
-        </BottomPanel>
-      </div>
+    <div className="flex h-full flex-col bg-canvas text-ui text-fg">
+      <TopBar active={active} onSelect={setActive} />
+      <main data-surface="page" className="flex min-h-0 flex-1 flex-col">
+        <ActiveView navigate={setActive} />
+      </main>
+      <BottomPanel title="Terminal">
+        <TerminalPanel />
+      </BottomPanel>
     </div>
   );
 }

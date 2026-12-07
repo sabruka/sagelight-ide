@@ -1,3 +1,4 @@
+/** The top bar tabs, in order. Cmd/Ctrl+digit opens the tab at that position. */
 export const VIEW_IDS = ['intake', 'settings'] as const;
 export type ViewId = (typeof VIEW_IDS)[number];
 

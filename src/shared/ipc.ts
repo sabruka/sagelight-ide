@@ -10,7 +10,6 @@ import type {
   ItemId,
   MergeMethod,
   Prerequisite,
-  PastSession,
   SettingsPatch,
   TerminalEvent,
   TerminalId,
@@ -60,9 +59,7 @@ export interface TerminalsApi {
   openItemInClaude(input: { itemId: ItemId; cols: number; rows: number }): Promise<TerminalSession | null>;
   /** Gives an item to a Claude session that works on its own. review / fix-checks run in a fresh git worktree. */
   handoff(input: { itemId: ItemId; kind: HandoffKind; cols: number; rows: number }): Promise<TerminalSession | null>;
-  resume(input: { claudeSessionId: string; cols: number; rows: number }): Promise<TerminalSession>;
   list(): Promise<readonly TerminalSession[]>;
-  listPast(): Promise<readonly PastSession[]>;
   write(id: TerminalId, data: string): void;
   resize(id: TerminalId, cols: number, rows: number): void;
   kill(id: TerminalId): Promise<void>;
@@ -111,9 +108,7 @@ export const IPC = {
     spawn: 'terminals:spawn',
     openItemInClaude: 'terminals:openItemInClaude',
     handoff: 'terminals:handoff',
-    resume: 'terminals:resume',
     list: 'terminals:list',
-    listPast: 'terminals:listPast',
     write: 'terminals:write', // fire-and-forget
     resize: 'terminals:resize', // fire-and-forget
     kill: 'terminals:kill',

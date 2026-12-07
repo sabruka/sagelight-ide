@@ -17,7 +17,7 @@ test.afterAll(async () => {
   rmSync(userData, { recursive: true, force: true });
 });
 
-test('renders the sidebar and exposes every API area', async () => {
+test('renders the top bar and exposes every API area', async () => {
   const page = await app.firstWindow();
 
   const nav = page.getByRole('navigation', { name: 'Primary' });
