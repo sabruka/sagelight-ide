@@ -87,7 +87,7 @@ export function compose(): Composition {
           executablePath: claudeExecutablePath,
           onUsage: (u) =>
             console.info(
-              `[claude] ${u.model}: ${u.durationMs} ms, $${u.costUsd.toFixed(2)}, ${u.turns} turns, denied: ${u.deniedTools.join(', ') || 'none'}`,
+              `[claude] ${u.model}: ${u.durationMs} ms, $${u.costUsd.toFixed(2)} at API prices, ${u.turns} turns, denied: ${u.deniedTools.join(', ') || 'none'}`,
             ),
         });
   const claude = { runner, catalog: agentCatalog, settings, clock };
