@@ -1,0 +1,317 @@
+// The imperative shell around the inbox reducer: runs sources and ranking, persists what changed, publishes
+// snapshots, and runs the snooze and auto-refresh timers. All inbox logic lives in inbox-state.ts.
+
+import { randomUUID } from 'node:crypto';
+import type {
+  BumpDirection,
+  FeedbackId,
+  InboxItem,
+  InboxSnapshot,
+  IsoDate,
+  ItemId,
+  PriorityFeedback,
+} from '@shared/domain';
+import {
+  bumpFeedback,
+  displayOrder,
+  initialState,
+  rankingInput,
+  reduce,
+  toSnapshot,
+  toStoredRefresh,
+  type AutoRefresh,
+  type InboxEvent,
+  type InboxState,
+  type RefreshKind,
+  type SourceOutcome,
+} from './inbox-state';
+import { toIsoDate } from './metadata';
+import {
+  SourceNeedsSetupError,
+  type Clock,
+  type FeedbackStore,
+  type InboxRepository,
+  type ItemLookup,
+  type ItemSource,
+  type ItemStateStore,
+  type Prioritizer,
+  type RankingResult,
+} from './ports';
+
+export interface RegisteredSource {
+  source: ItemSource;
+  /** `free` sources make no model calls and run on the frequent auto-refresh; `claude` ones only on a full refresh. */
+  cost: 'free' | 'claude';
+}
+
+export interface Timers {
+  /** Runs `run` every `ms` until the returned function is called. */
+  every(ms: number, run: () => void): () => void;
+}
+
+export interface InboxServiceDeps {
+  sources: readonly RegisteredSource[];
+  prioritizer: Prioritizer;
+  /** Used when `prioritizer` fails or times out. */
+  fallback: Prioritizer;
+  repository: InboxRepository;
+  feedbackStore: FeedbackStore;
+  itemStateStore: ItemStateStore;
+  clock: Clock;
+  publish: (snapshot: InboxSnapshot) => void;
+  autoRefresh: AutoRefresh;
+  newId?: () => string;
+  timers?: Timers;
+  sourceTimeoutMs?: number;
+  rankingTimeoutMs?: number;
+}
+
+export class UnknownItemError extends Error {
+  override readonly name = 'UnknownItemError';
+}
+
+const MINUTE_MS = 60_000;
+
+export const intervalTimers: Timers = {
+  every(ms, run) {
+    const handle = setInterval(run, ms);
+    return () => clearInterval(handle);
+  },
+};
+
+const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+export class InboxService implements ItemLookup {
+  private state: InboxState;
+  private running: { kind: RefreshKind; done: Promise<void> } | null = null;
+  private queuedFull: Promise<void> | null = null;
+  private readonly lifetime = new AbortController();
+  private cancelAutoRefresh: Array<() => void> = [];
+  private cancelSnoozeTick: () => void = () => {};
+
+  constructor(private readonly deps: InboxServiceDeps) {
+    this.state = initialState({
+      refresh: deps.repository.loadLatestRefresh(),
+      displayOrder: deps.repository.loadDisplayOrder(),
+      visibility: deps.itemStateStore.all(),
+      feedback: deps.feedbackStore.list(),
+      autoRefresh: deps.autoRefresh,
+    });
+  }
+
+  /** Starts the timers and, when free auto-refresh is on, a free refresh so GitHub is current at launch. */
+  start(): void {
+    this.cancelSnoozeTick = this.timers.every(MINUTE_MS, () =>
+      this.dispatch({ type: 'snoozes-expired', at: this.now() }),
+    );
+    this.scheduleAutoRefresh();
+    if (this.state.autoRefresh.free !== null) this.refreshInBackground('free');
+  }
+
+  dispose(): void {
+    this.lifetime.abort(new Error('Sagelight is quitting'));
+    this.cancelSnoozeTick();
+    for (const cancel of this.cancelAutoRefresh) cancel();
+  }
+
+  snapshot(): InboxSnapshot {
+    return toSnapshot(this.state, this.now());
+  }
+
+  get(itemId: ItemId): InboxItem | null {
+    return this.state.list.find((row) => row.item.id === itemId)?.item ?? null;
+  }
+
+  /** Newest first. */
+  feedback(): readonly PriorityFeedback[] {
+    return this.state.feedback;
+  }
+
+  /**
+   * Resolves when the refresh finishes. Joins a refresh already running; a full refresh asked for during a free
+   * one runs right after it.
+   */
+  refresh(kind: RefreshKind = 'full'): Promise<void> {
+    const running = this.running;
+    if (running) {
+      if (kind === 'free' || running.kind === 'full') return running.done;
+      this.queuedFull ??= running.done
+        .catch(() => undefined)
+        .then(() => {
+          this.queuedFull = null;
+          return this.refresh('full');
+        });
+      return this.queuedFull;
+    }
+    const done = this.runRefresh(kind).finally(() => {
+      this.running = null;
+    });
+    this.running = { kind, done };
+    return done;
+  }
+
+  bump(input: { itemId: ItemId; direction: BumpDirection; reason: string; toEdge: boolean }): void {
+    const item = this.require(input.itemId);
+    const at = this.now();
+    const feedback = bumpFeedback(item, input.direction, input.reason, this.newId(), at);
+    this.dispatch({ type: 'bumped', feedback, toEdge: input.toEdge, at });
+  }
+
+  /** A park with a reason also records `down` feedback, so the prioritizer learns from it. */
+  park(itemId: ItemId, reason: string | null): void {
+    const item = this.require(itemId);
+    const at = this.now();
+    const feedback = reason ? bumpFeedback(item, 'down', reason, this.newId(), at) : null;
+    this.dispatch({ type: 'parked', itemId, reason, feedback, at });
+  }
+
+  snooze(itemId: ItemId, until: IsoDate): void {
+    this.require(itemId);
+    this.dispatch({ type: 'snoozed', itemId, until, at: this.now() });
+  }
+
+  restore(itemId: ItemId): void {
+    this.dispatch({ type: 'restored', itemId, at: this.now() });
+  }
+
+  setFeedbackActive(id: FeedbackId, active: boolean): void {
+    this.dispatch({ type: 'feedback-toggled', id, active, at: this.now() });
+  }
+
+  removeFeedback(id: FeedbackId): void {
+    this.dispatch({ type: 'feedback-removed', id, at: this.now() });
+  }
+
+  settingsChanged(autoRefresh: AutoRefresh): void {
+    this.dispatch({ type: 'settings-changed', autoRefresh, at: this.now() });
+  }
+
+  private async runRefresh(kind: RefreshKind): Promise<void> {
+    const sources = this.deps.sources.filter((s) => kind === 'full' || s.cost === 'free').map((s) => s.source);
+    this.dispatch({ type: 'refresh-started', kind, sourceIds: sources.map((s) => s.id), at: this.now() });
+    await Promise.all(
+      sources.map(async (source) => {
+        const outcome = await this.fetchFrom(source);
+        this.dispatch({ type: 'source-finished', sourceId: source.id, outcome, at: this.now() });
+      }),
+    );
+    if (this.lifetime.signal.aborted) return;
+    if (kind === 'free') return this.dispatch({ type: 'refresh-finished', at: this.now() });
+    const { result, notice } = await this.rank();
+    this.dispatch({ type: 'ranking-applied', result, notice, at: this.now() });
+  }
+
+  private async fetchFrom(source: ItemSource): Promise<SourceOutcome> {
+    const timeoutMs = this.deps.sourceTimeoutMs ?? 90_000;
+    try {
+      const items = await this.withTimeout((signal) => source.fetch(signal), timeoutMs);
+      return { type: 'ok', items };
+    } catch (error) {
+      if (error instanceof SourceNeedsSetupError) return { type: 'needs-setup', hint: error.hint };
+      return { type: 'error', message: messageOf(error) };
+    }
+  }
+
+  private async rank(): Promise<{ result: RankingResult; notice: string | null }> {
+    const items = rankingInput(this.state, this.now());
+    const { feedback } = this.state;
+    const timeoutMs = this.deps.rankingTimeoutMs ?? 180_000;
+    try {
+      const result = await this.withTimeout((signal) => this.deps.prioritizer.rank(items, feedback, signal), timeoutMs);
+      return { result, notice: null };
+    } catch (error) {
+      const result = await this.deps.fallback.rank(items, feedback, this.lifetime.signal);
+      return { result, notice: `Claude ranking failed, so this is the heuristic order. ${messageOf(error)}` };
+    }
+  }
+
+  /**
+   * Runs `run` with a signal that aborts on timeout or quit, and stops waiting at that moment even if `run`
+   * ignores the signal, so a stuck call never hangs a refresh.
+   */
+  private async withTimeout<T>(run: (signal: AbortSignal) => Promise<T>, timeoutMs: number): Promise<T> {
+    const controller = new AbortController();
+    const stop = () => controller.abort(this.lifetime.signal.reason);
+    this.lifetime.signal.addEventListener('abort', stop, { once: true });
+    const timer = setTimeout(() => controller.abort(new Error(`Timed out after ${timeoutMs / 1000} s`)), timeoutMs);
+    const aborted = new Promise<never>((_, reject) => {
+      controller.signal.addEventListener('abort', () => reject(controller.signal.reason), { once: true });
+    });
+    try {
+      return await Promise.race([run(controller.signal), aborted]);
+    } finally {
+      clearTimeout(timer);
+      this.lifetime.signal.removeEventListener('abort', stop);
+    }
+  }
+
+  private dispatch(event: InboxEvent): void {
+    if (this.lifetime.signal.aborted) return;
+    const prev = this.state;
+    const next = reduce(prev, event);
+    if (next === prev) return;
+    this.state = next;
+    this.persist(prev, next, event.at);
+    this.deps.publish(toSnapshot(next, event.at));
+    if (next.autoRefresh !== prev.autoRefresh) this.scheduleAutoRefresh();
+  }
+
+  /** Writes only what changed between two states, so derived changes (a park returning, a snooze ending) persist too. */
+  private persist(prev: InboxState, next: InboxState, at: IsoDate): void {
+    const { repository, itemStateStore, feedbackStore } = this.deps;
+    if (prev.phase.state === 'running' && next.phase.state === 'idle') {
+      repository.saveRefresh(toStoredRefresh(next, next.lastRefreshedAt ?? at));
+    } else if (next.list !== prev.list && next.phase.state === 'idle' && next.lastRefreshedAt !== null) {
+      repository.saveDisplayOrder(displayOrder(next));
+    }
+
+    if (next.visibility !== prev.visibility) {
+      for (const [id, visibility] of next.visibility) {
+        if (prev.visibility.get(id) !== visibility) itemStateStore.set(id, visibility);
+      }
+      for (const id of prev.visibility.keys()) if (!next.visibility.has(id)) itemStateStore.clear(id);
+    }
+
+    if (next.feedback !== prev.feedback) {
+      const before = new Map(prev.feedback.map((f) => [f.id, f]));
+      const after = new Set(next.feedback.map((f) => f.id));
+      for (const f of next.feedback) {
+        const old = before.get(f.id);
+        if (!old) feedbackStore.add(f);
+        else if (old.active !== f.active) feedbackStore.setActive(f.id, f.active);
+      }
+      for (const id of before.keys()) if (!after.has(id)) feedbackStore.remove(id);
+    }
+  }
+
+  private scheduleAutoRefresh(): void {
+    for (const cancel of this.cancelAutoRefresh) cancel();
+    const { free, claude } = this.state.autoRefresh;
+    this.cancelAutoRefresh = [
+      ...(free === null ? [] : [this.timers.every(free * MINUTE_MS, () => this.refreshInBackground('free'))]),
+      ...(claude === null ? [] : [this.timers.every(claude * MINUTE_MS, () => this.refreshInBackground('full'))]),
+    ];
+  }
+
+  private refreshInBackground(kind: RefreshKind): void {
+    this.refresh(kind).catch((error: unknown) => console.error(`[inbox] ${kind} refresh failed`, error));
+  }
+
+  private require(itemId: ItemId): InboxItem {
+    const item = this.get(itemId);
+    if (!item) throw new UnknownItemError(`No inbox item ${itemId}`);
+    return item;
+  }
+
+  private get timers(): Timers {
+    return this.deps.timers ?? intervalTimers;
+  }
+
+  private now(): IsoDate {
+    return toIsoDate(this.deps.clock.now());
+  }
+
+  private newId(): FeedbackId {
+    return (this.deps.newId ?? randomUUID)() as FeedbackId;
+  }
+}
