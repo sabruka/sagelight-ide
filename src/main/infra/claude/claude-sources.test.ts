@@ -149,6 +149,8 @@ const dm = {
   onCall: false,
   mention: false,
   reviewRequest: false,
+  ownerInThread: false,
+  answeredByOthers: false,
 };
 const threadReply = {
   ...dm,
@@ -293,6 +295,35 @@ describe('ClaudeSlackSource', () => {
       ]);
     });
 
+    it('keeps an answered review-channel request only when it mentions the owner or the owner took part in its thread', async () => {
+      const answered = { ...request, answeredByOthers: true };
+
+      expect(
+        await flagged(
+          answered,
+          { ...answered, ts: '1765000301.000400', sender: 'Ira', ownerInThread: true },
+          { ...answered, ts: '1765000302.000400', sender: 'Max', mention: true },
+          { ...request, ts: '1765000303.000400', sender: 'Uma' },
+          { ...dm, reviewRequest: true, answeredByOthers: true },
+        ),
+      ).toEqual([
+        ['Ira', true],
+        ['Max', true],
+        ['Uma', true],
+        ['Dana', true],
+      ]);
+    });
+
+    it('asks only for review requests that mention the owner, involve the owner, or nobody has answered', async () => {
+      const runner = fakeRunner({ workspaceUrl: null, messages: [] });
+
+      await new ClaudeSlackSource(deps(runner, fakeCatalog(), support)).fetch(signal);
+
+      expect(runner.queries[0]?.prompt).toContain(
+        'it @mentions the owner, the owner posted earlier in its thread, or nobody else has answered it yet',
+      );
+    });
+
     it('asks for review requests in the configured channels, thread replies included, in the same run', async () => {
       const runner = fakeRunner({ workspaceUrl: null, messages: [] });
 
@@ -302,7 +333,7 @@ describe('ClaudeSlackSource', () => {
       const prompt = runner.queries[0]?.prompt;
       expect(prompt).toContain('in #invented-reviews, C0INVENTED5 that ask for a review of a PR, doc, spike or design');
       expect(prompt).toContain('slack_read_thread');
-      expect(prompt).toContain('Report the request itself, even when it is a reply.');
+      expect(prompt).toContain('Report the request itself, even when it is a reply');
       expect(prompt).toContain('nor reacted to');
     });
 
