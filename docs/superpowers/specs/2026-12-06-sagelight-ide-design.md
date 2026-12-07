@@ -272,6 +272,7 @@ Filters across the top of the inbox: kind (Jira / Slack / GitHub), horizon (shor
 - `electron-builder` targets: macOS `.dmg` (arm64 + x64), Windows NSIS `.exe` (x64), Linux AppImage + `.deb` (x64).
 - **No CI pipelines** (owner's call: they cost money). Distribution is local: `make publish` on the owner's Mac builds every installer into `dist/`. macOS builds natively. Windows is cross-built from macOS using the bundled win32 prebuilds and no Wine. Linux builds inside a local Docker container, because node-pty ships no Linux prebuild. `make check` runs typecheck, lint and tests locally.
 - Runtime prerequisites: none for the app itself. Claude features need Claude Code logged in (or an API key in Settings); GitHub needs `gh` logged in. Settings shows a prerequisites checklist with fix-it hints.
+- App icon: `node scripts/render-icon.mjs` renders the owner's glyph (`resources/icon.svg`) on a light sage plate into `build/icon.png` (electron-builder makes the `.icns` and `.ico`) and `resources/icon.png` (the Dock in dev runs, the window on Windows and Linux).
 - Later (not v1): code signing, macOS notarization, `electron-updater` auto-update.
 
 ## 10. Decided by the owner
@@ -286,6 +287,7 @@ Filters across the top of the inbox: kind (Jira / Slack / GitHub), horizon (shor
 - Feature set: sessions with status, hand-offs, alerts, park, ready-to-pick-up, free auto-refresh. Ship it is deferred to v2 (builder's call while the owner's answer is pending).
 - Merge PRs from Sagelight, and list the approvers on approved PRs (asked 2026-12-07).
 - Focus modes (Features, Support, On-Call) with the owner's open PRs next, oldest first; on-call Slack channels and team alerts from Datadog and Sentry, set in Settings (asked 2026-12-07, §6.14).
+- The owner's glyph as the app icon, and an Orchid theme, purple and green and easy on the eyes, beside Default, Fantasy and Future (asked 2026-12-07).
 
 ## 11. Builder's calls (owner may override)
 

@@ -61,7 +61,7 @@ const THEME_VIEWS = {
     await page.getByRole('list', { name: 'Agents' }).waitFor();
   },
 };
-for (const theme of ['default', 'fantasy', 'future']) {
+for (const theme of ['default', 'fantasy', 'future', 'orchid']) {
   for (const [view, arrange] of Object.entries(THEME_VIEWS)) {
     SHOTS[`themes/${theme}-${view}`] = async (page) => {
       await pickTheme(page, theme);
