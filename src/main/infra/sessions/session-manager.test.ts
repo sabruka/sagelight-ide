@@ -175,7 +175,7 @@ describe('SessionManager', () => {
 
   it('returns null when the owner cancels the folder picker', async () => {
     const { manager, launches } = setup();
-    expect(await manager.openItemInClaude({ itemId: 'jira:X-1' as ItemId, cols: 80, rows: 24 })).toBeNull();
+    expect(await manager.pickUp({ itemId: 'jira:X-1' as ItemId, cols: 80, rows: 24 })).toBeNull();
     expect(launches).toEqual([]);
   });
 

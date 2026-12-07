@@ -5,37 +5,30 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { HandoffKind, IntakeItem, TerminalId } from '@shared/domain';
 
-/** Why a Claude session starts on an item: the owner opened it, or handed it off. */
-export type ItemPurpose = 'open' | HandoffKind;
-
 const NO_EXTERNAL_WRITES = 'Do not commit, push, or post anything (no PR comments, reviews or messages).';
 
-const TASKS: Record<ItemPurpose, { label: string; task: string }> = {
-  open: {
-    label: 'Open',
-    task: 'The owner opened this item to work on it with you. Summarize what it asks in a few lines, then wait for direction.',
-  },
+const TASKS: Record<HandoffKind, { label: string; task: string }> = {
   investigate: {
     label: 'Investigate',
     task: `Investigate this item in the current folder and report your findings: what is going on, where in the code, and what you would do next. Editing tools are disabled; do not change files. ${NO_EXTERNAL_WRITES}`,
   },
 };
 
-export const purposeLabel = (purpose: ItemPurpose): string => TASKS[purpose].label;
+export const handoffLabel = (kind: HandoffKind): string => TASKS[kind].label;
 
-export function renderBrief(item: IntakeItem, purpose: ItemPurpose): string {
+export function renderBrief(item: IntakeItem, kind: HandoffKind): string {
   const details = Object.entries(item.metadata)
     .filter(([, value]) => value !== null && value !== '')
     .map(([key, value]) => `- ${key}: ${String(value)}`);
   return [
-    `# ${TASKS[purpose].label}: ${item.title}`,
+    `# ${TASKS[kind].label}: ${item.title}`,
     '',
     `Link: ${item.url}`,
     `Source: ${item.sourceId} ${item.kind} ${item.externalId}`,
     '',
     '## Task',
     '',
-    TASKS[purpose].task,
+    TASKS[kind].task,
     '',
     '## Item',
     '',

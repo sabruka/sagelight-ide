@@ -6,7 +6,7 @@ import { Kbd } from '../../ui/Kbd';
 import { Menu, type MenuItem } from '../../ui/Menu';
 import { Popover } from '../../ui/Popover';
 import { formatWhen } from '../../ui/time';
-import { availableHandoffs, HANDOFFS } from './handoffs';
+import { availableHandoffs, HANDOFFS } from './item-sessions';
 import { titleWithShortcut } from './keymap';
 import {
   confirmQuestion,

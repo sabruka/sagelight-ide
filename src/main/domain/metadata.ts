@@ -34,6 +34,9 @@ export type GithubIssueMetadata = {
   comments: number;
 };
 
+/** A Jira issue key as Jira writes it, such as PLAT-482. */
+export const JIRA_KEY = /^[A-Z][A-Z0-9_]*-\d+$/;
+
 export type JiraMetadata = {
   key: string;
   status: string;

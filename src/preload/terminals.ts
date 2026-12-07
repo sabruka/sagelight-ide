@@ -4,7 +4,7 @@ import { subscribe } from './subscribe';
 
 export const terminals: TerminalsApi = {
   spawn: (input) => ipcRenderer.invoke(IPC.terminals.spawn, input),
-  openItemInClaude: (input) => ipcRenderer.invoke(IPC.terminals.openItemInClaude, input),
+  pickUp: (input) => ipcRenderer.invoke(IPC.terminals.pickUp, input),
   handoff: (input) => ipcRenderer.invoke(IPC.terminals.handoff, input),
   list: () => ipcRenderer.invoke(IPC.terminals.list),
   write: (id, data) => ipcRenderer.send(IPC.terminals.write, id, data),

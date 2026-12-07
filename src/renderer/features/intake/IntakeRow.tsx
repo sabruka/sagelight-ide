@@ -5,6 +5,7 @@ import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
 import { InlineError } from '../../ui/InlineError';
 import { formatRelative } from '../../ui/time';
+import { availableHandoffs, offersStart } from './item-sessions';
 import { titleWithShortcut } from './keymap';
 import { offersMerge, type PullRequestAction } from './merge';
 import { approversLabel, isReadyToPickUp, metadataHighlights, readApprovers } from './metadata';
@@ -184,14 +185,16 @@ export function IntakeRow({ entry, selected, expanded, panel, busy, notice, now,
                 onClose={actions.closePanel}
                 onSnooze={(until) => actions.snooze(entry, until)}
               />
-              <HandoffMenu
-                item={item}
-                open={panel?.kind === 'handoff'}
-                disabled={busy}
-                onToggle={() => toggle({ kind: 'handoff' })}
-                onClose={actions.closePanel}
-                onHandoff={(kind) => actions.handoff(entry, kind)}
-              />
+              {availableHandoffs(item).length > 0 && (
+                <HandoffMenu
+                  item={item}
+                  open={panel?.kind === 'handoff'}
+                  disabled={busy}
+                  onToggle={() => toggle({ kind: 'handoff' })}
+                  onClose={actions.closePanel}
+                  onHandoff={(kind) => actions.handoff(entry, kind)}
+                />
+              )}
               {offersMerge(item) && (
                 <MergeMenu
                   item={item}
@@ -204,15 +207,17 @@ export function IntakeRow({ entry, selected, expanded, panel, busy, notice, now,
               )}
             </>
           )}
-          <Button
-            icon="play"
-            title={titleWithShortcut('start')}
-            disabled={busy}
-            onClick={() => actions.start(entry)}
-            className="ml-1"
-          >
-            Start
-          </Button>
+          {offersStart(item) && (
+            <Button
+              icon="play"
+              title={`${titleWithShortcut('start')}: pick up ${item.externalId}`}
+              disabled={busy}
+              onClick={() => actions.start(entry)}
+              className="ml-1"
+            >
+              Start
+            </Button>
+          )}
           <Button
             variant="ghost"
             icon="external"

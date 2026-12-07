@@ -11,7 +11,7 @@ import type {
 } from '@shared/domain';
 import type { SpawnSpec, TerminalHost } from '../../domain/ports';
 import { CLAUDE_FLAGS } from '../handoff/claude-flags';
-import type { ItemLauncher } from '../handoff/item-launcher';
+import type { ItemLauncher, ItemPurpose } from '../handoff/item-launcher';
 import type { PtyHost, PtyProcess } from '../pty/node-pty-host';
 import { planLaunch, titleFor, type LaunchContext } from './launch';
 import type { PastSessionsStore } from './past-sessions';
@@ -74,9 +74,9 @@ export class SessionManager implements TerminalHost {
     });
   }
 
-  /** Null when the owner cancels the folder picker. */
-  async openItemInClaude(input: { itemId: ItemId; cols: number; rows: number }): Promise<TerminalSession | null> {
-    return this.startOnItem(input, 'open');
+  /** Runs the owner's pick-up skill on a Jira ticket. Null when the owner cancels the folder picker. */
+  async pickUp(input: { itemId: ItemId; cols: number; rows: number }): Promise<TerminalSession | null> {
+    return this.startOnItem(input, 'pick-up');
   }
 
   /** Null when the owner cancels the folder picker. */
@@ -107,7 +107,7 @@ export class SessionManager implements TerminalHost {
       rows: input.rows,
       itemId: past.itemId,
       handoff: past.handoff,
-      claudeArgs: CLAUDE_FLAGS[past.handoff ?? 'open'],
+      claudeArgs: past.itemId === null ? [] : CLAUDE_FLAGS[past.handoff ?? 'pick-up'],
     });
   }
 
@@ -166,7 +166,7 @@ export class SessionManager implements TerminalHost {
 
   private async startOnItem(
     input: { itemId: ItemId; cols: number; rows: number },
-    purpose: 'open' | HandoffKind,
+    purpose: ItemPurpose,
   ): Promise<TerminalSession | null> {
     const id = this.deps.newId();
     const launch = await this.deps.items.prepare(id, input.itemId, purpose);
