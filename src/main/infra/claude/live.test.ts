@@ -68,7 +68,8 @@ describe.skipIf(process.env.SAGELIGHT_LIVE !== '1')('live Claude run', () => {
     const items = await new ClaudeJiraSource(deps).fetch(signal);
     report('jira', items, usage.slice(before));
     const ready = items.filter((i) => i.metadata.assignment === 'unassigned').length;
-    print(`jira: ${items.length - ready} assigned, ${ready} ready to pick up`);
+    const sprint = items.filter((i) => i.metadata.assignment === 'assigned' && i.metadata.sprint !== null).length;
+    print(`jira: ${items.length - ready} assigned (${sprint} in the open sprint), ${ready} ready to pick up`);
     expectContractItems('jira', items);
     found.push(...items);
   });

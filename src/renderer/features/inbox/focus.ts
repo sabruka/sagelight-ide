@@ -17,10 +17,19 @@ interface Rule {
 const inSprint = ({ item }: InboxEntry) =>
   item.kind === 'jira' && typeof item.metadata.sprint === 'string' && item.metadata.sprint !== '';
 
+/** Jira statuses that mean work has not started. Any other status (In Progress, In Review, QA, Blocked) has. */
+const NOT_STARTED = new Set(['to do', 'todo', 'backlog', 'open', 'new', 'ready', 'selected for development']);
+
+const started = ({ item }: InboxEntry) =>
+  typeof item.metadata.status === 'string' && !NOT_STARTED.has(item.metadata.status.trim().toLowerCase());
+
+/** Features tiers: sprint work under way, then sprint work not started, then everything else. */
+const featureTier = (entry: InboxEntry): number => (inSprint(entry) ? (started(entry) ? 0 : 1) : 2);
+
 const RULES: Readonly<Record<FocusId, Rule>> = {
   features: {
     matches: ({ item }) => item.kind === 'jira' || item.kind === 'github-issue',
-    order: (entries) => [...entries.filter(inSprint), ...entries.filter((entry) => !inSprint(entry))],
+    order: (entries) => entries.toSorted((a, b) => featureTier(a) - featureTier(b)),
   },
   support: {
     matches: ({ item }) => item.kind === 'github-pr' && item.metadata.role === 'review-requested',

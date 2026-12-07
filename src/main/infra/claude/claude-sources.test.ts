@@ -32,13 +32,13 @@ const readyIssue = {
 
 describe('ClaudeJiraSource', () => {
   it('meets the ItemSource contract', async () => {
-    const source = new ClaudeJiraSource(deps(fakeRunner({ issues: [assignedIssue, readyIssue] })));
+    const source = new ClaudeJiraSource(deps(fakeRunner({ issues: [assignedIssue, readyIssue], sprintKeys: [] })));
 
     expectContractItems('jira', await source.fetch(signal));
   });
 
   it('builds the URL and workspace key itself and marks ready-to-pick-up tickets', async () => {
-    const source = new ClaudeJiraSource(deps(fakeRunner({ issues: [assignedIssue, readyIssue] })));
+    const source = new ClaudeJiraSource(deps(fakeRunner({ issues: [assignedIssue, readyIssue], sprintKeys: [] })));
 
     const [assigned, ready] = await source.fetch(signal);
 
@@ -55,7 +55,7 @@ describe('ClaudeJiraSource', () => {
   it('keeps at most 10 ready-to-pick-up tickets, in the order given, and every assigned one', async () => {
     const ready = Array.from({ length: 12 }, (_, n) => ({ ...readyIssue, key: `OPS-${n + 1}` }));
     const assigned = Array.from({ length: 12 }, (_, n) => ({ ...assignedIssue, key: `PLAT-${n + 1}` }));
-    const source = new ClaudeJiraSource(deps(fakeRunner({ issues: [...ready, ...assigned] })));
+    const source = new ClaudeJiraSource(deps(fakeRunner({ issues: [...ready, ...assigned], sprintKeys: [] })));
 
     const items = await source.fetch(signal);
 
@@ -66,7 +66,7 @@ describe('ClaudeJiraSource', () => {
   });
 
   it('asks with the jira-scout prompt, its tools, the fetch model and today’s date', async () => {
-    const runner = fakeRunner({ issues: [] });
+    const runner = fakeRunner({ issues: [], sprintKeys: [] });
 
     await new ClaudeJiraSource(deps(runner)).fetch(signal);
 
@@ -79,11 +79,40 @@ describe('ClaudeJiraSource', () => {
     });
     expect(runner.queries[0]?.prompt).toContain('Ready to pick up');
     expect(runner.queries[0]?.prompt).toContain('at most 10');
+    expect(runner.queries[0]?.prompt).toContain(
+      'run the JQL `assignee = currentUser() AND sprint in openSprints() AND resolution = Unresolved`',
+    );
+  });
+
+  it('takes sprint membership from the open-sprint query, not from what the model read on each issue', async () => {
+    const missed = { ...assignedIssue, key: 'PLAT-201', sprint: null };
+    const closedSprint = { ...assignedIssue, key: 'PLAT-202', sprint: 'Invented Sprint 30' };
+    const named = { ...assignedIssue, key: 'PLAT-203' };
+    const ready = { ...readyIssue, key: 'PLAT-204', sprint: null };
+    const answer = { issues: [missed, closedSprint, named, ready], sprintKeys: ['PLAT-201', 'PLAT-203'] };
+
+    const items = await new ClaudeJiraSource(deps(fakeRunner(answer))).fetch(signal);
+
+    expect(items.map((item) => [item.externalId, item.metadata.sprint])).toEqual([
+      ['PLAT-201', 'Open sprint'],
+      ['PLAT-202', null],
+      ['PLAT-203', 'Invented Sprint 42'],
+      ['PLAT-204', 'Open sprint'],
+    ]);
+  });
+
+  it('retries when the answer leaves out the open-sprint keys', async () => {
+    const runner = fakeRunner({ issues: [assignedIssue] }, { issues: [assignedIssue], sprintKeys: ['PLAT-101'] });
+
+    const [item] = await new ClaudeJiraSource(deps(runner)).fetch(signal);
+
+    expect(item?.metadata.sprint).toBe('Invented Sprint 42');
+    expect(runner.queries[1]?.prompt).toContain('sprintKeys');
   });
 
   it('retries once with the validation error, then succeeds', async () => {
-    const invented = { issues: [{ ...assignedIssue, key: 'not a key' }] };
-    const runner = fakeRunner(invented, { issues: [assignedIssue] });
+    const invented = { issues: [{ ...assignedIssue, key: 'not a key' }], sprintKeys: [] };
+    const runner = fakeRunner(invented, { issues: [assignedIssue], sprintKeys: [] });
 
     const items = await new ClaudeJiraSource(deps(runner)).fetch(signal);
 
