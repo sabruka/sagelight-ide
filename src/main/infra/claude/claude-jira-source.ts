@@ -31,7 +31,15 @@ const issueSchema = z.object({
   assignment: z.enum(['assigned', 'unassigned']),
 });
 
-const outputSchema = z.object({ issues: z.array(issueSchema) });
+/** The query whose result decides sprint membership: an issue's own sprint field also lists closed sprints. */
+const OPEN_SPRINT_JQL = 'assignee = currentUser() AND sprint in openSprints() AND resolution = Unresolved';
+
+const outputSchema = z.object({
+  issues: z.array(issueSchema),
+  sprintKeys: z
+    .array(issueSchema.shape.key)
+    .describe(`Every issue key the JQL \`${OPEN_SPRINT_JQL}\` returns, exactly as Jira returns them`),
+});
 
 /**
  * A sprint's first column can hold dozens of unassigned tickets (41 in the owner's live run, which took 87 s of the
@@ -46,14 +54,30 @@ Find the Jira work that needs the owner's attention, in two groups:
 1. Unresolved issues assigned to the owner. Set "assignment" to "assigned".
 2. Ready to pick up: unassigned issues in the first column (the "To Do" status category) of the owner's open sprint. Find that sprint from the owner's assigned issues (\`sprint in openSprints()\`), then search it, for example \`sprint = <id> AND assignee is EMPTY AND statusCategory = "To Do"\`. Set "assignment" to "unassigned". List at most ${READY_LIMIT}, highest priority first. Skip this group when the owner has no open sprint.
 
+Then run the JQL \`${OPEN_SPRINT_JQL}\` and list every key it returns in "sprintKeys", even when you cannot see a sprint on the issue itself; an empty list when it returns nothing. Set an issue's "sprint" to the name of its open sprint when you know it, else null.
+
 For each issue give the key exactly as Jira returns it and the base URL of its site. Answer with the structured output only.`;
 
-function toItem(issue: z.infer<typeof issueSchema>): InboxItem {
+/** Shown when the sprint query found an issue but the model saw no sprint name. */
+const OPEN_SPRINT = 'Open sprint';
+
+type Issue = z.infer<typeof issueSchema>;
+
+/**
+ * Sprint membership from the query, not the issue's fields: an assigned issue is in the open sprint only when the
+ * query returned it. A ready-to-pick-up ticket was found in the open sprint, so it always is.
+ */
+function sprintOf(issue: Issue, sprintKeys: ReadonlySet<string>): string | null {
+  const inSprint = issue.assignment === 'unassigned' || sprintKeys.has(issue.key);
+  return inSprint ? issue.sprint || OPEN_SPRINT : null;
+}
+
+function toItem(issue: Issue, sprint: string | null): InboxItem {
   const metadata: JiraMetadata = {
     key: issue.key,
     status: issue.status,
     priority: issue.priority,
-    sprint: issue.sprint,
+    sprint,
     due: issue.due,
     assignment: issue.assignment,
   };
@@ -73,7 +97,10 @@ function toItem(issue: z.infer<typeof issueSchema>): InboxItem {
   };
 }
 
-/** Assigned unresolved issues plus "ready to pick up" tickets, through the owner's Atlassian connector. */
+/**
+ * Assigned unresolved issues plus "ready to pick up" tickets, through the owner's Atlassian connector, each marked
+ * with its open sprint when it is in one.
+ */
 export class ClaudeJiraSource implements ItemSource {
   readonly id = 'jira';
 
@@ -95,6 +122,8 @@ export class ClaudeJiraSource implements ItemSource {
     );
     const assigned = output.issues.filter((issue) => issue.assignment === 'assigned');
     const ready = output.issues.filter((issue) => issue.assignment === 'unassigned').slice(0, READY_LIMIT);
-    return [...new Map([...assigned, ...ready].map((issue) => [issue.key, toItem(issue)])).values()];
+    const sprintKeys = new Set(output.sprintKeys);
+    const items = [...assigned, ...ready].map((issue) => toItem(issue, sprintOf(issue, sprintKeys)));
+    return [...new Map(items.map((item) => [item.id, item])).values()];
   }
 }

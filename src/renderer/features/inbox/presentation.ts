@@ -88,7 +88,11 @@ interface GroupPresentation {
 }
 
 export const FOCUS_PRESENTATION: Record<FocusId, GroupPresentation & { icon: IconName }> = {
-  features: { label: 'Features', hint: 'Jira work and GitHub issues, sprint work first', icon: 'ticket' },
+  features: {
+    label: 'Features',
+    hint: 'Jira work and GitHub issues; sprint work first, in progress before to do',
+    icon: 'ticket',
+  },
   support: { label: 'Support', hint: 'PRs waiting on your review', icon: 'pull-request' },
   'on-call': { label: 'On-Call', hint: 'On-call channel questions and team alerts', icon: 'alert' },
 };

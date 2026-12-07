@@ -77,6 +77,22 @@ describe('focusGroups', () => {
     }
   });
 
+  it('Features orders sprint work in progress or review first, then sprint work not started, then the rest', () => {
+    const jira = (key: string, metadata: InboxEntry['item']['metadata']) => testEntry('jira', key, { metadata });
+    const otherTodo = jira('PLAT-10', { status: 'To Do', sprint: null });
+    const sprintTodo = jira('PLAT-11', { status: 'To Do', sprint: 'Sprint 48' });
+    const otherInProgress = jira('PLAT-12', { status: 'In Progress', sprint: null });
+    const inReview = jira('PLAT-13', { status: 'In Review', sprint: 'Sprint 48' });
+    const backlog = jira('PLAT-14', { status: 'Backlog', sprint: 'Sprint 48' });
+    const inProgress = jira('PLAT-15', { status: 'In Progress', sprint: 'Sprint 48' });
+    const ready = jira('PLAT-16', { status: 'To Do', sprint: 'Sprint 48', assignment: 'unassigned' });
+    const ranked = [otherTodo, sprintTodo, issue, otherInProgress, inReview, backlog, inProgress, ready];
+
+    expect(shape(focusGroups(ranked, ['features']))).toEqual([
+      ['features', ids(inReview, inProgress, sprintTodo, backlog, ready, otherTodo, issue, otherInProgress)],
+    ]);
+  });
+
   it('keeps display order inside a group, so ranking and bumps still decide it', () => {
     const second = testEntry('jira', 'PLAT-3', { metadata: { sprint: 'Sprint 48' } });
 
