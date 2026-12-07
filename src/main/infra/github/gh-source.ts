@@ -154,9 +154,17 @@ function base(node: PrNode | IssueNode, kind: 'github-pr' | 'github-issue', meta
   } satisfies InboxItem;
 }
 
-function pullRequest(node: PrNode, role: GithubPrMetadata['role']): InboxItem {
+/** `wott-pr-approver`, `Wott-PR-Approver` and `wott-pr-approver[bot]` name the same reviewer. */
+const reviewerKey = (login: string): string => login.toLowerCase().replace(/\[bot\]$/, '');
+
+function pullRequest(node: PrNode, role: GithubPrMetadata['role'], ignored: ReadonlySet<string>): InboxItem {
   const rollup = node.commits.nodes[0]?.commit.statusCheckRollup;
-  const approvedBy = approvers(node.latestOpinionatedReviews.nodes);
+  const latest = approvers(node.latestOpinionatedReviews.nodes);
+  const approvedBy = latest.filter((login) => !ignored.has(reviewerKey(login)));
+  const ignoredApprovers = latest.filter((login) => ignored.has(reviewerKey(login)));
+  const decision = node.reviewDecision ? REVIEW[node.reviewDecision]! : null;
+  // GitHub counted the ignored approvals; without them, nobody has approved yet.
+  const onlyIgnored = approvedBy.length === 0 && ignoredApprovers.length > 0;
   const { squashMergeAllowed, mergeCommitAllowed, rebaseMergeAllowed } = node.repository;
   const allowed: Record<MergeMethod, boolean> = {
     squash: squashMergeAllowed,
@@ -169,11 +177,12 @@ function pullRequest(node: PrNode, role: GithubPrMetadata['role']): InboxItem {
     role,
     author: node.author?.login ?? null,
     ci: rollup ? CI[rollup.state]! : null,
-    reviewDecision: node.reviewDecision ? REVIEW[node.reviewDecision]! : null,
+    reviewDecision: decision === 'approved' && onlyIgnored ? 'review-required' : decision,
     draft: node.isDraft,
     comments: node.comments.totalCount,
     approvedBy: approvedBy.join(','),
     approvals: approvedBy.length,
+    ignoredApprovers: ignoredApprovers.join(','),
     mergeState: node.mergeStateStatus.toLowerCase(),
     mergeMethods: MERGE_METHODS.filter((method) => allowed[method]).join(','),
     baseRef: node.baseRefName,
@@ -199,11 +208,22 @@ function setupHint(error: unknown): string | null {
   return null;
 }
 
+export interface GhSourceDeps {
+  exec?: Exec;
+  /** Logins whose approvals do not count (`settings.ignoredReviewers`), read on every fetch. */
+  ignoredReviewers?: () => readonly string[];
+}
+
 /** Review requests, the owner's open PRs (with CI, review and merge state) and issues assigned to the owner, via `gh`. */
 export class GhSource implements ItemSource {
   readonly id = 'github';
+  private readonly exec: Exec;
+  private readonly ignoredReviewers: () => readonly string[];
 
-  constructor(private readonly exec: Exec = execFileText) {}
+  constructor({ exec = execFileText, ignoredReviewers = () => [] }: GhSourceDeps = {}) {
+    this.exec = exec;
+    this.ignoredReviewers = ignoredReviewers;
+  }
 
   async fetch(signal: AbortSignal): Promise<InboxItem[]> {
     const args = ['api', 'graphql', '-f', `query=${QUERY}`];
@@ -218,9 +238,10 @@ export class GhSource implements ItemSource {
     const { data } = responseSchema.parse(JSON.parse(stdout));
     // Search lags a merge by a while, but `state` is live: a PR merged a moment ago leaves on this refresh.
     const open = (n: PrNode | null): n is PrNode => n?.state === 'OPEN';
+    const ignored = new Set(this.ignoredReviewers().map(reviewerKey));
     const items = [
-      ...data.reviewRequested.nodes.filter(open).map((n) => pullRequest(n, 'review-requested')),
-      ...data.authored.nodes.filter(open).map((n) => pullRequest(n, 'author')),
+      ...data.reviewRequested.nodes.filter(open).map((n) => pullRequest(n, 'review-requested', ignored)),
+      ...data.authored.nodes.filter(open).map((n) => pullRequest(n, 'author', ignored)),
       ...data.assigned.nodes.flatMap((n) => (n ? [issue(n)] : [])),
     ];
     return [...new Map(items.map((item) => [item.id, item])).values()];

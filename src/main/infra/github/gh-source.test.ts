@@ -15,7 +15,7 @@ const failing =
   async () => {
     throw error;
   };
-const fetch = (exec: Exec) => new GhSource(exec).fetch(new AbortController().signal);
+const fetch = (exec: Exec) => new GhSource({ exec }).fetch(new AbortController().signal);
 
 /** A response holding only the fixture's approved PR (acme/web#88), with `patch` applied. */
 function authoredPr(patch: Record<string, unknown>): string {
@@ -112,6 +112,61 @@ describe('GhSource', () => {
     expect(item?.metadata).toMatchObject({ approvedBy: 'ben,dee,eve', approvals: 3 });
   });
 
+  describe('ignored reviewers', () => {
+    const approvedBy = (...logins: string[]) =>
+      authoredPr({
+        reviewDecision: 'APPROVED',
+        latestOpinionatedReviews: {
+          nodes: logins.map((login) => ({ state: 'APPROVED', submittedAt: '2026-12-06T09:00:00Z', author: { login } })),
+        },
+      });
+    const fetchIgnoring = (stdout: string, ignoredReviewers: string[]) =>
+      new GhSource({ exec: replying(stdout), ignoredReviewers: () => ignoredReviewers }).fetch(
+        new AbortController().signal,
+      );
+
+    it('drops an ignored reviewer’s approval, and a PR only they approved is no longer approved', async () => {
+      const [item] = await fetchIgnoring(approvedBy('wott-pr-approver'), ['wott-pr-approver']);
+
+      expect(item?.metadata).toMatchObject({
+        approvedBy: '',
+        approvals: 0,
+        ignoredApprovers: 'wott-pr-approver',
+        reviewDecision: 'review-required',
+      });
+    });
+
+    it('keeps a PR approved when someone else approved it too', async () => {
+      const [item] = await fetchIgnoring(approvedBy('wott-pr-approver', 'jo-lee'), ['wott-pr-approver']);
+
+      expect(item?.metadata).toMatchObject({
+        approvedBy: 'jo-lee',
+        approvals: 1,
+        ignoredApprovers: 'wott-pr-approver',
+        reviewDecision: 'approved',
+      });
+    });
+
+    it('matches a login ignoring case and a [bot] suffix', async () => {
+      const [item] = await fetchIgnoring(approvedBy('Wott-PR-Approver[bot]', 'release-bot'), [
+        'wott-pr-approver',
+        'Release-Bot[bot]',
+      ]);
+
+      expect(item?.metadata).toMatchObject({
+        approvedBy: '',
+        ignoredApprovers: 'Wott-PR-Approver[bot],release-bot',
+        reviewDecision: 'review-required',
+      });
+    });
+
+    it('leaves GitHub’s decision alone when no ignored reviewer approved', async () => {
+      const [item] = await fetchIgnoring(approvedBy(), ['wott-pr-approver']);
+
+      expect(item?.metadata).toMatchObject({ approvedBy: '', ignoredApprovers: '', reviewDecision: 'approved' });
+    });
+  });
+
   it('lowercases every merge state GitHub reports', async () => {
     const states = ['CLEAN', 'BLOCKED', 'BEHIND', 'DIRTY', 'UNSTABLE', 'HAS_HOOKS', 'DRAFT', 'UNKNOWN'];
     const mapped = await Promise.all(
@@ -151,7 +206,7 @@ describe('GhSource', () => {
     const exec = vi.fn(replying(fixture));
     const signal = new AbortController().signal;
 
-    await new GhSource(exec).fetch(signal);
+    await new GhSource({ exec }).fetch(signal);
 
     expect(exec).toHaveBeenCalledOnce();
     const [file, args, options] = exec.mock.calls[0]!;

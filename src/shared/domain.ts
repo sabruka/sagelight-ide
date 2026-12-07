@@ -238,6 +238,11 @@ export interface AppSettings {
   /** Inbox groups the owner collapsed, in INBOX_GROUP_IDS order. */
   collapsedGroups: readonly InboxGroupId[];
   onCall: OnCallSettings;
+  /**
+   * GitHub logins whose approvals do not count, such as an auto-approver: a PR only they approved is not approved.
+   * Matched ignoring case and a `[bot]` suffix.
+   */
+  ignoredReviewers: readonly string[];
   /** Read-only view: whether an API key is stored in the keychain. */
   hasApiKey: boolean;
 }

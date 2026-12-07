@@ -1,7 +1,7 @@
-// Merging or closing a PR from the inbox: which methods a row offers, or why GitHub would refuse. Reads the PR
-// metadata keys `role`, `draft`, `mergeState`, `mergeMethods` and `baseRef`.
+// Merging or closing a PR from the inbox: which methods a row offers, or why it should not merge yet. Reads the PR
+// metadata keys `role`, `draft`, `approvedBy`, `ignoredApprovers`, `mergeState`, `mergeMethods` and `baseRef`.
 
-import { allowedMergeMethods, type InboxItem, type MergeMethod, type MetadataValue } from '@shared/domain';
+import { allowedMergeMethods, approvers, type InboxItem, type MergeMethod, type MetadataValue } from '@shared/domain';
 
 export type MergeAvailability = { methods: MergeMethod[] } | { blocked: string };
 
@@ -41,10 +41,23 @@ function blockedReason(state: MetadataValue | undefined, base: string): string |
   }
 }
 
+/**
+ * GitHub counts every approval, so it calls a PR clean that only ignored reviewers (`settings.ignoredReviewers`)
+ * approved. The owner wants a person's approval first.
+ */
+function needsRealApproval(metadata: InboxItem['metadata']): string | null {
+  const ignored = approvers(metadata.ignoredApprovers);
+  if (ignored.length === 0 || approvers(metadata.approvedBy).length > 0) return null;
+  return `Needs an approval from someone other than ${ignored.join(', ')}`;
+}
+
 export function mergeAvailability(item: InboxItem): MergeAvailability {
   if (!offersMerge(item)) return { blocked: 'Not a pull request' };
   // GitHub reports a draft as behind, dirty or unknown, so the draft flag decides first.
-  const blocked = item.metadata.draft === true ? 'Draft' : blockedReason(item.metadata.mergeState, baseOf(item));
+  const blocked =
+    item.metadata.draft === true
+      ? 'Draft'
+      : (needsRealApproval(item.metadata) ?? blockedReason(item.metadata.mergeState, baseOf(item)));
   if (blocked) return { blocked };
   const methods = allowedMergeMethods(item.metadata.mergeMethods);
   return methods.length > 0 ? { methods } : { blocked: UNKNOWN };

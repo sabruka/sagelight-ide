@@ -23,11 +23,11 @@ const minutes = z
   .min(1)
   .max(24 * 60);
 
-/** A Slack channel or team name as typed: trimmed, a leading `#` dropped. */
+/** A Slack channel, a team or a GitHub login as typed: trimmed, a leading `#` or `@` dropped. */
 const name = z
   .string()
   .trim()
-  .transform((value) => value.replace(/^#/, ''))
+  .transform((value) => value.replace(/^[#@]/, ''))
   .pipe(z.string().min(1));
 
 /** Distinct names, in the order given. */
@@ -50,6 +50,7 @@ const fields = {
     .array(z.enum(INBOX_GROUP_IDS))
     .transform((list) => INBOX_GROUP_IDS.filter((id) => list.includes(id))),
   onCall: z.object({ channels: names, teams: names }),
+  ignoredReviewers: names,
 };
 
 /** What the renderer may send to `settings.update`. */
@@ -68,6 +69,7 @@ const storedSchema = z.object({
   focus: fields.focus.catch([]),
   collapsedGroups: fields.collapsedGroups.catch([]),
   onCall: fields.onCall.catch({ channels: [...DEFAULT_SETTINGS.onCall.channels], teams: [] }),
+  ignoredReviewers: fields.ignoredReviewers.catch([...DEFAULT_SETTINGS.ignoredReviewers]),
 });
 
 type StoredSettings = Omit<AppSettings, 'hasApiKey'>;

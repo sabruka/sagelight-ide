@@ -134,3 +134,38 @@ test('someone else’s PR offers no close, and main refuses one asked for anyway
   expect(refused).toContain('acme/billing#412 is not your PR');
   expect(closes()).toEqual(['pr close https://github.com/acme/web/pull/91']);
 });
+
+test('ignoring every approver in Settings re-reads GitHub, and the PR is blocked from merge until a person approves', async () => {
+  const nav = page.getByRole('navigation', { name: 'Primary' });
+  const graphqlCalls = () => ghCalls().filter((call) => call.startsWith('api graphql')).length;
+  await nav.getByRole('button', { name: 'Settings' }).click();
+  const ignored = page.getByRole('region', { name: 'GitHub' }).getByRole('textbox', { name: 'Ignore reviews from' });
+  await expect(ignored).toHaveValue('wott-pr-approver');
+  const before = graphqlCalls();
+
+  await ignored.fill('wott-pr-approver, @alex-invented, robin-invented');
+  await ignored.press('Enter');
+
+  await expect(ignored).toHaveValue('wott-pr-approver, alex-invented, robin-invented');
+  expect((await page.evaluate(() => window.sagelight.settings.get())).ignoredReviewers).toEqual([
+    'wott-pr-approver',
+    'alex-invented',
+    'robin-invented',
+  ]);
+  await expect.poll(graphqlCalls).toBeGreaterThan(before);
+
+  await nav.getByRole('button', { name: 'Inbox' }).click();
+  const pr = row('Cache feature flags per request');
+  await expect(pr.getByTitle(/^Approved by/)).toHaveCount(0);
+  await select('Cache feature flags per request');
+  await page.keyboard.press('m');
+  await expect(page.getByRole('menu', { name: 'Merge' }).getByRole('menuitem').first()).toHaveText(
+    'Needs an approval from someone other than alex-invented, robin-invented',
+  );
+  await page.keyboard.press('Escape');
+
+  // A free refresh keeps each row's rationale; the next ranking writes it from the approvers that count.
+  await page.evaluate(() => window.sagelight.inbox.refresh());
+  await expect(pr).not.toContainText('alex-invented');
+  await expect(pr).toContainText('Your open PR');
+});

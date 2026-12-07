@@ -88,25 +88,49 @@ describe('PersistentSettingsStore', () => {
     expect(new PersistentSettingsStore(kv, cipher()).get().collapsedGroups).toEqual(['support', 'rest']);
   });
 
+  it('persists the ignored reviewers for the next launch, without a leading @', () => {
+    const kv = mapStore();
+    new PersistentSettingsStore(kv, cipher()).update(
+      settingsPatchSchema.parse({ ignoredReviewers: [' @auto-approver ', 'release-bot[bot]'] }),
+    );
+
+    expect(new PersistentSettingsStore(kv, cipher()).get().ignoredReviewers).toEqual([
+      'auto-approver',
+      'release-bot[bot]',
+    ]);
+  });
+
+  it('ignores reviews from wott-pr-approver unless the owner says otherwise', () => {
+    expect(new PersistentSettingsStore(mapStore(), cipher()).get().ignoredReviewers).toEqual(['wott-pr-approver']);
+  });
+
   it('reads a stored file without the newer settings as the defaults', () => {
-    const { focus: _focus, onCall: _onCall, collapsedGroups: _collapsed, ...older } = DEFAULT_SETTINGS;
+    const {
+      focus: _focus,
+      onCall: _onCall,
+      collapsedGroups: _collapsed,
+      ignoredReviewers: _ignored,
+      ...older
+    } = DEFAULT_SETTINGS;
     const kv = mapStore({ settings: { ...older, projectsDir: '/tmp/src' } });
 
     expect(new PersistentSettingsStore(kv, cipher()).get()).toMatchObject({
       focus: [],
       collapsedGroups: [],
       onCall: DEFAULT_SETTINGS.onCall,
+      ignoredReviewers: ['wott-pr-approver'],
       projectsDir: '/tmp/src',
     });
   });
 
-  it('falls back to the defaults for a corrupt focus, collapsed groups or on-call setting and keeps the rest', () => {
+  it('falls back to the defaults for each corrupt newer setting and keeps the rest', () => {
     const kv = mapStore({
       settings: {
         ...DEFAULT_SETTINGS,
         focus: ['naps'],
         collapsedGroups: 'rest',
         onCall: { channels: 'ops', teams: [] },
+        ignoredReviewers: [''],
         projectsDir: '/x',
       },
     });
@@ -115,6 +139,7 @@ describe('PersistentSettingsStore', () => {
       focus: [],
       collapsedGroups: [],
       onCall: DEFAULT_SETTINGS.onCall,
+      ignoredReviewers: DEFAULT_SETTINGS.ignoredReviewers,
       projectsDir: '/x',
     });
   });

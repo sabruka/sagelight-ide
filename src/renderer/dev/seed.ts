@@ -536,6 +536,7 @@ export const seedSettings = (scenario: FakeScenario): AppSettings => ({
     scenario === 'first-run'
       ? { channels: ['ask-grownups-growth-squad'], teams: [] }
       : { channels: ['ask-storefront'], teams: ['storefront'] },
+  ignoredReviewers: ['wott-pr-approver'],
   hasApiKey: false,
 });
 
