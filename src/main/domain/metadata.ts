@@ -22,6 +22,8 @@ export type GithubPrMetadata = {
   /** The repo's allowed merge methods, comma-separated in MERGE_METHODS order. */
   mergeMethods: string;
   baseRef: string;
+  /** When the PR was opened, ISO 8601. */
+  createdAt: string;
 };
 
 export type GithubIssueMetadata = {

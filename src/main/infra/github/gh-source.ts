@@ -16,7 +16,7 @@ query($reviewQuery: String!, $authoredQuery: String!, $assignedQuery: String!) {
   }
 }
 fragment pr on PullRequest {
-  number title url updatedAt body state isDraft reviewDecision mergeStateStatus baseRefName
+  number title url createdAt updatedAt body state isDraft reviewDecision mergeStateStatus baseRefName
   repository { nameWithOwner squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed }
   author { login }
   comments { totalCount }
@@ -48,6 +48,7 @@ const reviewNode = z.object({
 
 const prNode = z.object({
   ...common,
+  createdAt: z.iso.datetime(),
   state: z.string(),
   isDraft: z.boolean(),
   reviewDecision: z.enum(['APPROVED', 'CHANGES_REQUESTED', 'REVIEW_REQUIRED']).nullable(),
@@ -176,6 +177,7 @@ function pullRequest(node: PrNode, role: GithubPrMetadata['role']): InboxItem {
     mergeState: node.mergeStateStatus.toLowerCase(),
     mergeMethods: MERGE_METHODS.filter((method) => allowed[method]).join(','),
     baseRef: node.baseRefName,
+    createdAt: new Date(node.createdAt).toISOString(),
   };
   return base(node, 'github-pr', metadata);
 }
