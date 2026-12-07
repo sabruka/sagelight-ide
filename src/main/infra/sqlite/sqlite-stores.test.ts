@@ -1,0 +1,184 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { FeedbackId, ItemId, PriorityFeedback, Ranking } from '@shared/domain';
+import type { StoredRefresh } from '../../domain/ports';
+import { iso, makeItem } from '../../domain/testing/items';
+import { openDatabase, type Db } from './database';
+import { SqliteFeedbackStore } from './sqlite-feedback-store';
+import { SqliteInboxRepository } from './sqlite-inbox-repository';
+import { SqliteItemStateStore } from './sqlite-item-state-store';
+
+let dir: string;
+let path: string;
+const open: Db[] = [];
+const db = () => {
+  const handle = openDatabase(path);
+  open.push(handle);
+  return handle;
+};
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'sagelight-sqlite-'));
+  path = join(dir, 'sagelight.db');
+});
+
+afterEach(() => {
+  for (const handle of open.splice(0)) handle.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const pr = makeItem('github-pr', 'acme/api#1', { metadata: { role: 'review-requested', ci: null, draft: false } });
+const ticket = makeItem('jira', 'PLAT-1', { metadata: { priority: 'High' }, workspaceKey: 'PLAT' });
+
+function refresh(items = [pr, ticket], finishedAt = iso('2026-12-07T09:00:00Z')): StoredRefresh {
+  return {
+    finishedAt,
+    rankedBy: 'claude',
+    rankingNotice: null,
+    items,
+    rankings: new Map<ItemId, Ranking>(
+      items.map((item, i) => [item.id, { rank: i + 1, score: 80 - i, horizon: 'short', rationale: `reason ${i}` }]),
+    ),
+    sources: {
+      github: { state: 'ok', finishedAt, count: 1 },
+      jira: { state: 'error', finishedAt, message: 'timed out' },
+      slack: { state: 'needs-setup', hint: 'Connect Slack' },
+    },
+  };
+}
+
+describe('database', () => {
+  it('migrates once and keeps data across reopen', () => {
+    new SqliteInboxRepository(db()).saveRefresh(refresh());
+
+    const reopened = db();
+
+    expect(reopened.pragma('user_version', { simple: true })).toBe(1);
+    expect(new SqliteInboxRepository(reopened).loadLatestRefresh()?.items).toHaveLength(2);
+  });
+});
+
+describe('SqliteInboxRepository', () => {
+  it('has nothing to load before the first refresh', () => {
+    const repo = new SqliteInboxRepository(db());
+
+    expect(repo.loadLatestRefresh()).toBeNull();
+    expect(repo.loadDisplayOrder()).toBeNull();
+  });
+
+  it('loads the latest refresh exactly as saved', () => {
+    const repo = new SqliteInboxRepository(db());
+    repo.saveRefresh(refresh([pr], iso('2026-12-06T09:00:00Z')));
+    const latest = refresh();
+    repo.saveRefresh(latest);
+
+    expect(new SqliteInboxRepository(db()).loadLatestRefresh()).toEqual(latest);
+  });
+
+  it('keeps the display order of the latest refresh until the next one', () => {
+    const repo = new SqliteInboxRepository(db());
+    repo.saveRefresh(refresh());
+    repo.saveDisplayOrder([ticket.id, pr.id]);
+
+    expect(new SqliteInboxRepository(db()).loadDisplayOrder()).toEqual([ticket.id, pr.id]);
+
+    repo.saveRefresh(refresh());
+    expect(repo.loadDisplayOrder()).toBeNull();
+  });
+
+  it('prunes old runs and the items only they referenced', () => {
+    const handle = db();
+    const repo = new SqliteInboxRepository(handle, 2);
+    repo.saveRefresh(refresh([pr, ticket]));
+    repo.saveRefresh(refresh([ticket]));
+    repo.saveRefresh(refresh([ticket]));
+
+    const count = (table: string) => (handle.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
+    expect(count('refresh_runs')).toBe(2);
+    expect(count('items')).toBe(1);
+  });
+});
+
+describe('SqliteFeedbackStore', () => {
+  const feedback = (n: number, createdAt: string, active = true): PriorityFeedback => ({
+    id: `fb-${n}` as FeedbackId,
+    itemId: ticket.id,
+    itemSnapshot: { kind: ticket.kind, title: ticket.title, metadata: ticket.metadata },
+    direction: n % 2 ? 'up' : 'down',
+    reason: `invented reason ${n}`,
+    createdAt: iso(createdAt),
+    active,
+  });
+
+  it('lists feedback newest first and survives reopen', () => {
+    const store = new SqliteFeedbackStore(db());
+    const older = feedback(1, '2026-12-01T09:00:00Z');
+    const newer = feedback(2, '2026-12-02T09:00:00Z');
+    store.add(older);
+    store.add(newer);
+
+    expect(new SqliteFeedbackStore(db()).list()).toEqual([newer, older]);
+  });
+
+  it('lists only active feedback, up to the limit', () => {
+    const store = new SqliteFeedbackStore(db());
+    store.add(feedback(1, '2026-12-01T09:00:00Z'));
+    store.add(feedback(2, '2026-12-02T09:00:00Z', false));
+    store.add(feedback(3, '2026-12-03T09:00:00Z'));
+    store.add(feedback(5, '2026-12-04T09:00:00Z'));
+
+    expect(store.listActive(2).map((f) => f.id)).toEqual(['fb-5', 'fb-3']);
+  });
+
+  it('toggles and removes entries', () => {
+    const store = new SqliteFeedbackStore(db());
+    store.add(feedback(1, '2026-12-01T09:00:00Z'));
+    store.add(feedback(2, '2026-12-02T09:00:00Z'));
+
+    store.setActive('fb-1' as FeedbackId, false);
+    store.remove('fb-2' as FeedbackId);
+
+    expect(store.list()).toEqual([{ ...feedback(1, '2026-12-01T09:00:00Z'), active: false }]);
+  });
+});
+
+describe('SqliteItemStateStore', () => {
+  const parked = {
+    state: 'parked',
+    at: iso('2026-12-07T09:00:00Z'),
+    reason: 'Waiting on design',
+    fingerprint: 'abc123',
+  } as const;
+  const snoozed = { state: 'snoozed', at: iso('2026-12-07T09:00:00Z'), until: iso('2026-12-08T09:00:00Z') } as const;
+
+  it('reports items without a row as active', () => {
+    expect(new SqliteItemStateStore(db()).get(pr.id)).toEqual({ state: 'active' });
+  });
+
+  it('stores parked and snoozed items and survives reopen', () => {
+    const store = new SqliteItemStateStore(db());
+    store.set(pr.id, parked);
+    store.set(ticket.id, snoozed);
+
+    const reopened = new SqliteItemStateStore(db());
+    expect(reopened.get(pr.id)).toEqual(parked);
+    expect(reopened.all()).toEqual(
+      new Map<ItemId, unknown>([
+        [pr.id, parked],
+        [ticket.id, snoozed],
+      ]),
+    );
+  });
+
+  it('replaces a park with a snooze, and clears back to active', () => {
+    const store = new SqliteItemStateStore(db());
+    store.set(pr.id, parked);
+    store.set(pr.id, snoozed);
+    expect(store.get(pr.id)).toEqual(snoozed);
+
+    store.clear(pr.id);
+    expect(store.get(pr.id)).toEqual({ state: 'active' });
+  });
+});

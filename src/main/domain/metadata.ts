@@ -1,0 +1,43 @@
+// The metadata keys each source writes and the heuristic and renderer read. One place, so a rename is one edit.
+
+import type { IsoDate } from '@shared/domain';
+
+export type CiState = 'passing' | 'failing' | 'pending';
+export type ReviewDecision = 'approved' | 'changes-requested' | 'review-required';
+
+export type GithubPrMetadata = {
+  repo: string;
+  number: number;
+  role: 'review-requested' | 'author';
+  author: string | null;
+  ci: CiState | null;
+  reviewDecision: ReviewDecision | null;
+  draft: boolean;
+  comments: number;
+};
+
+export type GithubIssueMetadata = {
+  repo: string;
+  number: number;
+  comments: number;
+};
+
+export type JiraMetadata = {
+  key: string;
+  status: string;
+  priority: string | null;
+  sprint: string | null;
+  /** `YYYY-MM-DD` */
+  due: string | null;
+  assignment: 'assigned' | 'unassigned';
+};
+
+export type SlackMetadata = {
+  channel: string;
+  channelId: string;
+  sender: string;
+  isDm: boolean;
+  replyCount: number;
+};
+
+export const toIsoDate = (date: Date): IsoDate => date.toISOString() as IsoDate;

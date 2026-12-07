@@ -1,0 +1,100 @@
+import { z } from 'zod';
+import { itemId, type InboxItem, type IsoDate } from '@shared/domain';
+import { fingerprint } from '../../domain/fingerprint';
+import type { JiraMetadata } from '../../domain/metadata';
+import type { ItemSource } from '../../domain/ports';
+import { localDate, runValidated, scout, type ClaudeSourceDeps } from './structured';
+
+const issueSchema = z.object({
+  key: z
+    .string()
+    .regex(/^[A-Z][A-Z0-9_]*-\d+$/)
+    .describe('The issue key exactly as Jira returns it, e.g. ABC-123'),
+  siteUrl: z
+    .string()
+    .regex(/^https:\/\/[a-z0-9.-]+\/?$/i)
+    .describe('Base URL of the Jira site the issue lives on, e.g. https://example.atlassian.net'),
+  title: z.string().min(1).describe("The issue's summary field"),
+  summary: z.string().describe('One or two sentences on what is being asked of the owner'),
+  status: z.string(),
+  priority: z.string().nullable(),
+  sprint: z.string().nullable().describe('Name of the open sprint the issue is in, or null'),
+  due: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable()
+    .describe('Due date as YYYY-MM-DD, or null'),
+  updated: z
+    .string()
+    .refine((value) => !Number.isNaN(Date.parse(value)), 'must be an ISO 8601 date-time')
+    .describe('Last-updated time as ISO 8601 with a timezone, e.g. 2026-12-05T10:15:30Z'),
+  assignment: z.enum(['assigned', 'unassigned']),
+});
+
+const outputSchema = z.object({ issues: z.array(issueSchema) });
+
+/**
+ * A sprint's first column can hold dozens of unassigned tickets (41 in the owner's live run, which took 87 s of the
+ * 90 s budget). A short, priority-ordered list keeps the run fast and the inbox about the owner's own work.
+ */
+const READY_LIMIT = 10;
+
+const prompt = (today: string) => `Today is ${today}.
+
+Find the Jira work that needs the owner's attention, in two groups:
+
+1. Unresolved issues assigned to the owner. Set "assignment" to "assigned".
+2. Ready to pick up: unassigned issues in the first column (the "To Do" status category) of the owner's open sprint. Find that sprint from the owner's assigned issues (\`sprint in openSprints()\`), then search it, for example \`sprint = <id> AND assignee is EMPTY AND statusCategory = "To Do"\`. Set "assignment" to "unassigned". List at most ${READY_LIMIT}, highest priority first. Skip this group when the owner has no open sprint.
+
+For each issue give the key exactly as Jira returns it and the base URL of its site. Answer with the structured output only.`;
+
+function toItem(issue: z.infer<typeof issueSchema>): InboxItem {
+  const metadata: JiraMetadata = {
+    key: issue.key,
+    status: issue.status,
+    priority: issue.priority,
+    sprint: issue.sprint,
+    due: issue.due,
+    assignment: issue.assignment,
+  };
+  const updatedAt = new Date(issue.updated).toISOString() as IsoDate;
+  return {
+    id: itemId('jira', issue.key),
+    kind: 'jira',
+    sourceId: 'jira',
+    externalId: issue.key,
+    title: issue.title,
+    summary: issue.summary,
+    url: `${issue.siteUrl.replace(/\/$/, '')}/browse/${issue.key}`,
+    workspaceKey: issue.key.slice(0, issue.key.lastIndexOf('-')),
+    metadata,
+    updatedAt,
+    fingerprint: fingerprint({ updatedAt, metadata }),
+  };
+}
+
+/** Assigned unresolved issues plus "ready to pick up" tickets, through the owner's Atlassian connector. */
+export class ClaudeJiraSource implements ItemSource {
+  readonly id = 'jira';
+
+  constructor(private readonly deps: ClaudeSourceDeps) {}
+
+  async fetch(signal: AbortSignal): Promise<InboxItem[]> {
+    const agent = scout(this.deps.catalog, 'jira-scout');
+    const output = await runValidated(
+      this.deps.runner,
+      {
+        systemPrompt: agent.prompt,
+        prompt: prompt(localDate(this.deps.clock.now())),
+        model: this.deps.settings.get().models.fetch,
+        allowedTools: agent.tools,
+        maxTurns: 40,
+        signal,
+      },
+      outputSchema,
+    );
+    const assigned = output.issues.filter((issue) => issue.assignment === 'assigned');
+    const ready = output.issues.filter((issue) => issue.assignment === 'unassigned').slice(0, READY_LIMIT);
+    return [...new Map([...assigned, ...ready].map((issue) => [issue.key, toItem(issue)])).values()];
+  }
+}

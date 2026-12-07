@@ -1,0 +1,120 @@
+import { z } from 'zod';
+import type { AppSettings, SettingsPatch } from '@shared/domain';
+import type { SettingsStore } from '../../domain/ports';
+import { DEFAULT_SETTINGS } from './defaults';
+
+/** The slice of electron-store the settings use; a Map-backed fake in tests. */
+export interface KeyValueStore {
+  get(key: string): unknown;
+  set(key: string, value: unknown): void;
+  delete(key: string): void;
+}
+
+/** Electron's safeStorage (OS keychain), injected so tests run without Electron. */
+export interface SecretCipher {
+  isEncryptionAvailable(): boolean;
+  encryptString(plainText: string): Buffer;
+  decryptString(encrypted: Buffer): string;
+}
+
+const minutes = z
+  .number()
+  .int()
+  .min(1)
+  .max(24 * 60);
+
+const fields = {
+  agentsDir: z.string().min(1).nullable(),
+  models: z.object({ fetch: z.string().min(1), rank: z.string().min(1) }),
+  projectsDir: z.string().min(1).nullable(),
+  workspaceMap: z.record(z.string().min(1), z.string().min(1)),
+  autoRefresh: z.object({ free: minutes.nullable(), claude: minutes.nullable() }),
+  notifications: z.boolean(),
+  customCommands: z.array(
+    z.object({ label: z.string().min(1), command: z.string().min(1), args: z.array(z.string()) }),
+  ),
+};
+
+/** What the renderer may send to `settings.update`. */
+export const settingsPatchSchema = z.object(fields).partial().strict();
+
+/** What is on disk: a field that fails to parse falls back to its default instead of losing the rest. */
+const storedSchema = z.object({
+  agentsDir: fields.agentsDir.catch(DEFAULT_SETTINGS.agentsDir),
+  models: fields.models.catch(DEFAULT_SETTINGS.models),
+  projectsDir: fields.projectsDir.catch(DEFAULT_SETTINGS.projectsDir),
+  workspaceMap: fields.workspaceMap.catch(DEFAULT_SETTINGS.workspaceMap),
+  autoRefresh: fields.autoRefresh.catch(DEFAULT_SETTINGS.autoRefresh),
+  notifications: fields.notifications.catch(DEFAULT_SETTINGS.notifications),
+  customCommands: fields.customCommands.catch([]),
+});
+
+type StoredSettings = Omit<AppSettings, 'hasApiKey'>;
+
+const SETTINGS_KEY = 'settings';
+const API_KEY_KEY = 'anthropicApiKey';
+
+/** Settings in electron-store; the API key only ever stored encrypted through the OS keychain. */
+export class PersistentSettingsStore implements SettingsStore {
+  private settings: AppSettings;
+  private readonly listeners = new Set<(settings: AppSettings) => void>();
+
+  constructor(
+    private readonly kv: KeyValueStore,
+    private readonly cipher: SecretCipher,
+  ) {
+    const stored = storedSchema.safeParse(kv.get(SETTINGS_KEY) ?? {});
+    this.settings = { ...(stored.success ? stored.data : DEFAULT_SETTINGS), hasApiKey: this.encryptedKey() !== null };
+  }
+
+  get(): AppSettings {
+    return this.settings;
+  }
+
+  update(patch: SettingsPatch): AppSettings {
+    const { hasApiKey, ...current } = this.settings;
+    const defined = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
+    const next: StoredSettings = { ...current, ...defined };
+    this.kv.set(SETTINGS_KEY, next);
+    return this.changed({ ...next, hasApiKey });
+  }
+
+  setApiKey(key: string | null): AppSettings {
+    const trimmed = key?.trim() ?? '';
+    if (trimmed === '') {
+      this.kv.delete(API_KEY_KEY);
+    } else {
+      if (!this.cipher.isEncryptionAvailable()) {
+        throw new Error('The OS keychain is not available, so the API key cannot be stored safely.');
+      }
+      this.kv.set(API_KEY_KEY, this.cipher.encryptString(trimmed).toString('base64'));
+    }
+    return this.changed({ ...this.settings, hasApiKey: trimmed !== '' });
+  }
+
+  getApiKey(): string | null {
+    const encrypted = this.encryptedKey();
+    if (encrypted === null) return null;
+    try {
+      return this.cipher.decryptString(Buffer.from(encrypted, 'base64'));
+    } catch {
+      return null;
+    }
+  }
+
+  onChanged(listener: (settings: AppSettings) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  private encryptedKey(): string | null {
+    const value = this.kv.get(API_KEY_KEY);
+    return typeof value === 'string' && value !== '' ? value : null;
+  }
+
+  private changed(next: AppSettings): AppSettings {
+    this.settings = next;
+    for (const listener of this.listeners) listener(next);
+    return next;
+  }
+}

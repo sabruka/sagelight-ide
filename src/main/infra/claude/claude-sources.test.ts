@@ -1,0 +1,180 @@
+import { describe, expect, it } from 'vitest';
+import { SourceNeedsSetupError } from '../../domain/ports';
+import { expectContractItems } from '../../domain/testing/item-source-contract';
+import { ClaudeJiraSource } from './claude-jira-source';
+import { ClaudeSlackSource } from './claude-slack-source';
+import { InvalidAgentOutputError } from './structured';
+import { deps, fakeCatalog, fakeRunner } from './testing';
+
+const signal = new AbortController().signal;
+
+const assignedIssue = {
+  key: 'PLAT-101',
+  siteUrl: 'https://example.atlassian.net/',
+  title: 'Invented: login times out on slow networks',
+  summary: 'Users on 3G see a timeout after 10 s.',
+  status: 'In Progress',
+  priority: 'High',
+  sprint: 'Invented Sprint 42',
+  due: '2026-12-09',
+  updated: '2026-12-05T10:15:30.000-05:00',
+  assignment: 'assigned',
+};
+const readyIssue = {
+  ...assignedIssue,
+  key: 'PLAT_OPS-7',
+  title: 'Invented: rotate staging certificates',
+  status: 'To Do',
+  priority: null,
+  due: null,
+  assignment: 'unassigned',
+};
+
+describe('ClaudeJiraSource', () => {
+  it('meets the ItemSource contract', async () => {
+    const source = new ClaudeJiraSource(deps(fakeRunner({ issues: [assignedIssue, readyIssue] })));
+
+    expectContractItems('jira', await source.fetch(signal));
+  });
+
+  it('builds the URL and workspace key itself and marks ready-to-pick-up tickets', async () => {
+    const source = new ClaudeJiraSource(deps(fakeRunner({ issues: [assignedIssue, readyIssue] })));
+
+    const [assigned, ready] = await source.fetch(signal);
+
+    expect(assigned).toMatchObject({
+      id: 'jira:PLAT-101',
+      url: 'https://example.atlassian.net/browse/PLAT-101',
+      workspaceKey: 'PLAT',
+      updatedAt: '2026-12-05T15:15:30.000Z',
+      metadata: { status: 'In Progress', priority: 'High', due: '2026-12-09', assignment: 'assigned' },
+    });
+    expect(ready).toMatchObject({ workspaceKey: 'PLAT_OPS', metadata: { assignment: 'unassigned' } });
+  });
+
+  it('keeps at most 10 ready-to-pick-up tickets, in the order given, and every assigned one', async () => {
+    const ready = Array.from({ length: 12 }, (_, n) => ({ ...readyIssue, key: `OPS-${n + 1}` }));
+    const assigned = Array.from({ length: 12 }, (_, n) => ({ ...assignedIssue, key: `PLAT-${n + 1}` }));
+    const source = new ClaudeJiraSource(deps(fakeRunner({ issues: [...ready, ...assigned] })));
+
+    const items = await source.fetch(signal);
+
+    expect(items.filter((i) => i.metadata.assignment === 'assigned')).toHaveLength(12);
+    expect(items.filter((i) => i.metadata.assignment === 'unassigned').map((i) => i.externalId)).toEqual(
+      ready.slice(0, 10).map((issue) => issue.key),
+    );
+  });
+
+  it('asks with the jira-scout prompt, its tools, the fetch model and today’s date', async () => {
+    const runner = fakeRunner({ issues: [] });
+
+    await new ClaudeJiraSource(deps(runner)).fetch(signal);
+
+    expect(runner.queries[0]).toMatchObject({
+      systemPrompt: 'jira-scout system prompt',
+      allowedTools: ['mcp__fake__jira-scout_search'],
+      model: 'fetch-model',
+      prompt: expect.stringContaining('Today is 2026-12-07.'),
+      signal,
+    });
+    expect(runner.queries[0]?.prompt).toContain('Ready to pick up');
+    expect(runner.queries[0]?.prompt).toContain('at most 10');
+  });
+
+  it('retries once with the validation error, then succeeds', async () => {
+    const invented = { issues: [{ ...assignedIssue, key: 'not a key' }] };
+    const runner = fakeRunner(invented, { issues: [assignedIssue] });
+
+    const items = await new ClaudeJiraSource(deps(runner)).fetch(signal);
+
+    expect(items.map((i) => i.externalId)).toEqual(['PLAT-101']);
+    expect(runner.queries).toHaveLength(2);
+    expect(runner.queries[1]?.prompt).toContain('failed validation');
+    expect(runner.queries[1]?.prompt).toContain('not a key');
+  });
+
+  it('gives up after a second invalid answer', async () => {
+    const runner = fakeRunner({ issues: 'none' }, { issues: [{ key: 'PLAT-1' }] });
+
+    await expect(new ClaudeJiraSource(deps(runner)).fetch(signal)).rejects.toBeInstanceOf(InvalidAgentOutputError);
+    expect(runner.queries).toHaveLength(2);
+  });
+
+  it('needs setup when jira-scout lists no tools', async () => {
+    const source = new ClaudeJiraSource(deps(fakeRunner(), fakeCatalog({ 'jira-scout': [] })));
+
+    await expect(source.fetch(signal)).rejects.toBeInstanceOf(SourceNeedsSetupError);
+  });
+});
+
+const dm = {
+  channelId: 'D0INVENTED1',
+  ts: '1765000000.123456',
+  threadTs: null,
+  channelName: 'Dana (invented)',
+  isDm: true,
+  sender: 'Dana',
+  ask: 'Can you look at the invented rollout plan?',
+  context: 'She needs a yes or no before Friday.',
+  replyCount: 0,
+};
+const threadReply = {
+  ...dm,
+  channelId: 'C0INVENTED2',
+  ts: '1765000100.000200',
+  threadTs: '1765000000.000100',
+  channelName: '#invented-eng',
+  isDm: false,
+  sender: 'Lee',
+  replyCount: 4,
+};
+
+describe('ClaudeSlackSource', () => {
+  const answer = { workspaceUrl: 'https://invented.slack.com', messages: [dm, threadReply] };
+
+  it('meets the ItemSource contract', async () => {
+    expectContractItems('slack', await new ClaudeSlackSource(deps(fakeRunner(answer))).fetch(signal));
+  });
+
+  it('builds ids and permalinks from the channel id and ts', async () => {
+    const [direct, reply] = await new ClaudeSlackSource(deps(fakeRunner(answer))).fetch(signal);
+
+    expect(direct).toMatchObject({
+      id: 'slack:D0INVENTED1/1765000000.123456',
+      title: 'Dana: Can you look at the invented rollout plan?',
+      url: 'https://invented.slack.com/archives/D0INVENTED1/p1765000000123456',
+      updatedAt: new Date(1765000000123).toISOString(),
+      workspaceKey: null,
+      metadata: { channel: 'Dana (invented)', isDm: true, replyCount: 0 },
+    });
+    expect(reply?.url).toBe(
+      'https://invented.slack.com/archives/C0INVENTED2/p1765000100000200?thread_ts=1765000000.000100&cid=C0INVENTED2',
+    );
+  });
+
+  it('looks back seven days with the slack-scout prompt and tools', async () => {
+    const runner = fakeRunner({ workspaceUrl: null, messages: [] });
+
+    expect(await new ClaudeSlackSource(deps(runner)).fetch(signal)).toEqual([]);
+    expect(runner.queries[0]).toMatchObject({
+      systemPrompt: 'slack-scout system prompt',
+      allowedTools: ['mcp__fake__slack-scout_search'],
+      prompt: expect.stringContaining('since 2026-11-30'),
+    });
+  });
+
+  it('retries when the model invents a channel id', async () => {
+    const invented = { ...answer, messages: [{ ...dm, channelId: 'general' }] };
+    const runner = fakeRunner(invented, answer);
+
+    expect(await new ClaudeSlackSource(deps(runner)).fetch(signal)).toHaveLength(2);
+    expect(runner.queries[1]?.prompt).toContain('general');
+  });
+
+  it('retries when messages come without a workspace URL', async () => {
+    const runner = fakeRunner({ workspaceUrl: null, messages: [dm] }, answer);
+
+    expect(await new ClaudeSlackSource(deps(runner)).fetch(signal)).toHaveLength(2);
+    expect(runner.queries[1]?.prompt).toContain('workspaceUrl');
+  });
+});
