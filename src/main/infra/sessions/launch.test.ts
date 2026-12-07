@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { AgentDefinition, TerminalId, TerminalProfile } from '@shared/domain';
-import { findOnPath, planLaunch, titleFor, type LaunchContext } from './launch';
+import type { AgentDefinition, AgentFile, TerminalId, TerminalProfile } from '@shared/domain';
+import { agentFrom, findOnPath, planLaunch, titleFor, type LaunchContext } from './launch';
 
 const reviewer: AgentDefinition = {
   name: 'reviewer',
@@ -101,5 +101,25 @@ describe('findOnPath', () => {
     expect(findOnPath('claude', '/a::/b:/c', 'darwin', exists)).toBe('/b/claude');
     expect(findOnPath('claude', '/a', 'darwin', exists)).toBeNull();
     expect(findOnPath('claude', undefined, 'darwin', exists)).toBeNull();
+  });
+});
+
+describe('agentFrom', () => {
+  const catalog = {
+    list: (): AgentFile[] => [
+      { valid: true, fileName: 'reviewer.md', path: '/a/reviewer.md', content: '', definition: reviewer },
+      { valid: false, fileName: 'broken.md', path: '/a/broken.md', content: '', error: 'bad front matter' },
+    ],
+  };
+
+  it('finds a valid agent by name and rejects missing or invalid ones', () => {
+    const agent = agentFrom(catalog);
+    expect(agent('reviewer')).toBe(reviewer);
+    expect(() => agent('broken')).toThrow('agent "broken" is missing or invalid');
+    expect(() => agent('ghost')).toThrow('agent "ghost" is missing or invalid');
+  });
+
+  it('feeds an agent profile from the catalog into the launch', () => {
+    expect(plan({ kind: 'claude', agent: 'reviewer' }, { agent: agentFrom(catalog) }).args.at(-1)).toBe('reviewer');
   });
 });

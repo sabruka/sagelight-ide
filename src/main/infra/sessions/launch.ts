@@ -2,6 +2,7 @@
 
 import { basename, join } from 'node:path';
 import type { AgentDefinition, TerminalId, TerminalProfile } from '@shared/domain';
+import type { AgentCatalog } from '../../domain/ports';
 import type { Launch } from '../pty/node-pty-host';
 import { HOOK_ENV } from './hooks';
 
@@ -80,6 +81,15 @@ export function titleFor(profile: TerminalProfile, context: Pick<LaunchContext, 
     case 'claude':
       return profile.agent ? `claude: ${profile.agent}` : 'claude';
   }
+}
+
+/** Looks up an agent profile's definition in the owner's agents folder. */
+export function agentFrom(catalog: Pick<AgentCatalog, 'list'>): (name: string) => AgentDefinition {
+  return (name) => {
+    const file = catalog.list().find((candidate) => candidate.valid && candidate.definition.name === name);
+    if (!file?.valid) throw new Error(`agent "${name}" is missing or invalid`);
+    return file.definition;
+  };
 }
 
 /** First executable named `name` on PATH. */
