@@ -1,4 +1,4 @@
-// Focus modes and the on-call settings, end to end in background mode with a throwaway profile. Offline and free:
+// Focus modes and the on-call and support settings, end to end in background mode with a throwaway profile. Offline and free:
 // the sandbox fake `gh` (playwright.config.ts) serves the invented GitHub fixture and SAGELIGHT_CLAUDE=off keeps
 // Claude Code out. The fixture holds a review request (#412), the owner's open PR (#88), a draft (#91) and an issue (#7),
 // which the heuristic ranks #412, #88 (the owner's open PR weighs more), #91 (a draft), #7.
@@ -139,4 +139,18 @@ test('the Settings On-Call inputs save channels without their # and teams, and a
   await page.evaluate(() => window.sagelight.inbox.refresh());
   const { alerts } = (await page.evaluate(() => window.sagelight.inbox.getSnapshot())).sources;
   expect(alerts).toMatchObject({ state: 'error', message: expect.stringContaining('SAGELIGHT_CLAUDE=off') });
+});
+
+test('the Settings Support input starts at gg-devs and saves channel names without their # and ids as typed', async () => {
+  await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Settings' }).click();
+  const channels = page.getByRole('region', { name: 'Support' }).getByRole('textbox', { name: 'Review channels' });
+  await expect(channels).toHaveValue('gg-devs');
+
+  await channels.fill('#invented-reviews, C0INVENTED9');
+  await channels.press('Enter');
+
+  await expect(channels).toHaveValue('invented-reviews, C0INVENTED9');
+  expect((await page.evaluate(() => window.sagelight.settings.get())).support).toEqual({
+    channels: ['invented-reviews', 'C0INVENTED9'],
+  });
 });

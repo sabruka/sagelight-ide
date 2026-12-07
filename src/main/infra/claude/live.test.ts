@@ -1,6 +1,9 @@
 // Live check against the owner's real Claude Code login, claude.ai connectors and Datadog and Sentry MCP servers.
-// Uses about $1.30 of Claude at API prices (plan usage without an API key), so it only runs with SAGELIGHT_LIVE=1:  SAGELIGHT_LIVE=1 npx vitest run src/main/infra/claude/live.test.ts
+// Uses $2 or more of Claude at API prices (plan usage without an API key); the Slack scout alone took $1.38 with #gg-devs
+// as a review channel. So it only runs with SAGELIGHT_LIVE=1:  SAGELIGHT_LIVE=1 npx vitest run src/main/infra/claude/live.test.ts
 // The alert scout also needs the owner's teams: SAGELIGHT_LIVE_TEAMS=team-a,team-b. Pick one scout with -t "Alert scout".
+// SAGELIGHT_LIVE_SLACK_LINK=<a message permalink> makes the Slack scout report whether that message, or its thread, came
+// back as Support.
 // It prints counts, timings and cost, never item text, straight to stdout: Vitest hides console output of passing tests.
 
 import { readFileSync } from 'node:fs';
@@ -38,6 +41,21 @@ function bundledAgent(name: CoreAgentName): AgentDefinition {
 }
 
 const print = (line: string) => process.stdout.write(`[live] ${line}\n`);
+
+/** The message SAGELIGHT_LIVE_SLACK_LINK points at: `…/archives/<channel>/p<ts without the dot>[?thread_ts=<ts>…]`. */
+const linked = (() => {
+  const match = /\/archives\/([A-Z0-9]+)\/p(\d{10})(\d{6})(?:\?thread_ts=(\d{10}\.\d{6}))?/.exec(
+    process.env.SAGELIGHT_LIVE_SLACK_LINK ?? '',
+  );
+  if (!match) return null;
+  const [, channel = '', seconds = '', micros = '', threadTs] = match;
+  return { channel, ts: `${seconds}.${micros}`, threadTs: threadTs ?? `${seconds}.${micros}` };
+})();
+
+/** The linked message, its thread's parent, or another reply in its thread. */
+const inLinkedThread = (item: InboxItem, link: NonNullable<typeof linked>) =>
+  [`${link.channel}/${link.ts}`, `${link.channel}/${link.threadTs}`].includes(item.externalId) ||
+  item.url.endsWith(`?thread_ts=${link.threadTs}&cid=${link.channel}`);
 
 const catalog: AgentCatalog = { list: () => [], core: bundledAgent, extras: () => [], onChanged: () => () => {} };
 
@@ -80,6 +98,14 @@ describe.skipIf(process.env.SAGELIGHT_LIVE !== '1')('live Claude run', () => {
     report('slack', items, usage.slice(before));
     const count = (key: string) => items.filter((i) => i.metadata[key] === true).length;
     print(`slack: ${count('isDm')} DMs, ${count('onCall')} on-call in #${settings.get().onCall.channels.join(', #')}`);
+    print(`slack: ${count('reviewRequest')} review requests, watching ${settings.get().support.channels.join(', ')}`);
+    if (linked !== null) {
+      const inThread = items.filter((item) => inLinkedThread(item, linked));
+      const support = inThread.filter((item) => item.metadata.reviewRequest === true).length;
+      print(
+        `slack: thread ${linked.channel}/${linked.threadTs}: ${inThread.length} items back, ${support} of them Support`,
+      );
+    }
     expectContractItems('slack', items);
     found.push(...items);
   });

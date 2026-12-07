@@ -32,7 +32,9 @@ const RULES: Readonly<Record<FocusId, Rule>> = {
     order: (entries) => entries.toSorted((a, b) => featureTier(a) - featureTier(b)),
   },
   support: {
-    matches: ({ item }) => item.kind === 'github-pr' && item.metadata.role === 'review-requested',
+    matches: ({ item }) =>
+      (item.kind === 'github-pr' && item.metadata.role === 'review-requested') ||
+      (item.kind === 'slack' && item.metadata.reviewRequest === true),
   },
   'on-call': {
     matches: ({ item }) => item.kind === 'alert' || (item.kind === 'slack' && item.metadata.onCall === true),

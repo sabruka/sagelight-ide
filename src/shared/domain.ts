@@ -216,6 +216,11 @@ export interface OnCallSettings {
   teams: readonly string[];
 }
 
+export interface SupportSettings {
+  /** Slack channel names (without `#`) or ids; their requests for a review count as support work. */
+  channels: readonly string[];
+}
+
 export interface AppSettings {
   /** Null = `<userData>/agents`. */
   agentsDir: string | null;
@@ -237,6 +242,7 @@ export interface AppSettings {
   focus: readonly FocusId[];
   /** Inbox groups the owner collapsed, in INBOX_GROUP_IDS order. */
   collapsedGroups: readonly InboxGroupId[];
+  support: SupportSettings;
   onCall: OnCallSettings;
   /**
    * GitHub logins whose approvals do not count, such as an auto-approver: a PR only they approved is not approved.

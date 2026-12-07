@@ -206,6 +206,17 @@ function seedEntries(now: Date): SeedEntry[] {
       rationale: 'Your PR: CI is red and a reviewer requested changes.',
     }),
     entry(now, {
+      kind: 'slack',
+      externalId: 'C06ENGREVIEW-2204',
+      title: 'Sam Rivera: "Ready for review again: the checkout retry PR"',
+      summary: 'Sam answered your comments on northwind/web#911 and asked for another look in a #eng-reviews thread.',
+      metadata: { channel: '#eng-reviews', from: 'Sam Rivera', replies: 4, reviewRequest: true },
+      updatedAgo: 2 * 60 * MINUTE,
+      horizon: 'short',
+      score: 74,
+      rationale: 'A review request in #eng-reviews; Sam cannot merge until you look again.',
+    }),
+    entry(now, {
       kind: 'github-pr',
       externalId: 'northwind/web#912',
       title: 'Debounce the search box on the orders page',
@@ -532,6 +543,7 @@ export const seedSettings = (scenario: FakeScenario): AppSettings => ({
   theme: 'default',
   focus: [],
   collapsedGroups: [],
+  support: { channels: scenario === 'first-run' ? ['gg-devs'] : ['eng-reviews'] },
   onCall:
     scenario === 'first-run'
       ? { channels: ['ask-grownups-growth-squad'], teams: [] }

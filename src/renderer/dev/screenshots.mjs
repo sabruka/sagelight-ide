@@ -112,20 +112,22 @@ for (const theme of ['default', 'future']) {
   }
 }
 
-/** Focus modes and the On-Call settings, in the default and fantasy themes. */
+/** Focus modes and the Support and On-Call settings, in the default and fantasy themes. */
 const FOCUS_VIEWS = {
   inbox: async (page) => {
     await page.setViewportSize({ ...VIEWPORT, height: 1400 });
     await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Inbox' }).click();
     const focus = page.getByRole('group', { name: 'Focus' });
     await focus.getByRole('button', { name: 'Features' }).click();
+    await focus.getByRole('button', { name: 'Support' }).click();
     await focus.getByRole('button', { name: 'On-Call' }).click();
     await page.getByRole('heading', { name: 'On-Call' }).waitFor();
+    await page.getByRole('button', { name: 'Features', expanded: true }).click();
+    await page.getByRole('button', { name: 'Features', expanded: false }).waitFor();
   },
   settings: async (page) => {
-    const section = page.getByRole('region', { name: 'On-Call' });
-    await section.waitFor();
-    await section.scrollIntoViewIfNeeded();
+    await page.getByRole('region', { name: 'On-Call' }).scrollIntoViewIfNeeded();
+    await page.getByRole('region', { name: 'GitHub' }).scrollIntoViewIfNeeded();
   },
 };
 for (const theme of ['default', 'fantasy']) {

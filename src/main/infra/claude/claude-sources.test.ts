@@ -147,6 +147,8 @@ const dm = {
   context: 'She needs a yes or no before Friday.',
   replyCount: 0,
   onCall: false,
+  mention: false,
+  reviewRequest: false,
 };
 const threadReply = {
   ...dm,
@@ -243,6 +245,82 @@ describe('ClaudeSlackSource', () => {
 
       expect(runner.queries[0]?.prompt).not.toContain('on-call questions');
       expect(runner.queries[0]?.prompt).toContain('Set "onCall" to false for every message.');
+    });
+  });
+
+  describe('review requests', () => {
+    const support = { support: { channels: ['invented-reviews', 'C0INVENTED5'] } };
+    const request = {
+      ...threadReply,
+      channelId: 'C0INVENTED4',
+      ts: '1765000300.000400',
+      channelName: '#Invented-Reviews',
+      sender: 'Sam',
+      ask: 'Ready for review again',
+      reviewRequest: true,
+    };
+    const flagged = async (...messages: object[]) => {
+      const runner = fakeRunner({ ...answer, messages });
+      const items = await new ClaudeSlackSource(deps(runner, fakeCatalog(), support)).fetch(signal);
+      return items.map((item) => [item.metadata.sender, item.metadata.reviewRequest]);
+    };
+
+    it('trusts the flag in a review channel, named or by id, in a DM and in a mention', async () => {
+      expect(
+        await flagged(
+          request,
+          { ...request, ts: '1765000301.000400', channelId: 'C0INVENTED5', channelName: '#renamed', sender: 'Ira' },
+          { ...dm, reviewRequest: true },
+          { ...request, ts: '1765000302.000400', channelName: '#invented-random', mention: true, sender: 'Max' },
+        ),
+      ).toEqual([
+        ['Sam', true],
+        ['Ira', true],
+        ['Dana', true],
+        ['Max', true],
+      ]);
+    });
+
+    it('does not trust the flag in another channel without a mention, nor a message the model did not flag', async () => {
+      expect(
+        await flagged(
+          { ...request, channelName: '#invented-random' },
+          { ...request, ts: '1765000301.000400', sender: 'Ira', reviewRequest: false },
+        ),
+      ).toEqual([
+        ['Sam', false],
+        ['Ira', false],
+      ]);
+    });
+
+    it('asks for review requests in the configured channels, thread replies included, in the same run', async () => {
+      const runner = fakeRunner({ workspaceUrl: null, messages: [] });
+
+      await new ClaudeSlackSource(deps(runner, fakeCatalog(), support)).fetch(signal);
+
+      expect(runner.queries).toHaveLength(1);
+      const prompt = runner.queries[0]?.prompt;
+      expect(prompt).toContain('in #invented-reviews, C0INVENTED5 that ask for a review of a PR, doc, spike or design');
+      expect(prompt).toContain('slack_read_thread');
+      expect(prompt).toContain('Report the request itself, even when it is a reply.');
+      expect(prompt).toContain('nor reacted to');
+    });
+
+    it('asks for review requests in DMs and mentions only when the owner names no review channels', async () => {
+      const runner = fakeRunner({ workspaceUrl: null, messages: [] });
+
+      await new ClaudeSlackSource(deps(runner, fakeCatalog(), { support: { channels: [] } })).fetch(signal);
+
+      expect(runner.queries[0]?.prompt).not.toContain('Also collect review requests');
+      expect(runner.queries[0]?.prompt).toContain('true for DMs and mentions that ask the owner for a review');
+    });
+
+    it('collects review requests from #gg-devs by default', async () => {
+      const runner = fakeRunner({ workspaceUrl: null, messages: [] });
+
+      await new ClaudeSlackSource(deps(runner)).fetch(signal);
+
+      expect(runner.queries[0]?.prompt).toContain('in #gg-devs that ask for a review');
     });
   });
 

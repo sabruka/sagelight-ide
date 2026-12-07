@@ -100,6 +100,21 @@ describe('PersistentSettingsStore', () => {
     ]);
   });
 
+  it('persists the review channels for the next launch, names or ids, without a leading #', () => {
+    const kv = mapStore();
+    new PersistentSettingsStore(kv, cipher()).update(
+      settingsPatchSchema.parse({ support: { channels: ['#team-reviews', 'C0INVENTED9'] } }),
+    );
+
+    expect(new PersistentSettingsStore(kv, cipher()).get().support).toEqual({
+      channels: ['team-reviews', 'C0INVENTED9'],
+    });
+  });
+
+  it('collects review requests from #gg-devs unless the owner says otherwise', () => {
+    expect(new PersistentSettingsStore(mapStore(), cipher()).get().support).toEqual({ channels: ['gg-devs'] });
+  });
+
   it('ignores reviews from wott-pr-approver unless the owner says otherwise', () => {
     expect(new PersistentSettingsStore(mapStore(), cipher()).get().ignoredReviewers).toEqual(['wott-pr-approver']);
   });
@@ -109,6 +124,7 @@ describe('PersistentSettingsStore', () => {
       focus: _focus,
       onCall: _onCall,
       collapsedGroups: _collapsed,
+      support: _support,
       ignoredReviewers: _ignored,
       ...older
     } = DEFAULT_SETTINGS;
@@ -117,6 +133,7 @@ describe('PersistentSettingsStore', () => {
     expect(new PersistentSettingsStore(kv, cipher()).get()).toMatchObject({
       focus: [],
       collapsedGroups: [],
+      support: { channels: ['gg-devs'] },
       onCall: DEFAULT_SETTINGS.onCall,
       ignoredReviewers: ['wott-pr-approver'],
       projectsDir: '/tmp/src',
@@ -129,6 +146,7 @@ describe('PersistentSettingsStore', () => {
         ...DEFAULT_SETTINGS,
         focus: ['naps'],
         collapsedGroups: 'rest',
+        support: { channels: [42] },
         onCall: { channels: 'ops', teams: [] },
         ignoredReviewers: [''],
         projectsDir: '/x',
@@ -138,6 +156,7 @@ describe('PersistentSettingsStore', () => {
     expect(new PersistentSettingsStore(kv, cipher()).get()).toMatchObject({
       focus: [],
       collapsedGroups: [],
+      support: DEFAULT_SETTINGS.support,
       onCall: DEFAULT_SETTINGS.onCall,
       ignoredReviewers: DEFAULT_SETTINGS.ignoredReviewers,
       projectsDir: '/x',

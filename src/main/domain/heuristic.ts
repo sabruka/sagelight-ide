@@ -77,6 +77,8 @@ function alert(m: Metadata): Base {
 }
 
 function slack(m: Metadata): Base {
+  // Weighed like a review-requested PR: often the same review, asked for in Slack.
+  if (m.reviewRequest === true) return { score: 70, reason: 'Review requested on Slack' };
   const reason =
     m.onCall === true ? 'Unanswered on-call question' : m.isDm === true ? 'Unanswered DM' : 'Unanswered mention';
   return { score: 65, reason };

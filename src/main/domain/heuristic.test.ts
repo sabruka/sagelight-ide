@@ -121,6 +121,18 @@ describe('heuristic ranking', () => {
     expect(assess(onCall, now).rationale).toBe('Unanswered on-call question');
   });
 
+  it('weighs a Slack review request like a review-requested PR, above other Slack messages', () => {
+    const request = makeItem('slack', 'C9/2', { metadata: { isDm: false, onCall: false, reviewRequest: true } });
+    const dm = makeItem('slack', 'D1/1', { metadata: { isDm: true } });
+    const review = makeItem('github-pr', 'acme/api#7', { metadata: { role: 'review-requested' } });
+
+    expect(assess(request, now)).toMatchObject({
+      score: assess(review, now).score,
+      rationale: 'Review requested on Slack',
+    });
+    expect(assess(request, now).score).toBeGreaterThan(assess(dm, now).score);
+  });
+
   it('breaks ties by putting the item that has waited longest first', () => {
     const newer = makeItem('slack', 'C1/1', { updatedAt: iso('2026-12-06T09:00:00Z') });
     const older = makeItem('slack', 'C1/2', { updatedAt: iso('2026-12-03T09:00:00Z') });

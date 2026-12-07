@@ -48,6 +48,15 @@ describe('focusGroups', () => {
     ]);
   });
 
+  it('Support also pulls up Slack review requests, and no other Slack message', () => {
+    const request = testEntry('slack', 'C2/1', { metadata: { isDm: false, onCall: false, reviewRequest: true } });
+
+    expect(shape(focusGroups([dm, request, ticket, review], ['support']))).toEqual([
+      ['support', ids(request, review)],
+      ['rest', ids(dm, ticket)],
+    ]);
+  });
+
   it('On-Call pulls up on-call channel questions and alerts, not other Slack messages', () => {
     expect(grouped(['on-call'])).toEqual([
       ['on-call', ids(onCallQuestion, alert)],

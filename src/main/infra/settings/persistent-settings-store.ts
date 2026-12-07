@@ -23,7 +23,7 @@ const minutes = z
   .min(1)
   .max(24 * 60);
 
-/** A Slack channel, a team or a GitHub login as typed: trimmed, a leading `#` or `@` dropped. */
+/** A Slack channel name or id, a team or a GitHub login as typed: trimmed, a leading `#` or `@` dropped. */
 const name = z
   .string()
   .trim()
@@ -49,6 +49,7 @@ const fields = {
   collapsedGroups: z
     .array(z.enum(INBOX_GROUP_IDS))
     .transform((list) => INBOX_GROUP_IDS.filter((id) => list.includes(id))),
+  support: z.object({ channels: names }),
   onCall: z.object({ channels: names, teams: names }),
   ignoredReviewers: names,
 };
@@ -68,6 +69,7 @@ const storedSchema = z.object({
   theme: fields.theme.catch(DEFAULT_SETTINGS.theme),
   focus: fields.focus.catch([]),
   collapsedGroups: fields.collapsedGroups.catch([]),
+  support: fields.support.catch({ channels: [...DEFAULT_SETTINGS.support.channels] }),
   onCall: fields.onCall.catch({ channels: [...DEFAULT_SETTINGS.onCall.channels], teams: [] }),
   ignoredReviewers: fields.ignoredReviewers.catch([...DEFAULT_SETTINGS.ignoredReviewers]),
 });
