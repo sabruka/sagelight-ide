@@ -2,6 +2,7 @@
 
 import type {
   BumpDirection,
+  FocusId,
   Horizon,
   ItemKind,
   ItemVisibility,
@@ -10,6 +11,7 @@ import type {
   SourceStatus,
 } from '@shared/domain';
 import type { IconName } from '../../ui/Icon';
+import type { GroupId } from './focus';
 import { formatRelative, formatWhen, parseDate } from '../../ui/time';
 import type { Tone } from '../../ui/tone';
 
@@ -77,6 +79,24 @@ export const SOURCE_LABEL: Record<SourceId, string> = {
   slack: 'Slack',
   github: 'GitHub',
   alerts: 'Alerts',
+};
+
+interface GroupPresentation {
+  label: string;
+  /** Why these items sit here, shown beside the group header. */
+  hint: string;
+}
+
+export const FOCUS_PRESENTATION: Record<FocusId, GroupPresentation & { icon: IconName }> = {
+  features: { label: 'Features', hint: 'Jira work and GitHub issues, sprint work first', icon: 'ticket' },
+  support: { label: 'Support', hint: 'PRs waiting on your review', icon: 'pull-request' },
+  'on-call': { label: 'On-Call', hint: 'On-call channel questions and team alerts', icon: 'alert' },
+};
+
+export const GROUP_PRESENTATION: Record<GroupId, GroupPresentation> = {
+  ...FOCUS_PRESENTATION,
+  'own-prs': { label: 'Your open PRs', hint: 'Oldest first' },
+  rest: { label: 'Everything else', hint: 'In ranked order' },
 };
 
 export interface SourceChip {

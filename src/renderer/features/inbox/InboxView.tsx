@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import type { InboxEntry, InboxSnapshot, ItemId } from '@shared/domain';
+import { useEffect, useState, type ReactNode } from 'react';
+import type { FocusId, InboxEntry, InboxSnapshot, ItemId } from '@shared/domain';
 import { sagelight } from '../../api';
 import type { ViewProps } from '../../shell/navigation';
 import { Button } from '../../ui/Button';
@@ -8,14 +8,18 @@ import { PageHeader } from '../../ui/PageHeader';
 import { errorMessage } from '../../ui/remote';
 import { useNow } from '../../ui/useNow';
 import { FilterBar } from './FilterBar';
+import { focusGroups, showsGroupHeaders, type FocusGroup } from './focus';
+import { FocusBar } from './FocusBar';
 import { HANDOFFS } from './handoffs';
 import { InboxHeader } from './InboxHeader';
 import { InboxRow, type RowActions, type RowNotice, type RowPanel } from './InboxRow';
 import { KeyHints } from './KeyHints';
 import { commandForKey, type InboxCommand } from './keymap';
 import { offersMerge } from './merge';
+import { GROUP_PRESENTATION } from './presentation';
 import { countHidden, DEFAULT_FILTERS, isHidden, selectVisibleEntries, type InboxFilters } from './selectors';
 import { toIsoDate } from './snooze';
+import { useFocus } from './useFocus';
 import { useInboxSnapshot } from './useInboxSnapshot';
 
 /** Size for sessions started from the inbox; the terminal panel refits when it attaches. */
@@ -32,29 +36,35 @@ function ownsKey(event: KeyboardEvent): boolean {
 
 export function InboxView({ navigate }: ViewProps) {
   const { state, retry } = useInboxSnapshot();
-  switch (state.status) {
-    case 'loading':
-      return (
-        <>
-          <PageHeader title="Inbox" />
-          <p className="p-4 text-meta text-fg-faint">Loading the inbox…</p>
-        </>
-      );
-    case 'error':
-      return (
-        <>
-          <PageHeader title="Inbox" />
-          <div className="p-4">
-            <InlineError title="Couldn't load the inbox" message={state.message} onRetry={retry} />
-          </div>
-        </>
-      );
-    case 'ready':
-      return <Inbox snapshot={state.value} navigate={navigate} />;
+  const { focus, ...focusActions } = useFocus();
+  if (state.status === 'error') {
+    return (
+      <>
+        <PageHeader title="Inbox" />
+        <div className="p-4">
+          <InlineError title="Couldn't load the inbox" message={state.message} onRetry={retry} />
+        </div>
+      </>
+    );
   }
+  // Wait for the focus too, so a focused inbox never opens unfocused and then jumps.
+  if (state.status === 'loading' || focus === null) {
+    return (
+      <>
+        <PageHeader title="Inbox" />
+        <p className="p-4 text-meta text-fg-faint">Loading the inbox…</p>
+      </>
+    );
+  }
+  return <Inbox snapshot={state.value} focus={{ focus, ...focusActions }} navigate={navigate} />;
 }
 
-function Inbox({ snapshot, navigate }: { snapshot: InboxSnapshot } & ViewProps) {
+interface InboxProps extends ViewProps {
+  snapshot: InboxSnapshot;
+  focus: Omit<ReturnType<typeof useFocus>, 'focus'> & { focus: readonly FocusId[] };
+}
+
+function Inbox({ snapshot, focus, navigate }: InboxProps) {
   const now = useNow();
   const [filters, setFilters] = useState<InboxFilters>(DEFAULT_FILTERS);
   const [selectedId, setSelectedId] = useState<ItemId | null>(null);
@@ -65,7 +75,10 @@ function Inbox({ snapshot, navigate }: { snapshot: InboxSnapshot } & ViewProps) 
   const [refreshError, setRefreshError] = useState<string | null>(null);
 
   const visible = selectVisibleEntries(snapshot, filters);
-  const selected = visible.find((entry) => entry.item.id === selectedId) ?? visible[0] ?? null;
+  const groups = focusGroups(visible, focus.focus);
+  /** The order the list shows and j/k walk: the focus groups, one after another. */
+  const ordered = groups.flatMap((group) => group.entries);
+  const selected = ordered.find((entry) => entry.item.id === selectedId) ?? ordered[0] ?? null;
   const hiddenCount = countHidden(snapshot);
 
   const refresh = () => {
@@ -93,8 +106,8 @@ function Inbox({ snapshot, navigate }: { snapshot: InboxSnapshot } & ViewProps) 
 
   /** For actions that move the row out of the current list: selection moves to its neighbour. */
   const neighbourOf = (entry: InboxEntry): ItemId | undefined => {
-    const index = visible.indexOf(entry);
-    return (visible[index + 1] ?? visible[index - 1])?.item.id;
+    const index = ordered.indexOf(entry);
+    return (ordered[index + 1] ?? ordered[index - 1])?.item.id;
   };
 
   const actions: RowActions = {
@@ -172,8 +185,8 @@ function Inbox({ snapshot, navigate }: { snapshot: InboxSnapshot } & ViewProps) 
   };
 
   const step = (delta: number) => {
-    const index = selected ? visible.indexOf(selected) : -1;
-    const next = visible[Math.min(Math.max(index + delta, 0), visible.length - 1)];
+    const index = selected ? ordered.indexOf(selected) : -1;
+    const next = ordered[Math.min(Math.max(index + delta, 0), ordered.length - 1)];
     if (next) setSelectedId(next.item.id);
   };
   const openOnSelected = (panel: RowPanel) => {
@@ -221,9 +234,16 @@ function Inbox({ snapshot, navigate }: { snapshot: InboxSnapshot } & ViewProps) 
         onDismissRefreshError={() => setRefreshError(null)}
         navigate={navigate}
       />
+      <FocusBar
+        focus={focus.focus}
+        entries={visible}
+        error={focus.error}
+        onToggle={focus.toggle}
+        onDismissError={focus.dismissError}
+      />
       <FilterBar filters={filters} hiddenCount={hiddenCount} onChange={setFilters} />
       <div data-popover-bounds className="min-h-0 flex-1 overflow-auto">
-        {visible.length === 0 ? (
+        {ordered.length === 0 ? (
           <EmptyState
             snapshot={snapshot}
             filters={filters}
@@ -232,27 +252,48 @@ function Inbox({ snapshot, navigate }: { snapshot: InboxSnapshot } & ViewProps) 
           />
         ) : (
           <ul aria-label={filters.hidden ? 'Hidden items' : 'Inbox items'}>
-            {visible.map((entry) => {
-              const id = entry.item.id;
-              return (
-                <InboxRow
-                  key={id}
-                  entry={entry}
-                  selected={entry === selected}
-                  expanded={expanded.has(id)}
-                  panel={open?.itemId === id ? open.panel : null}
-                  busy={busyId === id}
-                  notice={notice?.itemId === id ? notice : null}
-                  now={now}
-                  actions={actions}
-                />
-              );
-            })}
+            {groups.map((group) => (
+              <Group key={group.id} group={group} header={showsGroupHeaders(groups)}>
+                {group.entries.map((entry) => {
+                  const id = entry.item.id;
+                  return (
+                    <InboxRow
+                      key={id}
+                      entry={entry}
+                      selected={entry === selected}
+                      expanded={expanded.has(id)}
+                      panel={open?.itemId === id ? open.panel : null}
+                      busy={busyId === id}
+                      notice={notice?.itemId === id ? notice : null}
+                      now={now}
+                      actions={actions}
+                    />
+                  );
+                })}
+              </Group>
+            ))}
           </ul>
         )}
       </div>
       <KeyHints />
     </div>
+  );
+}
+
+/** A group's rows, under a header that says why they sit here. The rows stay items of the one inbox list. */
+function Group({ group, header, children }: { group: FocusGroup; header: boolean; children: ReactNode }) {
+  const { label, hint } = GROUP_PRESENTATION[group.id];
+  return (
+    <>
+      {header && (
+        <li role="presentation" className="flex h-7 items-end gap-2 border-b border-line-soft px-4 pb-1">
+          <h3 className="font-display text-micro font-semibold tracking-wider text-fg-muted uppercase">{label}</h3>
+          <span className="text-micro text-fg-faint">{hint}</span>
+          <span className="ml-auto text-micro text-fg-faint tabular-nums">{group.entries.length}</span>
+        </li>
+      )}
+      {children}
+    </>
   );
 }
 

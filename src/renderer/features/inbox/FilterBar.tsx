@@ -1,6 +1,6 @@
 import { ITEM_KINDS } from '@shared/domain';
-import { Icon } from '../../ui/Icon';
 import { Segmented } from '../../ui/Segmented';
+import { ToggleChip } from '../../ui/ToggleChip';
 import { HORIZON_LABEL, KIND_PRESENTATION } from './presentation';
 import type { InboxFilters } from './selectors';
 
@@ -36,21 +36,16 @@ export function FilterBar({ filters, hiddenCount, onChange }: FilterBarProps) {
         options={HORIZON_OPTIONS}
         onChange={(horizon) => onChange({ ...filters, horizon })}
       />
-      <button
-        type="button"
-        aria-pressed={filters.hidden}
+      <ToggleChip
+        pressed={filters.hidden}
+        icon="eye-off"
+        count={hiddenCount}
         title="Parked and snoozed items"
-        onClick={() => onChange({ ...filters, hidden: !filters.hidden })}
-        className={`ml-auto flex h-6 items-center gap-1.5 rounded px-2 text-micro ring-1 ring-inset transition-colors ${
-          filters.hidden
-            ? 'bg-accent-900 text-accent-200 ring-accent-600/60'
-            : 'text-fg-muted ring-line-soft hover:bg-hover hover:text-fg'
-        }`}
+        onToggle={() => onChange({ ...filters, hidden: !filters.hidden })}
+        className="ml-auto"
       >
-        <Icon name="eye-off" size={12} />
         Hidden
-        <span className="text-fg-faint tabular-nums">{hiddenCount}</span>
-      </button>
+      </ToggleChip>
     </div>
   );
 }
