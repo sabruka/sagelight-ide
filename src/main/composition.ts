@@ -23,7 +23,24 @@ import { registerFeedbackIpc } from './ipc/feedback';
 import { registerItemStateIpc } from './ipc/itemState';
 
 // ---- terminals
-import { registerTerminalsIpc } from './ipc/terminals';
+import { app } from 'electron';
+import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import type { TerminalId } from '@shared/domain';
+import { watchSessionAlerts } from './infra/alerts/session-alerts';
+import { ItemLauncher } from './infra/handoff/item-launcher';
+import { GitWorktrees } from './infra/handoff/worktrees';
+import { NodePtyHost } from './infra/pty/node-pty-host';
+import { HookEventWatcher } from './infra/sessions/hooks';
+import { isExecutable, ptyEnv, writeHookSettings } from './infra/sessions/host';
+import { agentFrom, findOnPath } from './infra/sessions/launch';
+import { PastSessionsStore } from './infra/sessions/past-sessions';
+import { SessionManager } from './infra/sessions/session-manager';
+import { WorkspaceFolders } from './infra/workspace/workspace-folders';
+import { focusSession, registerTerminalsIpc } from './ipc/terminals';
+import { claudeExecutablePath } from './paths';
+import { desktop } from './platform/desktop';
 
 export interface Composition {
   /** Releases everything the areas hold. Called once, on quit. */
@@ -52,10 +69,45 @@ export function compose(): Composition {
   registerItemStateIpc({});
 
   // ======================================================================== terminals
-  void settings;
-  void agentCatalog;
-  void itemLookup;
-  registerTerminalsIpc({});
+  const userData = app.getPath('userData');
+  const eventsDir = join(userData, 'sessions');
+  const hookSettingsFile = join(userData, 'hooks', 'settings.json');
+  writeHookSettings(hookSettingsFile);
+  const worktrees = new GitWorktrees();
+  const { notify, setBadgeCount, pickFolder } = desktop;
+  const sessions = new SessionManager({
+    pty: new NodePtyHost(),
+    launch: {
+      platform: process.platform,
+      env: ptyEnv(process.env),
+      claudeBinary: findOnPath('claude', process.env.PATH, process.platform, isExecutable) ?? claudeExecutablePath(),
+      hookSettingsFile,
+      eventsDir,
+      agent: agentFrom(agentCatalog),
+    },
+    items: new ItemLauncher({
+      items: itemLookup,
+      folders: new WorkspaceFolders({ settings, pickFolder, exists: existsSync }),
+      worktrees,
+      briefsDir: join(userData, 'briefs'),
+      worktreesDir: join(userData, 'worktrees'),
+    }),
+    past: new PastSessionsStore(join(eventsDir, 'past.json')),
+    worktrees,
+    forgetEvents: (id) => hookEvents.forget(id),
+    exists: existsSync,
+    newId: () => randomUUID() as TerminalId,
+    now: () => new Date(),
+  });
+  const hookEvents = new HookEventWatcher(eventsDir, (id, event) => sessions.applyHookEvent(id, event));
+  hookEvents.start();
+  const stopAlerts = watchSessionAlerts({ sessions, settings, notify, setBadge: setBadgeCount, focus: focusSession });
+  registerTerminalsIpc({ sessions });
+  disposers.push(() => {
+    stopAlerts();
+    hookEvents.close();
+    sessions.killAll();
+  });
 
   return {
     dispose: () => {
