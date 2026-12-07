@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { AppSettings, Prerequisite, SettingsPatch } from '@shared/domain';
 import { sagelight } from '../../api';
+import { currentTheme } from '../../theme/current-theme';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
 import { InlineError } from '../../ui/InlineError';
@@ -8,6 +9,7 @@ import { PageHeader } from '../../ui/PageHeader';
 import { errorMessage, useRemote } from '../../ui/remote';
 import { Switch } from '../../ui/Switch';
 import { runCostLabel, workdayCostLabel } from './cost';
+import { Appearance } from './Appearance';
 import { ApiKeyField, CustomCommandsEditor, WorkspaceMapEditor } from './editors';
 import { Field, IntervalSelect, PathValue, Section, TextField } from './fields';
 
@@ -20,17 +22,22 @@ const CLAUDE_INTERVALS = [15, 30, 60, 120, 240];
 
 export function SettingsView() {
   const { state, retry, replace } = useRemote(loadSettings);
+  const saved = (settings: AppSettings) => {
+    replace(settings);
+    currentTheme.set(settings.theme);
+  };
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <PageHeader title="Settings" />
       <div className="min-h-0 flex-1 overflow-auto">
         <div className="mx-auto grid max-w-3xl gap-6 px-6 py-5">
+          <Appearance onSaved={saved} />
           <Prerequisites />
           {state.status === 'loading' && <p className="text-meta text-fg-faint">Loading settings…</p>}
           {state.status === 'error' && (
             <InlineError title="Couldn't load settings" message={state.message} onRetry={retry} />
           )}
-          {state.status === 'ready' && <SettingsForm settings={state.value} onSaved={replace} />}
+          {state.status === 'ready' && <SettingsForm settings={state.value} onSaved={saved} />}
         </div>
       </div>
     </div>
@@ -66,7 +73,7 @@ function Prerequisites() {
               <Icon
                 name={check.ok ? 'check' : 'x'}
                 size={14}
-                className={`mt-[3px] ${check.ok ? 'text-emerald-300' : 'text-rose-300'}`}
+                className={`mt-[3px] ${check.ok ? 'text-good' : 'text-bad'}`}
               />
               <div className="grid gap-0.5">
                 <span className="text-fg">
@@ -74,7 +81,7 @@ function Prerequisites() {
                 </span>
                 {check.fixHint && (
                   <span className="text-micro text-fg-faint">
-                    Fix: <code className="rounded bg-canvas px-1 py-px font-mono text-amber-200">{check.fixHint}</code>
+                    Fix: <code className="rounded bg-canvas px-1 py-px font-mono text-warn">{check.fixHint}</code>
                   </span>
                 )}
               </div>
@@ -166,7 +173,7 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
             options={CLAUDE_INTERVALS}
             onChange={(claude) => void update('refresh', { autoRefresh: { ...autoRefresh, claude } })}
           />
-          <span className="text-micro text-amber-200/80">
+          <span className="text-micro text-warn/80">
             {runCostLabel}
             {autoRefresh.claude !== null && ` · ${workdayCostLabel(autoRefresh.claude)}`}
           </span>
