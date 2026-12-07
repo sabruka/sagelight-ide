@@ -33,9 +33,7 @@ export function registerTerminalsIpc({ sessions }: TerminalsIpcDeps): void {
     const { cwd, ...spec } = SpawnInput.parse(input);
     return sessions.spawn({ ...spec, cwd: cwd ?? homedir() });
   });
-  ipcMain.handle(IPC.terminals.openItemInClaude, (_event, input: unknown) =>
-    sessions.openItemInClaude(ItemInput.parse(input)),
-  );
+  ipcMain.handle(IPC.terminals.pickUp, (_event, input: unknown) => sessions.pickUp(ItemInput.parse(input)));
   ipcMain.handle(IPC.terminals.handoff, (_event, input: unknown) => sessions.handoff(HandoffInput.parse(input)));
   ipcMain.handle(IPC.terminals.list, () => sessions.list());
   ipcMain.on(IPC.terminals.write, (_event, id: unknown, data: unknown) => {

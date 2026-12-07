@@ -1,15 +1,12 @@
 import { z } from 'zod';
 import { itemId, type IntakeItem, type IsoDate } from '@shared/domain';
 import { fingerprint } from '../../domain/fingerprint';
-import type { JiraMetadata } from '../../domain/metadata';
+import { JIRA_KEY, type JiraMetadata } from '../../domain/metadata';
 import type { ItemSource } from '../../domain/ports';
 import { localDate, runValidated, scout, type ClaudeSourceDeps } from './structured';
 
 const issueSchema = z.object({
-  key: z
-    .string()
-    .regex(/^[A-Z][A-Z0-9_]*-\d+$/)
-    .describe('The issue key exactly as Jira returns it, e.g. ABC-123'),
+  key: z.string().regex(JIRA_KEY).describe('The issue key exactly as Jira returns it, e.g. ABC-123'),
   siteUrl: z
     .string()
     .regex(/^https:\/\/[a-z0-9.-]+\/?$/i)

@@ -1,7 +1,7 @@
-import type { ItemPurpose } from './briefs';
+import type { ItemPurpose } from './item-launcher';
 
-// Prefix patterns block the plain forms of these commands; the brief forbids the rest. Claude still asks the owner
-// before any other Bash command unless the owner's own settings allow it.
+// Prefix patterns block the plain forms of these commands. Claude still asks the owner before any other Bash command
+// unless the owner's own settings allow it.
 const EXTERNAL_WRITES = [
   'Bash(git commit:*)',
   'Bash(git push:*)',
@@ -20,6 +20,6 @@ const disallow = (tools: readonly string[]): string => `--disallowedTools=${tool
  * Applied again on resume, since `--resume` does not keep the flags a session started with.
  */
 export const CLAUDE_FLAGS: Readonly<Record<ItemPurpose, readonly string[]>> = {
-  open: [],
+  'pick-up': [disallow(EXTERNAL_WRITES)],
   investigate: [disallow([...EDITS, ...EXTERNAL_WRITES])],
 };

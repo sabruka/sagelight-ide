@@ -1,4 +1,10 @@
+// The Claude sessions an Intake row can start: Start, which picks up the ticket, and the hand-offs. Jira tickets only
+// for now; a Work tab may bring the other kinds back.
+
 import { HANDOFF_KINDS, type HandoffKind, type IntakeItem } from '@shared/domain';
+
+/** Start runs the owner's pick-up skill on the ticket, so it needs a Jira key. */
+export const offersStart = (item: Pick<IntakeItem, 'kind'>): boolean => item.kind === 'jira';
 
 interface HandoffOption {
   label: string;
@@ -11,7 +17,7 @@ export const HANDOFFS: Record<HandoffKind, HandoffOption> = {
   investigate: {
     label: 'Investigate it',
     hint: 'Read-only session in the repo folder; reports findings',
-    offeredFor: () => true,
+    offeredFor: offersStart,
   },
 };
 

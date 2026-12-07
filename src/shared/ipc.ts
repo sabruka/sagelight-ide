@@ -53,10 +53,10 @@ export interface PullRequestsApi {
 export interface TerminalsApi {
   spawn(input: { profile: TerminalProfile; cwd?: string; cols: number; rows: number }): Promise<TerminalSession>;
   /**
-   * Starts an interactive Claude session on an item, with a brief written to a file (never passed as shell text).
-   * cwd: workspace map, then `<projectsDir>/<repo>`, then a one-time folder picker. Null if the owner cancels.
+   * Starts a Claude session that runs the owner's pick-up skill on a Jira ticket, the key passed as one argv element.
+   * cwd: workspace map, then `<projectsDir>/<project key>`, then a one-time folder picker. Null if the owner cancels.
    */
-  openItemInClaude(input: { itemId: ItemId; cols: number; rows: number }): Promise<TerminalSession | null>;
+  pickUp(input: { itemId: ItemId; cols: number; rows: number }): Promise<TerminalSession | null>;
   /** Gives an item to a Claude session that works on its own. Null if the owner cancels the folder picker. */
   handoff(input: { itemId: ItemId; kind: HandoffKind; cols: number; rows: number }): Promise<TerminalSession | null>;
   list(): Promise<readonly TerminalSession[]>;
@@ -106,7 +106,7 @@ export const IPC = {
   },
   terminals: {
     spawn: 'terminals:spawn',
-    openItemInClaude: 'terminals:openItemInClaude',
+    pickUp: 'terminals:pickUp',
     handoff: 'terminals:handoff',
     list: 'terminals:list',
     write: 'terminals:write', // fire-and-forget

@@ -11,9 +11,9 @@ import { useNow } from '../../ui/useNow';
 import { FilterBar } from './FilterBar';
 import { focusGroups, shownEntries, shownGroups, showsGroupHeaders, type ShownGroup } from './focus';
 import { FocusBar } from './FocusBar';
-import { HANDOFFS } from './handoffs';
 import { IntakeHeader } from './IntakeHeader';
 import { IntakeRow, type RowActions, type RowNotice, type RowPanel } from './IntakeRow';
+import { HANDOFFS, offersStart } from './item-sessions';
 import { KeyHints } from './KeyHints';
 import { commandForKey, type IntakeCommand } from './keymap';
 import { offersMerge } from './merge';
@@ -173,8 +173,8 @@ function Intake({ snapshot, focus, collapsed, navigate }: IntakeProps) {
       ),
     start: (entry) =>
       void run(entry, async () => {
-        const session = await sagelight.terminals.openItemInClaude({ itemId: entry.item.id, ...SESSION_SIZE });
-        return session ? `Started “${session.title}”. It is in the Terminal panel.` : NO_FOLDER;
+        const session = await sagelight.terminals.pickUp({ itemId: entry.item.id, ...SESSION_SIZE });
+        return session ? `Picking up ${session.title} in the Terminal panel.` : NO_FOLDER;
       }),
     handoff: (entry, kind) =>
       void run(entry, async () => {
@@ -225,7 +225,9 @@ function Intake({ snapshot, focus, collapsed, navigate }: IntakeProps) {
     merge: () => {
       if (selected && offersMerge(selected.item)) openOnSelected({ kind: 'merge' });
     },
-    start: onSelected(actions.start),
+    start: () => {
+      if (selected && offersStart(selected.item)) actions.start(selected);
+    },
     open: onSelected(actions.openLink),
     refresh,
   };

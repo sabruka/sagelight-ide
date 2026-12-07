@@ -286,11 +286,15 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
     },
     terminals: {
       spawn: ({ profile, cwd }) => reply(startSession(profile, cwd ?? HOME)),
-      openItemInClaude: async ({ itemId }) => {
+      pickUp: async ({ itemId }) => {
         await wait(LATENCY_MS);
         const { item } = row(itemId);
-        const profile: TerminalProfile = { kind: 'claude', prompt: `Brief for ${item.externalId}` };
-        return structuredClone(startSession(profile, cwdFor(item), { title: `claude: ${item.externalId}`, itemId }));
+        if (item.kind !== 'jira') throw new Error('Start picks up Jira tickets only');
+        const profile: TerminalProfile = {
+          kind: 'claude',
+          prompt: `/personal_scripts:pick-up-ticket ${item.externalId}`,
+        };
+        return structuredClone(startSession(profile, cwdFor(item), { title: item.externalId, itemId }));
       },
       handoff: async ({ itemId, kind }) => {
         await wait(LATENCY_MS);
