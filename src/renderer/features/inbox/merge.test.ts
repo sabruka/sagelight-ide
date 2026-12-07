@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { InboxItem } from '@shared/domain';
-import { mergeAvailability, mergeQuestion } from './merge';
+import type { InboxItem, MergeMethod } from '@shared/domain';
+import { confirmQuestion, mergeAvailability, offersClose } from './merge';
 import { testItem } from './test-entries';
 
 const pr = (metadata: InboxItem['metadata']): InboxItem =>
@@ -55,10 +55,25 @@ describe('mergeAvailability', () => {
   });
 });
 
-describe('mergeQuestion', () => {
-  it('names the method, the PR and the branch it lands on', () => {
-    expect(mergeQuestion(pr({}), 'squash')).toBe('Squash and merge acme/web#88 into main?');
-    expect(mergeQuestion(pr({ baseRef: 'release/4.2' }), 'merge')).toBe('Merge acme/web#88 into release/4.2?');
-    expect(mergeQuestion(pr({}), 'rebase')).toBe('Rebase and merge acme/web#88 into main?');
+describe('confirmQuestion', () => {
+  it('for a merge, names the method, the PR and the branch it lands on', () => {
+    const merge = (method: MergeMethod) => ({ type: 'merge', method }) as const;
+
+    expect(confirmQuestion(pr({}), merge('squash'))).toBe('Squash and merge acme/web#88 into main?');
+    expect(confirmQuestion(pr({ baseRef: 'release/4.2' }), merge('merge'))).toBe('Merge acme/web#88 into release/4.2?');
+    expect(confirmQuestion(pr({}), merge('rebase'))).toBe('Rebase and merge acme/web#88 into main?');
+  });
+
+  it('for a close, says it will not merge', () => {
+    expect(confirmQuestion(pr({}), { type: 'close' })).toBe('Close acme/web#88 without merging?');
+  });
+});
+
+describe('offersClose', () => {
+  it('offers to close only the owner’s own PRs, drafts included', () => {
+    expect(offersClose(pr({ role: 'author' }))).toBe(true);
+    expect(offersClose(pr({ role: 'author', draft: true }))).toBe(true);
+    expect(offersClose(pr({ role: 'review-requested' }))).toBe(false);
+    expect(offersClose(testItem('github-issue', 'acme/web#7', { role: 'author' }))).toBe(false);
   });
 });

@@ -1,5 +1,5 @@
-// Merging a PR from the inbox: which methods a row offers, or why GitHub would refuse. Reads the PR metadata keys
-// `draft`, `mergeState`, `mergeMethods` and `baseRef`.
+// Merging or closing a PR from the inbox: which methods a row offers, or why GitHub would refuse. Reads the PR
+// metadata keys `role`, `draft`, `mergeState`, `mergeMethods` and `baseRef`.
 
 import { allowedMergeMethods, type InboxItem, type MergeMethod, type MetadataValue } from '@shared/domain';
 
@@ -14,6 +14,9 @@ export const MERGE_METHOD_PRESENTATION: Record<MergeMethod, { label: string; ver
 };
 
 export const offersMerge = (item: InboxItem): boolean => item.kind === 'github-pr';
+
+/** Only the owner's own PRs can be closed from the inbox. */
+export const offersClose = (item: InboxItem): boolean => offersMerge(item) && item.metadata.role === 'author';
 
 const baseOf = (item: InboxItem): string =>
   typeof item.metadata.baseRef === 'string' && item.metadata.baseRef !== '' ? item.metadata.baseRef : 'its base';
@@ -50,3 +53,10 @@ export function mergeAvailability(item: InboxItem): MergeAvailability {
 /** "Squash and merge acme/web#88 into main?" */
 export const mergeQuestion = (item: InboxItem, method: MergeMethod): string =>
   `${MERGE_METHOD_PRESENTATION[method].verb} ${item.externalId} into ${baseOf(item)}?`;
+
+/** What the Merge menu leads to: merging with one of the repo's methods, or closing without merging. */
+export type PullRequestAction = { type: 'merge'; method: MergeMethod } | { type: 'close' };
+
+/** The question the inline confirm asks: "Squash and merge acme/web#88 into main?", "Close acme/web#88 without merging?" */
+export const confirmQuestion = (item: InboxItem, action: PullRequestAction): string =>
+  action.type === 'merge' ? mergeQuestion(item, action.method) : `Close ${item.externalId} without merging?`;

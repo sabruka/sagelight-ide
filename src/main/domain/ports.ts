@@ -23,6 +23,7 @@ import type {
   TerminalProfile,
   TerminalSession,
 } from '../../shared/domain';
+import type { PullRequest } from './pull-requests';
 
 // ---------- Sources ----------
 
@@ -64,11 +65,13 @@ export interface ItemLookup {
 // ---------- Pull requests ----------
 
 /**
- * Sagelight's one write to an external system, run only after the owner clicks and confirms.
- * Contract: rejects for an item that is not a PR or a method its repo does not allow, without contacting GitHub.
+ * Sagelight's writes to GitHub, each run only after the owner clicks and confirms. Callers check first, with
+ * `mergeablePullRequest` and `closablePullRequest`, that the owner may ask for this one. Rejects with GitHub's error.
  */
-export interface PullRequestMerger {
-  merge(item: InboxItem, method: MergeMethod, signal: AbortSignal): Promise<void>;
+export interface PullRequestActions {
+  merge(pr: PullRequest, method: MergeMethod, signal: AbortSignal): Promise<void>;
+  /** Closes without merging: no comment, and the branch stays. */
+  close(pr: PullRequest, signal: AbortSignal): Promise<void>;
 }
 
 // ---------- Persistence ----------

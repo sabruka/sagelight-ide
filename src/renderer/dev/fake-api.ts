@@ -19,7 +19,7 @@ import type {
   TerminalSession,
 } from '@shared/domain';
 import type { SagelightApi, Unsubscribe } from '@shared/ipc';
-import { mergeAvailability } from '../features/inbox/merge';
+import { mergeAvailability, offersClose } from '../features/inbox/merge';
 import {
   refreshedEntries,
   seed,
@@ -121,8 +121,8 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
     rankingNotice: initial.rankingNotice,
   };
   let refreshing: Promise<void> | null = null;
-  /** Merged PRs stay gone after a refresh, as they do on GitHub. */
-  const merged = new Set<ItemId>();
+  /** Merged and closed PRs stay gone after a refresh, as they do on GitHub. */
+  const gone = new Set<ItemId>();
   let settings = seedSettings(scenario);
   const agentFiles = new Map(
     seedAgentFiles().map(({ fileName, content }) => [fileName, parseAgent(fileName, content)]),
@@ -176,6 +176,14 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
     feedback = [entry, ...feedback];
   }
 
+  /** A merged or closed PR leaves the inbox for good. */
+  function removePr(id: ItemId) {
+    gone.add(id);
+    rows.delete(id);
+    order = order.filter((slot) => slot !== id);
+    publish();
+  }
+
   /** Moves an active item among the active items; hidden items stay in their slots. */
   function move(id: ItemId, direction: BumpDirection, toEdge: boolean) {
     const active = order.filter(isActive);
@@ -195,7 +203,7 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
     status = { ...status, refreshing: true, sources: { ...status.sources, ...running } };
     publish();
 
-    const fresh = refreshedEntries(clock(), status.sources).filter((entry) => !merged.has(entry.item.id));
+    const fresh = refreshedEntries(clock(), status.sources).filter((entry) => !gone.has(entry.item.id));
     await Promise.all(
       due.map(async (id) => {
         await wait(SOURCE_DELAY_MS[id]);
@@ -318,10 +326,12 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
           const availability = mergeAvailability(row(itemId).item);
           if ('blocked' in availability) throw new Error(`GitHub refused the merge: ${availability.blocked}`);
           if (!availability.methods.includes(method)) throw new Error(`This repo does not allow --${method}.`);
-          merged.add(itemId);
-          rows.delete(itemId);
-          order = order.filter((id) => id !== itemId);
-          publish();
+          removePr(itemId);
+        }),
+      close: ({ itemId }) =>
+        act(() => {
+          if (!offersClose(row(itemId).item)) throw new Error('Sagelight closes only your own PRs.');
+          removePr(itemId);
         }),
     },
     terminals: {

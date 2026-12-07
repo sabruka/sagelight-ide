@@ -167,11 +167,16 @@ function Inbox({ snapshot, focus, navigate }: InboxProps) {
         const session = await sagelight.terminals.handoff({ itemId: entry.item.id, kind, ...SESSION_SIZE });
         return session ? `${HANDOFFS[kind].label}: handed to “${session.title}”.` : NO_FOLDER;
       }),
-    merge: (entry, method) =>
+    pullRequest: (entry, action) =>
       void run(
         entry,
         async () => {
-          await sagelight.pullRequests.merge({ itemId: entry.item.id, method });
+          const itemId = entry.item.id;
+          if (action.type === 'close') {
+            await sagelight.pullRequests.close({ itemId });
+            return `Closed ${entry.item.externalId} without merging.`;
+          }
+          await sagelight.pullRequests.merge({ itemId, method: action.method });
           return `Merged ${entry.item.externalId}.`;
         },
         neighbourOf(entry),

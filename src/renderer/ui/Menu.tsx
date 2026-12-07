@@ -8,6 +8,8 @@ export interface MenuItem {
   icon?: IconName;
   /** Shown and focusable, but picking it does nothing: for saying why an action is unavailable. */
   disabled?: boolean;
+  /** Set apart under a divider and drawn in the danger color: for an action that throws work away. */
+  danger?: boolean;
   onSelect: () => void;
 }
 
@@ -48,11 +50,15 @@ export function Menu({ label, items, children }: MenuProps) {
           role="menuitem"
           aria-disabled={item.disabled || undefined}
           onClick={item.disabled ? undefined : item.onSelect}
-          className="flex items-start gap-2 rounded px-2 py-1 text-left text-meta text-fg outline-none hover:bg-hover focus:bg-hover aria-disabled:cursor-default aria-disabled:hover:bg-transparent"
+          className={`flex items-start gap-2 rounded px-2 py-1 text-left text-meta text-fg outline-none hover:bg-hover focus:bg-hover aria-disabled:cursor-default aria-disabled:hover:bg-transparent ${item.danger ? 'mt-1 border-t border-line-soft pt-1.5' : ''}`}
         >
-          {item.icon && <Icon name={item.icon} size={13} className="mt-[3px] text-fg-muted" />}
+          {item.icon && (
+            <Icon name={item.icon} size={13} className={`mt-[3px] ${item.danger ? 'text-bad' : 'text-fg-muted'}`} />
+          )}
           <span className="flex min-w-0 flex-col">
-            <span className={item.disabled ? 'text-fg-muted' : 'text-fg-strong'}>{item.label}</span>
+            <span className={item.danger ? 'text-bad' : item.disabled ? 'text-fg-muted' : 'text-fg-strong'}>
+              {item.label}
+            </span>
             {item.hint && <span className="text-micro text-fg-faint">{item.hint}</span>}
           </span>
         </button>
