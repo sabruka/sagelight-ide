@@ -1,0 +1,39 @@
+appId: dev.sagelight.desktop
+productName: Sagelight
+directories:
+  output: dist
+files:
+  - out/**/*
+asarUnpack:
+  # Native addons load from disk, and the Agent SDK spawns its bundled Claude Code binary.
+  - node_modules/better-sqlite3/**
+  - node_modules/node-pty/**
+  - node_modules/@anthropic-ai/claude-agent-sdk/**
+  - node_modules/@anthropic-ai/claude-agent-sdk-*/**
+extraResources:
+  - from: resources/agents
+    to: agents
+# better-sqlite3 and node-pty are Node-API addons with per-platform prebuilds; rebuilding is not needed.
+npmRebuild: false
+# The SDK installs only the host's Claude Code binary, so each arch must be packaged on a matching host.
+beforePack: ./scripts/check-claude-binary.mjs
+mac:
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+  category: public.app-category.productivity
+  # Unsigned for v1; signing and notarization come later.
+  identity: null
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+linux:
+  target:
+    - target: AppImage
+      arch: [x64]
+    - target: deb
+      arch: [x64]
+  category: Development
+  maintainer: Sagelight <noreply@sagelight.invalid>
+publish: null
