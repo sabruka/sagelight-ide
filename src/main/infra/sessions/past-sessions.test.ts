@@ -62,4 +62,11 @@ describe('PastSessionsStore', () => {
     writeFileSync(notJson, '[{"claudeSess');
     expect(new PastSessionsStore(notJson).list()).toEqual([]);
   });
+
+  it('keeps a session from a hand-off Sagelight no longer offers, as a plain session', () => {
+    const old = join(dir, 'old.json');
+    writeFileSync(old, JSON.stringify([{ ...past('r', '2026-12-07T10:00:00.000Z'), handoff: 'review' }]));
+
+    expect(new PastSessionsStore(old).list()).toEqual([past('r', '2026-12-07T10:00:00.000Z')]);
+  });
 });

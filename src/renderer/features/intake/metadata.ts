@@ -26,7 +26,7 @@ const CI_STATES: Readonly<Record<string, CiState>> = {
 };
 
 /** The PR's CI state, or null when the source did not report one. */
-export function readCi(metadata: Metadata): CiState | null {
+function readCi(metadata: Metadata): CiState | null {
   for (const key of CI_KEYS) {
     const value = metadata[key];
     if (typeof value === 'string') {

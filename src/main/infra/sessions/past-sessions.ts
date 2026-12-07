@@ -20,7 +20,8 @@ const PastSessions = z.array(
     title: z.string(),
     cwd: z.string(),
     itemId: z.string().nullable(),
-    handoff: z.enum(HANDOFF_KINDS).nullable(),
+    // Sessions from hand-offs Sagelight no longer offers (review, fix-checks) stay listed, as plain sessions.
+    handoff: z.enum(HANDOFF_KINDS).nullable().catch(null),
     endedAt: z.string(),
     lastStatus: Status,
   }),

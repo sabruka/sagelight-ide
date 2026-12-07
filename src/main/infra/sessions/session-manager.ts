@@ -12,7 +12,6 @@ import type {
 import type { SpawnSpec, TerminalHost } from '../../domain/ports';
 import { CLAUDE_FLAGS } from '../handoff/claude-flags';
 import type { ItemLauncher } from '../handoff/item-launcher';
-import type { Worktree, Worktrees } from '../handoff/worktrees';
 import type { PtyHost, PtyProcess } from '../pty/node-pty-host';
 import { planLaunch, titleFor, type LaunchContext } from './launch';
 import type { PastSessionsStore } from './past-sessions';
@@ -28,8 +27,6 @@ interface StartRequest {
   itemId: ItemId | null;
   handoff: HandoffKind | null;
   claudeArgs: readonly string[];
-  /** Removed when the owner closes the session, unless it has changes. */
-  worktree: Worktree | null;
 }
 
 interface Entry {
@@ -38,7 +35,6 @@ interface Entry {
   /** Resolves once the process has exited. */
   exited: Promise<void>;
   alive: boolean;
-  worktree: Worktree | null;
 }
 
 export interface SessionManagerDeps {
@@ -46,7 +42,6 @@ export interface SessionManagerDeps {
   launch: LaunchContext;
   items: Pick<ItemLauncher, 'prepare'>;
   past: Pick<PastSessionsStore, 'list' | 'get' | 'record'>;
-  worktrees: Pick<Worktrees, 'removeIfClean'>;
   /** Drops a finished session's hook events file. */
   forgetEvents: (id: TerminalId) => void;
   exists: (path: string) => boolean;
@@ -76,7 +71,6 @@ export class SessionManager implements TerminalHost {
       itemId: null,
       handoff: null,
       claudeArgs: [],
-      worktree: null,
     });
   }
 
@@ -114,7 +108,6 @@ export class SessionManager implements TerminalHost {
       itemId: past.itemId,
       handoff: past.handoff,
       claudeArgs: CLAUDE_FLAGS[past.handoff ?? 'open'],
-      worktree: null,
     });
   }
 
@@ -138,7 +131,7 @@ export class SessionManager implements TerminalHost {
     if (entry?.alive) entry.pty.resize(cols, rows);
   }
 
-  /** Closes the session: stops its process, forgets it, and removes its worktree if nothing changed there. */
+  /** Closes the session: stops its process and forgets it. */
   async kill(id: TerminalId): Promise<void> {
     const entry = this.sessions.get(id);
     if (!entry) return;
@@ -148,14 +141,9 @@ export class SessionManager implements TerminalHost {
     }
     this.sessions.delete(id);
     this.deps.forgetEvents(id);
-    if (entry.worktree) {
-      await this.deps.worktrees.removeIfClean(entry.worktree).catch((error: unknown) => {
-        console.error(`[sessions] could not remove worktree ${entry.worktree?.path}:`, error);
-      });
-    }
   }
 
-  /** On quit. Worktrees stay, so their sessions can be resumed after a restart. */
+  /** On quit. */
   killAll(): void {
     for (const entry of this.sessions.values()) {
       if (!entry.alive) continue;
@@ -193,15 +181,9 @@ export class SessionManager implements TerminalHost {
 
   private start(id: TerminalId, request: StartRequest): TerminalSession {
     const { profile, cwd, cols, rows } = request;
-    let pty: PtyProcess;
-    try {
-      pty = this.deps.pty.spawn(
-        planLaunch({ id, profile, cwd, cols, rows, claudeArgs: request.claudeArgs }, this.deps.launch),
-      );
-    } catch (error) {
-      if (request.worktree) void this.deps.worktrees.removeIfClean(request.worktree).catch(() => {});
-      throw error;
-    }
+    const pty = this.deps.pty.spawn(
+      planLaunch({ id, profile, cwd, cols, rows, claudeArgs: request.claudeArgs }, this.deps.launch),
+    );
     const session: TerminalSession = {
       id,
       title: request.title,
@@ -215,7 +197,7 @@ export class SessionManager implements TerminalHost {
     };
     let markExited = (): void => {};
     const exited = new Promise<void>((resolve) => (markExited = resolve));
-    const entry: Entry = { session, pty, exited, alive: true, worktree: request.worktree };
+    const entry: Entry = { session, pty, exited, alive: true };
     this.sessions.set(id, entry);
     this.emit({ type: 'created', session });
 

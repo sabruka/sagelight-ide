@@ -37,7 +37,6 @@ import { existsSync } from 'node:fs';
 import type { TerminalId } from '@shared/domain';
 import { watchSessionAlerts } from './infra/alerts/session-alerts';
 import { ItemLauncher } from './infra/handoff/item-launcher';
-import { GitWorktrees } from './infra/handoff/worktrees';
 import { NodePtyHost } from './infra/pty/node-pty-host';
 import { HookEventWatcher } from './infra/sessions/hooks';
 import { isExecutable, ptyEnv, writeHookSettings } from './infra/sessions/host';
@@ -139,7 +138,6 @@ export function compose(): Composition {
   const eventsDir = join(userData, 'sessions');
   const hookSettingsFile = join(userData, 'hooks', 'settings.json');
   writeHookSettings(hookSettingsFile);
-  const worktrees = new GitWorktrees();
   const { notify, setBadgeCount, pickFolder } = desktop;
   const sessions = new SessionManager({
     pty: new NodePtyHost(),
@@ -154,12 +152,9 @@ export function compose(): Composition {
     items: new ItemLauncher({
       items: itemLookup,
       folders: new WorkspaceFolders({ settings, pickFolder, exists: existsSync }),
-      worktrees,
       briefsDir: join(userData, 'briefs'),
-      worktreesDir: join(userData, 'worktrees'),
     }),
     past: new PastSessionsStore(join(eventsDir, 'past.json')),
-    worktrees,
     forgetEvents: (id) => hookEvents.forget(id),
     exists: existsSync,
     newId: () => randomUUID() as TerminalId,

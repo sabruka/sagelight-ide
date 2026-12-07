@@ -70,7 +70,6 @@ function setup(overrides: Partial<SessionManagerDeps> = {}) {
         past.splice(0, past.length, session, ...past.filter((p) => p.claudeSessionId !== session.claudeSessionId));
       },
     },
-    worktrees: { removeIfClean: vi.fn(async () => true) },
     forgetEvents: vi.fn(),
     exists: (path) => !path.startsWith('/gone'),
     newId: () => `t${++next}` as TerminalId,
@@ -143,24 +142,22 @@ describe('SessionManager', () => {
     });
   });
 
-  it('closes a session: kills it, forgets it and removes its worktree when clean', async () => {
-    const worktree = { repoDir: '/repo', path: '/data/worktrees/t1' };
+  it('hands off an item, then closes the session: kills it and forgets it', async () => {
     const launch: ItemLaunch = {
-      title: 'Review: PR',
-      cwd: worktree.path,
+      title: 'Investigate: bug',
+      cwd: '/repo',
       prompt: 'Read the brief in /b.md and follow it.',
       claudeArgs: ['--disallowedTools=Bash(git push:*)'],
-      itemId: 'github-pr:o/r#7' as ItemId,
-      handoff: 'review',
-      worktree,
+      itemId: 'jira:PLAT-7' as ItemId,
+      handoff: 'investigate',
     };
     const { manager, deps, ptys, launches } = setup({ items: { prepare: vi.fn(async () => launch) } });
 
-    const session = await manager.handoff({ itemId: launch.itemId, kind: 'review', cols: 80, rows: 24 });
+    const session = await manager.handoff({ itemId: launch.itemId, kind: 'investigate', cols: 80, rows: 24 });
     expect(session).toMatchObject({
-      title: 'Review: PR',
-      cwd: worktree.path,
-      handoff: 'review',
+      title: 'Investigate: bug',
+      cwd: '/repo',
+      handoff: 'investigate',
       itemId: launch.itemId,
     });
     expect(launches[0]!.args.slice(-3)).toEqual([
@@ -174,7 +171,6 @@ describe('SessionManager', () => {
     expect(ptys[0]!.killed).toBe(true);
     expect(manager.list()).toEqual([]);
     expect(deps.forgetEvents).toHaveBeenCalledWith(session!.id);
-    expect(deps.worktrees.removeIfClean).toHaveBeenCalledWith(worktree);
   });
 
   it('returns null when the owner cancels the folder picker', async () => {
@@ -220,10 +216,10 @@ describe('SessionManager', () => {
     const { manager, past } = setup();
     past.push({
       claudeSessionId: 'c2',
-      title: 'Review: PR',
-      cwd: '/gone/worktree',
+      title: 'Investigate: bug',
+      cwd: '/gone/repo',
       itemId: null,
-      handoff: 'review',
+      handoff: 'investigate',
       endedAt: '2026-12-07T11:00:00.000Z' as IsoDate,
       lastStatus: { state: 'stopped', outcome: 'done', line: 'done: ok' },
     });

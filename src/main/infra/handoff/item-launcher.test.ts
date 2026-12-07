@@ -10,12 +10,11 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { STATUS_LINE_PREFIXES, type IntakeItem, type IsoDate, type ItemId, type TerminalId } from '@shared/domain';
 import { NodePtyHost, type Launch } from '../pty/node-pty-host';
 import { planLaunch, type LaunchContext } from '../sessions/launch';
 import { ItemLauncher, type ItemLauncherDeps } from './item-launcher';
-import type { Worktrees } from './worktrees';
 
 const DANGEROUS = '$(rm -rf ~)';
 const id = 'term-1' as TerminalId;
@@ -44,19 +43,13 @@ const item = (overrides: Partial<IntakeItem> = {}): IntakeItem => ({
 });
 
 function launcher(target: IntakeItem | null, overrides: Partial<ItemLauncherDeps> = {}) {
-  const worktrees: Worktrees = {
-    addForPr: vi.fn(async (repoDir: string, path: string) => ({ repoDir, path })),
-    removeIfClean: vi.fn(async () => true),
-  };
   const deps: ItemLauncherDeps = {
     items: { get: () => target },
     folders: { folderFor: async () => join(root, 'repo') },
-    worktrees,
     briefsDir: join(root, 'briefs'),
-    worktreesDir: join(root, 'worktrees'),
     ...overrides,
   };
-  return { launcher: new ItemLauncher(deps), worktrees };
+  return { launcher: new ItemLauncher(deps) };
 }
 
 /** Runs a launch in a real pty and returns everything it printed. */
@@ -122,41 +115,16 @@ describe('briefs', () => {
 describe('ItemLauncher', () => {
   it('investigates read-only in the repo folder', async () => {
     const target = item({ kind: 'jira', sourceId: 'jira', workspaceKey: 'PLAT' });
-    const { launcher: items, worktrees } = launcher(target);
+    const { launcher: items } = launcher(target);
 
     expect(await items.prepare(id, target.id, 'investigate')).toMatchObject({
       title: 'Investigate: Fix login timeout',
       cwd: join(root, 'repo'),
       handoff: 'investigate',
-      worktree: null,
       claudeArgs: [
         '--disallowedTools=Edit,Write,NotebookEdit,Bash(git commit:*),Bash(git push:*),Bash(gh pr comment:*),Bash(gh pr review:*),Bash(gh pr merge:*),Bash(gh pr close:*),Bash(gh pr reopen:*)',
       ],
     });
-    expect(worktrees.addForPr).not.toHaveBeenCalled();
-  });
-
-  it.each(['review', 'fix-checks'] as const)('runs %s in a fresh worktree on the PR', async (kind) => {
-    const target = item();
-    const { launcher: items, worktrees } = launcher(target);
-    const path = join(root, 'worktrees', id);
-
-    expect(await items.prepare(id, target.id, kind)).toMatchObject({
-      cwd: path,
-      handoff: kind,
-      worktree: { repoDir: join(root, 'repo'), path },
-      claudeArgs: [
-        '--disallowedTools=Bash(git commit:*),Bash(git push:*),Bash(gh pr comment:*),Bash(gh pr review:*),Bash(gh pr merge:*),Bash(gh pr close:*),Bash(gh pr reopen:*)',
-      ],
-    });
-    expect(worktrees.addForPr).toHaveBeenCalledWith(join(root, 'repo'), path, target.url);
-  });
-
-  it('refuses worktree hand-offs on anything but a PR', async () => {
-    const target = item({ kind: 'github-issue' });
-    await expect(launcher(target).launcher.prepare(id, target.id, 'review')).rejects.toThrow(
-      'Review needs a GitHub PR',
-    );
   });
 
   it('returns null without writing a brief when the owner cancels the folder picker', async () => {
