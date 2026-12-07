@@ -1,0 +1,251 @@
+# Sagelight IDE — Design
+
+Status: draft for approval · Date: 2026-12-06
+
+## 1. Intent
+
+Sagelight is a personal desktop "command center" built like an IDE. Its job is to help one person (the owner) **dispatch and prioritize work**. On refresh it pulls work from Jira, Slack and GitHub, has a Claude agent rank it into a single inbox, and lets the owner steer that ranking by bumping items up or down with a reason. The agent learns from those reasons on later refreshes. Terminal panes inside the app launch shells, apps and Claude Code sessions, so the owner can act on an item without leaving the app.
+
+Why: work arrives on several channels at once, with no single prioritized view. Sagelight is that view, and the owner's own preferences drive it.
+
+## 2. Goals
+
+1. A standalone desktop app for macOS, Windows and Linux.
+2. A **Refresh** that gathers items from Jira, Slack and GitHub and produces one ranked inbox.
+3. Each inbox card shows its **kind** (Jira ticket, Slack message, GitHub PR/issue), title, source link, the agent's one-line ranking rationale, and its **horizon** (short-term or long-term).
+4. The owner can **bump items up or down with a reason**. Bumps reorder the list right away and are fed to the prioritizer on every later refresh.
+5. The owner can **clear items locally**: *Done/Dismiss* (hidden until the item changes at its source) and *Snooze until <date>*. Nothing changes in Jira, Slack or GitHub.
+6. A **terminal panel** with tabs that can run a shell, `claude`, or any command.
+7. An **`agents/` folder** of markdown sub-agent definitions that the owner can create and edit, in-app or in any editor. The prioritizer itself is one of these files, so the owner can rewrite how ranking works.
+8. Code built on **SOLID** principles (see §6).
+9. Infrastructure that builds installers for all three OSes from one CI pipeline.
+
+## 3. Non-goals (v1)
+
+- Multiple users, teams, shared inboxes, cloud sync.
+- Taking outbound actions on the owner's behalf (posting to Slack, moving Jira tickets, merging PRs). v1 is read-only toward external systems.
+- A code editor. "IDE" here means the layout (side bar, main view, terminal panel), not editing source.
+- Mobile or web builds.
+- Claude Code as an inbox source. Claude Code is only the engine: it runs the agents and the terminal sessions.
+- Auto-update, code signing and notarization. These are noted in §9 for later.
+
+## 4. Anti-goals (failure even if it "works")
+
+- The app posts, comments or changes anything externally without an explicit click.
+- A refresh hangs silently. Every source must show progress and fail in isolation.
+- The ranking ignores the owner's feedback, or the owner can't see why something ranked where it did.
+- Secrets or tokens are stored in plaintext app files.
+- Adding a new source or agent means editing the core inbox and prioritizer code.
+
+## 5. Approaches considered
+
+| Approach | Trade-off | Decision |
+|---|---|---|
+| **Electron + TypeScript + React** | Bundles Chrome and Node (~150 MB installer, higher memory). One language end to end. Runs the Claude Agent SDK and node-pty natively; both are proven on all three OSes (VS Code uses node-pty). | **Chosen.** The owner picked it on this recommendation. |
+| Tauri (Rust core + web UI) | ~10 MB installer, lower memory. The Agent SDK only exists in TS/Python, so it needs a bundled Node sidecar: two runtimes and harder packaging. | Rejected |
+| Self-hosted web app + Docker | Runs anywhere with a browser, but isn't a standalone app, and exposing a remote shell needs auth hardening. | Rejected. The owner wants a standalone app. |
+| Native per-OS (Swift/WinUI), Flutter | Needs a separate app per OS, or has no mature terminal/agent support. | Rejected |
+
+## 6. Architecture
+
+### 6.1 Process model
+
+```
+┌──────────── Electron main process (Node) ────────────┐
+│ composition root (wires all services, DIP)          │
+│  RefreshOrchestrator ─► ItemSource[] (Jira/Slack/GH)│
+│                     └─► Prioritizer (Claude agent)  │
+│  FeedbackStore · InboxRepository  (SQLite)          │
+│  AgentRegistry (agents/*.md)  · TerminalHost (pty)  │
+│  SettingsStore (electron-store + OS keychain)       │
+└──────────────▲───────── typed IPC ──────────────────┘
+               │ preload (contextBridge, isolated)
+┌──────────────┴──── Renderer (React + TS) ───────────┐
+│ Sidebar │ Inbox / Agents / Settings │ Terminal panel│
+└─────────────────────────────────────────────────────┘
+```
+
+- `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`. The renderer reaches the main process only through a typed `window.sagelight` API exposed by the preload script.
+- One shared module (`src/shared/`) holds the IPC contract types and domain types, imported by both sides.
+
+### 6.2 How SOLID is applied
+
+- **S (single responsibility):** fetching (`ItemSource`), ranking (`Prioritizer`), persistence (`*Repository`/`*Store`), orchestration (`RefreshOrchestrator`), terminals (`TerminalHost`) and agent-file parsing (`AgentRegistry`) are separate classes. React components only render; hooks/services talk to IPC.
+- **O (open/closed):** a new source is a new class that implements `ItemSource`, registered in the composition root. Orchestrator, prioritizer and UI don't change. The UI renders item kinds from a `kind → presentation` registry.
+- **L (Liskov):** every `ItemSource` must return normalized `InboxItem[]` or throw a typed `SourceError`. The orchestrator treats all sources the same. Contract tests run against each implementation.
+- **I (interface segregation):** small interfaces (`ItemSource`, `Prioritizer`, `FeedbackReader`/`FeedbackWriter`, `TerminalHost`, `AgentCatalog`). The renderer API is split by area (`inbox`, `feedback`, `terminals`, `agents`, `settings`).
+- **D (dependency inversion):** services depend on interfaces in `src/main/domain/`. Concrete classes (Claude SDK, `gh`, SQLite, node-pty) live in `src/main/infra/` and are wired only in `src/main/composition.ts`. Tests use in-memory fakes.
+
+### 6.3 Core domain types (sketch)
+
+```ts
+type ItemKind = 'jira' | 'slack' | 'github-pr' | 'github-issue';
+type Horizon = 'short' | 'long';
+
+interface InboxItem {
+  id: string;            // stable: `${kind}:${externalId}`
+  kind: ItemKind;
+  title: string;
+  summary: string;
+  url: string;
+  source: { system: string; externalId: string };
+  metadata: Record<string, string | number | boolean>; // priority, due, channel, CI state…
+  updatedAt: string;     // ISO
+}
+
+interface RankedItem extends InboxItem {
+  rank: number; score: number; horizon: Horizon; rationale: string;
+}
+
+interface PriorityFeedback {
+  id: string; itemId: string; itemSnapshot: Pick<InboxItem,'kind'|'title'|'metadata'>;
+  direction: 'up' | 'down'; reason: string; createdAt: string; active: boolean;
+}
+
+interface ItemSource { readonly id: string; fetch(signal: AbortSignal): Promise<InboxItem[]>; }
+interface Prioritizer { rank(items: InboxItem[], feedback: PriorityFeedback[], signal: AbortSignal): Promise<RankedItem[]>; }
+```
+
+### 6.4 Sources (v1)
+
+Each source runs on its own with a timeout. Its status (`idle | running | ok | error`) streams to the UI.
+
+| Source | Mechanism | What it pulls |
+|---|---|---|
+| Jira | Claude Agent SDK `query()` limited to the Atlassian MCP tools; returns JSON validated with zod | Unresolved issues assigned to the owner, with priority, status, sprint and due date |
+| Slack | Agent SDK `query()` limited to the Slack MCP tools; JSON validated with zod | DMs and @mentions from the last 7 days that the owner hasn't answered |
+| GitHub | `gh` CLI (`gh search prs/issues … --json`), no LLM | PRs awaiting the owner's review, the owner's open PRs with failing CI or changes requested, and issues assigned to the owner |
+
+Why GitHub uses `gh`: it's deterministic, fast and free. The owner's GitHub MCP is also currently failing to connect, while `gh` is installed and logged in.
+
+MCP access: the Agent SDK loads the owner's Claude Code configuration (`settingSources: ['user']`), so it reuses the claude.ai Atlassian and Slack connectors that are already connected. **This must be confirmed by a spike in plan step 1.** Fallback: the owner configures local MCP servers (stdio/HTTP with tokens) under Settings, and the SDK gets them through `mcpServers`.
+
+Delivery order (so the spike's result never blocks v1): the GitHub source (via `gh`) ships first and works on its own. If the spike fails, the Jira and Slack sources show a **"needs setup"** chip linking to Settings → MCP servers, and the rest of the app works without them. New integrations are added later as new `ItemSource` classes.
+
+Auth: Claude calls use the owner's existing Claude Code login. If an `ANTHROPIC_API_KEY` is set in Settings, it takes precedence and is stored in the OS keychain via Electron `safeStorage`.
+
+### 6.5 Prioritizer
+
+- `ClaudePrioritizer` uses the Agent SDK with **no tools**. Its system prompt comes from `agents/prioritizer.md` (the owner can edit it).
+- Input: all normalized items, plus the active feedback entries (newest first, capped at 50), plus today's date.
+- Output: a JSON list `{id, rank, score 0–100, horizon, rationale}`, validated with zod. Items the model leaves out are appended at the bottom with the rationale "unranked".
+- If the call fails, the inbox falls back to a deterministic `HeuristicPrioritizer` (by source priority and due date) and shows a banner. This is another implementation of the same interface.
+- Model is configurable per role in Settings. Defaults: `claude-sonnet-5-5` for source fetching, `claude-opus-5-5` for ranking.
+
+### 6.6 Feedback loop
+
+1. The owner clicks ↑ or ↓ on a card. A small inline field asks for a reason (required, one line).
+2. The card moves up or down one position right away. Holding Shift moves it to the top or bottom.
+3. A `PriorityFeedback` row is saved. The **Preferences** view lists every feedback entry; each can be turned off (`active=false`) or deleted.
+4. On the next refresh the prioritizer gets the active feedback as guidance. The model decides the final order, so the list is re-ranked; a bump is not a permanent pin. Each card's rationale should mention feedback when it was a factor.
+
+### 6.6a Local item state (dismiss / snooze)
+
+- Card actions: **Done/Dismiss** (optional reason) and **Snooze until…** (presets: later today, tomorrow, next week, or a date).
+- Stored in an `item_state` table: `{itemId, state: 'dismissed'|'snoozed', until?, reason?, fingerprint, createdAt}`. `fingerprint` is a hash of the source fields that mean "something changed" (`updatedAt`, status, reply count).
+- A dismissed item comes back automatically when its fingerprint changes at the source. A snoozed item comes back once `until` passes (checked on each refresh and on a 1-minute timer).
+- Hidden items are **left out of ranking input**. A dismissal with a reason is also saved as `down` feedback, so the prioritizer learns from it.
+- The **Hidden** filter lists dismissed and snoozed items, each with a Restore button.
+
+### 6.7 Agents folder
+
+- Location: `<app data dir>/agents/` (for example `~/Library/Application Support/Sagelight/agents/` on macOS). A Settings field can point it anywhere, such as a git repo. On first run the app seeds bundled defaults: `prioritizer.md`, `jira-scout.md`, `slack-scout.md`.
+- Format: the same as Claude Code sub-agents, so the files work in both places:
+  ```md
+  ---
+  name: jira-scout
+  description: Finds Jira work that needs my attention
+  tools: mcp__claude_ai_Atlassian_MCP__searchJiraIssuesUsingJql
+  model: claude-sonnet-5-5
+  ---
+  <system prompt>
+  ```
+- `AgentRegistry` watches the folder (chokidar) and reloads on change. The Jira and Slack sources use the `jira-scout` and `slack-scout` prompts. Any other agent files are passed to SDK queries as `agents` definitions, so they can be delegated to.
+- The **Agents** view lists agents. It offers create, edit (a plain textarea with front-matter validation) and delete, plus "Open in terminal": `claude --agent <name>` in a new terminal tab.
+
+### 6.8 Terminal panel
+
+- xterm.js (with fit and web-links add-ons) in the renderer. node-pty in the main process, behind `TerminalHost` (`spawn`, `write`, `resize`, `kill`, `onData`, `onExit`).
+- A bottom panel with tabs that can be resized and collapsed (VS Code style). New-tab menu: default shell (`$SHELL`, or PowerShell on Windows), `claude`, and custom commands saved in Settings.
+- Each inbox card has an **"Open in Claude"** action: a new tab runs `claude` with a starter prompt containing the item's title, link and summary.
+- Working directory for that tab: Settings keeps a **workspace map** of keys to local folders. The key is a GitHub `owner/repo` or a Jira project key (e.g. `org/repo → ~/git/repo`, `PLAT → ~/git/platform`). With no mapping, the app shows a folder picker once and saves the choice under that key. Plain shell tabs open in `$HOME`.
+- Terminals are killed on app quit. v1 does not persist sessions across restarts.
+
+### 6.9 Persistence
+
+- SQLite via `better-sqlite3` in the app data dir. Tables: `items` (latest snapshot per id), `rankings` (per refresh run), `refresh_runs` (time, per-source status), `feedback`, `item_state`.
+- The inbox shows the last ranking at startup, so the app is useful before a refresh finishes.
+- Settings are kept with `electron-store`; secrets go through `safeStorage`.
+
+### 6.10 UI layout
+
+```
+┌─────┬────────────────────────────────────────────────────┐
+│ ▣   │ Inbox                       [⟳ Refresh]  Jira ✔  Slack ⏳  GH ✔ │
+│Inbox│ ┌───────────────────────────────────────────────┐ │
+│ ⚙   │ │ 1 [JIRA] PLAT-123 Fix login timeout   short ↑↓│ │
+│Agnts│ │   Due tomorrow; blocks release. (bumped: "…") │ │
+│ ★   │ ├───────────────────────────────────────────────┤ │
+│Prefs│ │ 2 [SLACK] @dana in #eng: "can you review…" ↑↓│ │
+│ ⚙   │ │ 3 [PR] org/repo#42 Review requested   short ↑↓│ │
+│Sett.│ └───────────────────────────────────────────────┘ │
+│     ├────────────────────────────────────────────────────┤
+│     │ [zsh] [claude: PLAT-123] [+]                       │
+│     │ $ _                                                │
+└─────┴────────────────────────────────────────────────────┘
+```
+Filters across the top of the inbox: kind (Jira / Slack / GitHub), horizon (short / long) and Hidden. Card actions: ↑ ↓ · Done · Snooze · Open in Claude · Open link.
+
+## 7. Tooling and repo layout (builder's defaults, stated)
+
+- `electron-vite` (Vite for main, preload and renderer), TypeScript strict, React 18, Tailwind CSS.
+- Vitest for unit and contract tests; Playwright's Electron mode for a single smoke test.
+- ESLint + Prettier. `@electron/rebuild` for the native modules (`node-pty`, `better-sqlite3`).
+- Layout:
+  ```
+  src/shared/            # domain + IPC contract types
+  src/main/domain/       # interfaces, pure logic (orchestrator, merge, fallback ranking)
+  src/main/infra/        # claude/, github/, sqlite/, pty/, agents/, settings/
+  src/main/ipc/          # handlers, thin
+  src/main/composition.ts
+  src/preload/index.ts
+  src/renderer/          # React app: features/inbox, terminals, agents, prefs, settings
+  resources/agents/      # bundled default agent files
+  ```
+
+## 8. Error handling and testing
+
+- Each source gets a 90 s timeout and an AbortSignal. A failed source shows an error chip with details; the inbox still ranks the other sources.
+- Agent output that fails zod validation is retried once with the validation error included, then reported as a source error.
+- Tests: domain services with fakes (orchestrator, feedback application, fallback ranking, item merge), contract tests for each `ItemSource`, a parser test for agent files, and an Electron smoke test (app launches, inbox renders, a terminal echoes).
+
+## 9. Infrastructure and distribution
+
+- `electron-builder` targets: macOS `.dmg` (arm64 + x64), Windows NSIS `.exe` (x64), Linux AppImage + `.deb` (x64).
+- GitHub Actions: a matrix on `macos-latest`, `windows-latest` and `ubuntu-latest` runs lint, tests and package. On a `v*` tag, a release job uploads the installers to GitHub Releases.
+- Runtime prerequisites: none for the app itself. Claude features need Claude Code logged in (or an API key in Settings); GitHub needs `gh` logged in. Settings shows a prerequisites checklist with fix-it hints.
+- Later (not v1): code signing, macOS notarization, `electron-updater` auto-update.
+
+## 10. Decided by the owner
+
+- Standalone desktop app for macOS, Windows and Linux.
+- Electron (on recommendation).
+- SOLID principles throughout.
+- Sources: GitHub, Jira, Slack. Claude Code is the engine only, not an inbox source.
+- A prioritized inbox, bumping up and down with reasons that feed the agent, terminal panes for apps and Claude sessions, and a customizable sub-agent folder.
+- Local Done/Dismiss and Snooze (§6.6a). More integrations get added over time.
+
+## 11. Builder's calls (owner may override)
+
+- GitHub comes through `gh` rather than MCP.
+- v1 is read-only toward external systems.
+- Bumps are guidance for the agent, not permanent pins.
+- The agents folder lives in the app data dir (configurable), not "./AGENTS.md". An installed app has no meaningful `./`.
+- If the connector spike fails, ship GitHub first; Jira and Slack show "needs setup" and accept local MCP config (§6.4).
+- The workspace map plus a remembered folder picker for "Open in Claude" (§6.8).
+- Dismiss returns an item when its source fingerprint changes. Dismiss reasons also count as feedback.
+- Source scopes in §6.4, model defaults in §6.5, and everything in §7.
+
+## 12. Left to the builder
+
+Visual styling, component library choices, exact prompts, SQLite schema details and IPC channel names.
