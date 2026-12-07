@@ -16,7 +16,9 @@ export function Sidebar({ active, onSelect }: SidebarProps) {
       className="flex w-52 shrink-0 flex-col border-r border-line-soft bg-panel"
     >
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line-soft px-3">
-        <Icon name="leaf" size={15} className="text-accent-400" />
+        <svg viewBox="0 0 1254 1254" width={16} height={16} aria-hidden="true" className="shrink-0 text-accent-400">
+          <path fill="currentColor" fillRule="evenodd" d={GLYPH} />
+        </svg>
         <span className="font-brand text-ui font-semibold tracking-tight text-fg-strong">Sagelight</span>
       </div>
       <div className="flex flex-col gap-px p-1.5">
@@ -57,3 +59,7 @@ export function Sidebar({ active, onSelect }: SidebarProps) {
     </nav>
   );
 }
+
+/** The app glyph, resources/icon.svg, drawn in the current colour so every theme tints it. */
+const GLYPH =
+  'M293 68H923A269 269 0 0 1 1192 337V957L1017.5 619L860 852L771 630L61 1183L637.5 490.5L405.5 399L646 244ZM670 337a253 253 0 1 0 506 0a253 253 0 1 0 -506 0ZM690 337a233 233 0 1 0 466 0a233 233 0 1 0 -466 0Z';
