@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest';
+import { assess, heuristicRankings, HeuristicPrioritizer } from './heuristic';
+import { iso, makeItem } from './testing/items';
+
+const now = new Date(2026, 11, 7, 10, 0); // local time, Monday 7 Dec 2026
+
+describe('heuristic ranking', () => {
+  it('puts a review request above the owner’s own open PR', () => {
+    const review = makeItem('github-pr', 'acme/api#1', { metadata: { role: 'review-requested' } });
+    const mine = makeItem('github-pr', 'acme/api#2', { metadata: { role: 'author', ci: 'passing' } });
+
+    const rankings = heuristicRankings([mine, review], now);
+
+    expect(rankings.get(review.id)?.rank).toBe(1);
+    expect(rankings.get(mine.id)?.rank).toBe(2);
+  });
+
+  it('lifts overdue Jira work above higher-priority work that is not due', () => {
+    const overdue = makeItem('jira', 'PLAT-1', { metadata: { priority: 'Medium', due: '2026-12-04' } });
+    const high = makeItem('jira', 'PLAT-2', { metadata: { priority: 'High' } });
+
+    const rankings = heuristicRankings([high, overdue], now);
+
+    expect(rankings.get(overdue.id)).toMatchObject({
+      rank: 1,
+      horizon: 'short',
+      rationale: 'Medium priority; overdue by 3d',
+    });
+    expect(rankings.get(high.id)).toMatchObject({ rank: 2, rationale: 'High priority' });
+  });
+
+  it('marks work due within two days as short-term even when its score is low', () => {
+    const soon = makeItem('jira', 'PLAT-3', { metadata: { priority: 'Low', due: '2026-12-09' } });
+
+    expect(assess(soon, now)).toMatchObject({ horizon: 'short', rationale: 'Low priority; due in 2d' });
+  });
+
+  it('ranks ready-to-pick-up tickets below assigned ones', () => {
+    const ready = makeItem('jira', 'PLAT-4', { metadata: { assignment: 'unassigned', priority: 'High' } });
+    const assigned = makeItem('jira', 'PLAT-5', { metadata: { assignment: 'assigned', priority: 'Low' } });
+
+    const rankings = heuristicRankings([ready, assigned], now);
+
+    expect(rankings.get(assigned.id)?.rank).toBe(1);
+    expect(rankings.get(ready.id)).toMatchObject({ rank: 2, horizon: 'long', rationale: 'Ready to pick up' });
+  });
+
+  it('breaks ties by putting the item that has waited longest first', () => {
+    const newer = makeItem('slack', 'C1/1', { updatedAt: iso('2026-12-06T09:00:00Z') });
+    const older = makeItem('slack', 'C1/2', { updatedAt: iso('2026-12-03T09:00:00Z') });
+
+    const rankings = heuristicRankings([newer, older], now);
+
+    expect(rankings.get(older.id)?.rank).toBe(1);
+  });
+
+  it('gives every item a unique rank from 1 to n', async () => {
+    const items = [
+      makeItem('github-issue', 'acme/api#9'),
+      makeItem('slack', 'D1/1', { metadata: { isDm: true } }),
+      makeItem('jira', 'PLAT-6'),
+      makeItem('github-pr', 'acme/web#3', { metadata: { role: 'author', draft: true } }),
+    ];
+
+    const result = await new HeuristicPrioritizer({ now: () => now }).rank(items);
+
+    expect(result.rankedBy).toBe('heuristic');
+    expect([...result.rankings.values()].map((r) => r.rank).sort()).toEqual([1, 2, 3, 4]);
+  });
+});
