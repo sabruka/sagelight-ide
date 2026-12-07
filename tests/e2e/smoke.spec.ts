@@ -1,0 +1,30 @@
+import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const root = join(import.meta.dirname, '..', '..');
+let app: ElectronApplication;
+let userData: string;
+
+test.beforeAll(async () => {
+  userData = mkdtempSync(join(tmpdir(), 'sagelight-e2e-'));
+  app = await electron.launch({ args: [root], env: { ...process.env, SAGELIGHT_USER_DATA: userData } });
+});
+
+test.afterAll(async () => {
+  await app.close();
+  rmSync(userData, { recursive: true, force: true });
+});
+
+test('renders the sidebar and exposes every API area', async () => {
+  const page = await app.firstWindow();
+
+  const nav = page.getByRole('navigation', { name: 'Primary' });
+  for (const label of ['Inbox', 'Agents', 'Preferences', 'Settings']) {
+    await expect(nav.getByRole('button', { name: label })).toBeVisible();
+  }
+
+  const areas = await page.evaluate(() => Object.keys(window.sagelight).sort());
+  expect(areas).toEqual(['agents', 'feedback', 'inbox', 'itemState', 'settings', 'terminals']);
+});
