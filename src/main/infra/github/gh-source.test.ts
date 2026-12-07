@@ -71,6 +71,16 @@ describe('GhSource', () => {
     expect(draft?.metadata).toMatchObject({ approvedBy: '', approvals: 0, mergeState: 'dirty' });
   });
 
+  it('records when each PR was opened, so the owner’s PRs can be listed oldest first', async () => {
+    const [review, approved, draft] = await fetch(replying(fixture));
+
+    expect([review, approved, draft].map((item) => item?.metadata.createdAt)).toEqual([
+      '2026-11-28T14:00:00.000Z',
+      '2026-12-02T10:30:00.000Z',
+      '2026-11-20T16:00:00.000Z',
+    ]);
+  });
+
   it('counts an approval only while it is the reviewer’s latest opinion', async () => {
     const review = (state: string, login: string | null, submittedAt: string) => ({
       state,
