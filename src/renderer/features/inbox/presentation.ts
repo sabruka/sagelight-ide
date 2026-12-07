@@ -4,6 +4,7 @@ import type {
   BumpDirection,
   FocusId,
   Horizon,
+  InboxGroupId,
   ItemKind,
   ItemVisibility,
   RankedBy,
@@ -11,7 +12,6 @@ import type {
   SourceStatus,
 } from '@shared/domain';
 import type { IconName } from '../../ui/Icon';
-import type { GroupId } from './focus';
 import { formatRelative, formatWhen, parseDate } from '../../ui/time';
 import type { Tone } from '../../ui/tone';
 
@@ -93,9 +93,8 @@ export const FOCUS_PRESENTATION: Record<FocusId, GroupPresentation & { icon: Ico
   'on-call': { label: 'On-Call', hint: 'On-call channel questions and team alerts', icon: 'alert' },
 };
 
-export const GROUP_PRESENTATION: Record<GroupId, GroupPresentation> = {
+export const GROUP_PRESENTATION: Record<InboxGroupId, GroupPresentation> = {
   ...FOCUS_PRESENTATION,
-  'own-prs': { label: 'Your open PRs', hint: 'Oldest first' },
   rest: { label: 'Everything else', hint: 'In ranked order' },
 };
 

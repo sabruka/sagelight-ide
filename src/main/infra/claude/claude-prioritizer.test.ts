@@ -66,6 +66,17 @@ describe('ClaudePrioritizer', () => {
     for (const item of [a, b, c]) expect(runner.queries[0]?.prompt).toContain(item.id);
   });
 
+  it('tells the model, on every run, that the owner’s own open PRs weigh more, oldest first', async () => {
+    const runner = fakeRunner({ rankings: [] });
+
+    await new ClaudePrioritizer(deps(runner)).rank([a], [], signal);
+
+    expect(runner.queries[0]?.prompt).toContain(
+      "The owner's own open PRs (kind github-pr, role author, draft false) weigh more than other items of the same urgency",
+    );
+    expect(runner.queries[0]?.prompt).toContain('the oldest (createdAt) comes first');
+  });
+
   it('sends the newest 50 active feedback entries', async () => {
     const runner = fakeRunner({ rankings: [ranking(a.id, 1)] });
     const all = [...Array.from({ length: 60 }, (_, n) => feedback(n)), feedback(99, false)];

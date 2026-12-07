@@ -6,6 +6,10 @@ import { localDate, runValidated, type ClaudeSourceDeps } from './structured';
 const FEEDBACK_LIMIT = 50;
 const SUMMARY_CHARS = 300;
 
+/** In the per-run prompt as well as prioritizer.md, because an owner's copy of the agent file never updates. */
+const OWN_PRS =
+  "The owner's own open PRs (kind github-pr, role author, draft false) weigh more than other items of the same urgency: they are the owner's work in flight. Among them, the oldest (createdAt) comes first.";
+
 const outputSchema = z.object({
   rankings: z.array(
     z.object({
@@ -70,6 +74,8 @@ ${JSON.stringify(itemLines, null, 1)}
 
 Owner feedback, newest first (JSON):
 ${JSON.stringify(feedbackLines, null, 1)}
+
+${OWN_PRS}
 
 Rank every item. Answer with the structured output only.`;
 }

@@ -30,34 +30,28 @@ const ids = (...list: InboxEntry[]) => list.map((entry) => entry.item.externalId
 const grouped = (selected: FocusId[]) => shape(focusGroups(entries, selected));
 
 describe('focusGroups', () => {
-  it('with no focus, puts only the owner’s open PRs first, oldest first, and leaves drafts with the rest', () => {
-    expect(grouped([])).toEqual([
-      ['own-prs', ids(olderPr, newerPr)],
-      ['rest', ids(ticket, onCallQuestion, review, sprintTicket, dm, alert, draftPr, issue)],
-    ]);
+  it('with no focus, keeps one group in display order: the owner’s open PRs get no section of their own', () => {
+    expect(grouped([])).toEqual([['rest', ids(...entries)]]);
   });
 
   it('Features pulls up Jira work and GitHub issues, sprint work first', () => {
     expect(grouped(['features'])).toEqual([
       ['features', ids(sprintTicket, ticket, issue)],
-      ['own-prs', ids(olderPr, newerPr)],
-      ['rest', ids(onCallQuestion, review, dm, alert, draftPr)],
+      ['rest', ids(onCallQuestion, review, newerPr, dm, alert, olderPr, draftPr)],
     ]);
   });
 
   it('Support pulls up the PRs waiting on the owner’s review', () => {
     expect(grouped(['support'])).toEqual([
       ['support', ids(review)],
-      ['own-prs', ids(olderPr, newerPr)],
-      ['rest', ids(ticket, onCallQuestion, sprintTicket, dm, alert, draftPr, issue)],
+      ['rest', ids(ticket, onCallQuestion, sprintTicket, newerPr, dm, alert, olderPr, draftPr, issue)],
     ]);
   });
 
   it('On-Call pulls up on-call channel questions and alerts, not other Slack messages', () => {
     expect(grouped(['on-call'])).toEqual([
       ['on-call', ids(onCallQuestion, alert)],
-      ['own-prs', ids(olderPr, newerPr)],
-      ['rest', ids(ticket, review, sprintTicket, dm, draftPr, issue)],
+      ['rest', ids(ticket, review, sprintTicket, newerPr, dm, olderPr, draftPr, issue)],
     ]);
   });
 
@@ -66,8 +60,7 @@ describe('focusGroups', () => {
       ['features', ids(sprintTicket, ticket, issue)],
       ['support', ids(review)],
       ['on-call', ids(onCallQuestion, alert)],
-      ['own-prs', ids(olderPr, newerPr)],
-      ['rest', ids(dm, draftPr)],
+      ['rest', ids(newerPr, dm, olderPr, draftPr)],
     ];
 
     expect(grouped(['features', 'support', 'on-call'])).toEqual(expected);
@@ -82,12 +75,6 @@ describe('focusGroups', () => {
         entries.toSorted((a, b) => a.item.id.localeCompare(b.item.id)),
       );
     }
-  });
-
-  it('lists an open PR without a creation time after the dated ones', () => {
-    const undated = testEntry('github-pr', 'acme/web#9', { metadata: { role: 'author', draft: false } });
-
-    expect(shape(focusGroups([undated, newerPr, olderPr], []))).toEqual([['own-prs', ids(olderPr, newerPr, undated)]]);
   });
 
   it('keeps display order inside a group, so ranking and bumps still decide it', () => {
@@ -115,22 +102,21 @@ describe('focusGroups', () => {
     expect(shape(focusGroups(visible({ horizon: 'long' }), ['features']))).toEqual([['features', ids(longTicket)]]);
     expect(shape(focusGroups(visible({ kind: 'github-pr' }), ['features', 'support']))).toEqual([
       ['support', ids(review)],
-      ['own-prs', ids(olderPr, newerPr)],
-      ['rest', ids(draftPr)],
+      ['rest', ids(newerPr, olderPr, draftPr)],
     ]);
     expect(shape(focusGroups(visible({ hidden: true }), ['features']))).toEqual([['features', ids(hiddenSprint)]]);
   });
 });
 
 describe('showsGroupHeaders', () => {
-  it('is false when nothing is pulled up: no focus and no open PRs of the owner’s', () => {
-    expect(showsGroupHeaders(focusGroups([ticket, dm], []))).toBe(false);
-    expect(showsGroupHeaders(focusGroups([], ['features']))).toBe(false);
+  it('is false when nothing is pulled up, whatever the owner’s open PRs', () => {
+    expect(showsGroupHeaders(focusGroups([ticket, dm, olderPr], []))).toBe(false);
+    expect(showsGroupHeaders(focusGroups([dm], ['features']))).toBe(false);
   });
 
-  it('is true once a focus or the owner’s open PRs pull something up', () => {
+  it('is true once a focus pulls something up, so “Everything else” gets its header too', () => {
     expect(showsGroupHeaders(focusGroups([ticket, dm], ['features']))).toBe(true);
-    expect(showsGroupHeaders(focusGroups([dm, olderPr], []))).toBe(true);
+    expect(showsGroupHeaders(focusGroups([ticket], ['features']))).toBe(true);
   });
 });
 
