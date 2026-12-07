@@ -67,7 +67,7 @@ function ThemePreview({ id }: { id: ThemeId }) {
       data-theme={id}
       data-screen
       aria-hidden="true"
-      className="relative flex h-24 flex-col overflow-hidden rounded bg-canvas font-sans text-[10px] leading-[15px] text-fg ring-1 ring-line"
+      className="relative flex h-25 flex-col overflow-hidden rounded bg-canvas font-sans text-[10px] leading-[15px] text-fg ring-1 ring-line"
     >
       <div
         data-surface="chrome"
