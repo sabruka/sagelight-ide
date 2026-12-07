@@ -35,6 +35,10 @@ make run
 
 ## Terminal window
 
+**Hidden for now.** Start, Hand off and the terminal window stay out of sight until a Work tab gives them a home. To
+switch them back on, quit Sagelight, set `"sessionsEnabled": true` inside `settings` in
+`~/Library/Application Support/Sagelight/settings.json`, and start it again.
+
 Shells and Claude sessions run in a separate **Sagelight Terminal** window, not in the main window.
 
 1. In Intake, select a Jira ticket and press **Start** (or Enter). Sagelight opens the terminal window and runs

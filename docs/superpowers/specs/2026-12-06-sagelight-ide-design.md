@@ -173,6 +173,8 @@ Auth: Claude calls use the owner's existing Claude Code login. If an `ANTHROPIC_
 
 ### 6.8 Terminal window
 
+**Hidden for now** (owner, 2026-12-07): `settings.sessionsEnabled`, default false and absent from the Settings view, hides Start, Hand off and the Start shortcut hint, so the terminal window never opens. The code and its e2e spec stay, with the spec switching the setting on, until a Work tab gives sessions a home.
+
 - xterm.js (with fit and web-links add-ons) in the renderer. node-pty in the main process, behind `TerminalHost` (`spawn`, `write`, `resize`, `kill`, `onData`, `onExit`).
 - Terminals live in their own window, **Sagelight Terminal**: the same renderer loaded with `?view=terminal`, with the app's icon and theme. The main window has no terminal panel. Tabs fill the window; the new-tab menu offers the default shell (`$SHELL`, or PowerShell on Windows), `claude`, and custom commands saved in Settings.
 - Main creates the window on the first Start or hand-off and waits for its page to load before it starts the session, so the tab sees the first output. Start and hand-offs show the window and select the new tab. Closing the window hides it and the sessions keep running; a tab's × ends its session. While sessions run and the window is hidden, the top bar's right side shows **Terminal · N**, which shows it again.

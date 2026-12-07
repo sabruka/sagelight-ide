@@ -5,7 +5,7 @@ import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
 import { InlineError } from '../../ui/InlineError';
 import { formatRelative } from '../../ui/time';
-import { availableHandoffs, offersStart } from './item-sessions';
+import { sessionControls } from './item-sessions';
 import { titleWithShortcut } from './keymap';
 import { offersMerge, type PullRequestAction } from './merge';
 import { approversLabel, isReadyToPickUp, metadataHighlights, readApprovers } from './metadata';
@@ -62,11 +62,24 @@ interface IntakeRowProps {
   busy: boolean;
   notice: RowNotice | null;
   now: Date;
+  /** `settings.sessionsEnabled`: whether Start and Hand off show. */
+  sessionsEnabled: boolean;
   actions: RowActions;
 }
 
-export function IntakeRow({ entry, selected, expanded, panel, busy, notice, now, actions }: IntakeRowProps) {
+export function IntakeRow({
+  entry,
+  selected,
+  expanded,
+  panel,
+  busy,
+  notice,
+  now,
+  sessionsEnabled,
+  actions,
+}: IntakeRowProps) {
   const { item, ranking, visibility, changedSincePark } = entry;
+  const sessions = sessionControls(item, sessionsEnabled);
   const kind = KIND_PRESENTATION[item.kind];
   const hidden = isHidden(entry);
   const highlights = metadataHighlights(item.metadata, now);
@@ -185,7 +198,7 @@ export function IntakeRow({ entry, selected, expanded, panel, busy, notice, now,
                 onClose={actions.closePanel}
                 onSnooze={(until) => actions.snooze(entry, until)}
               />
-              {availableHandoffs(item).length > 0 && (
+              {sessions.handoffs.length > 0 && (
                 <HandoffMenu
                   item={item}
                   open={panel?.kind === 'handoff'}
@@ -207,7 +220,7 @@ export function IntakeRow({ entry, selected, expanded, panel, busy, notice, now,
               )}
             </>
           )}
-          {offersStart(item) && (
+          {sessions.start && (
             <Button
               icon="play"
               title={`${titleWithShortcut('start')}: pick up ${item.externalId}`}

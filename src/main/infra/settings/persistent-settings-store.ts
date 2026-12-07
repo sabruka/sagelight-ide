@@ -51,6 +51,7 @@ const fields = {
   support: z.object({ channels: names }),
   onCall: z.object({ channels: names, teams: names }),
   ignoredReviewers: names,
+  sessionsEnabled: z.boolean(),
 };
 
 /** What the renderer may send to `settings.update`. */
@@ -73,6 +74,7 @@ const storedSchema = z.object({
   support: fields.support.catch({ channels: [...DEFAULT_SETTINGS.support.channels] }),
   onCall: fields.onCall.catch({ channels: [...DEFAULT_SETTINGS.onCall.channels], teams: [] }),
   ignoredReviewers: fields.ignoredReviewers.catch([...DEFAULT_SETTINGS.ignoredReviewers]),
+  sessionsEnabled: fields.sessionsEnabled.catch(DEFAULT_SETTINGS.sessionsEnabled),
 });
 
 type StoredSettings = Omit<AppSettings, 'hasApiKey'>;

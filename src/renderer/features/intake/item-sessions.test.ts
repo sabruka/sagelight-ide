@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { availableHandoffs, offersStart } from './item-sessions';
+import { availableHandoffs, offersStart, sessionControls } from './item-sessions';
 import { testItem } from './test-entries';
 
 const others = [
@@ -23,5 +23,17 @@ describe('availableHandoffs', () => {
   it('offers investigate on a Jira ticket and nothing elsewhere', () => {
     expect(availableHandoffs(testItem('jira', 'PLAT-482'))).toEqual(['investigate']);
     for (const item of others) expect(availableHandoffs(item)).toEqual([]);
+  });
+});
+
+describe('sessionControls', () => {
+  const ticket = testItem('jira', 'PLAT-482');
+
+  it('shows Start and the hand-offs on a Jira ticket when sessions are enabled', () => {
+    expect(sessionControls(ticket, true)).toEqual({ start: true, handoffs: ['investigate'] });
+  });
+
+  it('shows neither while sessions are hidden', () => {
+    expect(sessionControls(ticket, false)).toEqual({ start: false, handoffs: [] });
   });
 });

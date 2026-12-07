@@ -254,6 +254,11 @@ export interface AppSettings {
    * Matched ignoring case and a `[bot]` suffix.
    */
   ignoredReviewers: readonly string[];
+  /**
+   * Start, Hand off and the terminal window. Hidden for now (owner, 2026-12-07) until a Work tab gives sessions a home;
+   * there is no switch in Settings, so it is off unless settings.json says otherwise.
+   */
+  sessionsEnabled: boolean;
   /** Read-only view: whether an API key is stored in the keychain. */
   hasApiKey: boolean;
 }

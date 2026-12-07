@@ -102,9 +102,12 @@ test.beforeAll(async () => {
   mkdirSync(userData);
   seedIntake(join(userData, 'sagelight.db'));
   // No refresh, so the seeded list stays as it is; PLAT tickets open in their own folder, with no folder picker.
+  // Sessions are hidden by default, so this spec switches them on.
   writeFileSync(
     join(userData, 'settings.json'),
-    JSON.stringify({ settings: { autoRefresh: { free: null, claude: null }, workspaceMap: { PLAT: work } } }),
+    JSON.stringify({
+      settings: { autoRefresh: { free: null, claude: null }, workspaceMap: { PLAT: work }, sessionsEnabled: true },
+    }),
   );
   app = await electron.launch({ args: [root], env: { ...process.env, SAGELIGHT_USER_DATA: userData } });
   page = await app.firstWindow();
@@ -210,4 +213,21 @@ test('Hand off, Investigate it, opens in the terminal window too; closing every 
   );
   await page.waitForTimeout(300);
   await expect(terminalButton()).toHaveCount(0);
+});
+
+test('with sessions switched off, the default, no row offers Start or Hand off and Enter opens nothing', async () => {
+  const before = (await sessions()).length;
+  await page.evaluate(() => window.sagelight.settings.update({ sessionsEnabled: false }));
+  // Intake reads the setting when it opens.
+  await page.keyboard.press('ControlOrMeta+2');
+  await page.keyboard.press('ControlOrMeta+1');
+  await row(TICKET).waitFor();
+
+  await expect(row(TICKET).getByRole('button', { name: 'Start' })).toHaveCount(0);
+  await expect(row(TICKET).getByRole('button', { name: 'Hand off' })).toHaveCount(0);
+  await expect(page.getByLabel('Keyboard shortcuts')).not.toContainText('Start in Claude');
+  await row(TICKET).click({ position: { x: 12, y: 10 } });
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(500);
+  expect(await sessions()).toHaveLength(before);
 });

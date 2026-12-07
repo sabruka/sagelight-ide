@@ -6,6 +6,15 @@ import { HANDOFF_KINDS, type HandoffKind, type IntakeItem } from '@shared/domain
 /** Start runs the owner's pick-up skill on the ticket, so it needs a Jira key. */
 export const offersStart = (item: Pick<IntakeItem, 'kind'>): boolean => item.kind === 'jira';
 
+/**
+ * The session controls a row shows. Off unless `settings.sessionsEnabled`: sessions are hidden until a Work tab gives
+ * them a home, and Start and Hand off are the only ways to open the terminal window.
+ */
+export const sessionControls = (item: IntakeItem, sessionsEnabled: boolean) => ({
+  start: sessionsEnabled && offersStart(item),
+  handoffs: sessionsEnabled ? availableHandoffs(item) : [],
+});
+
 interface HandoffOption {
   label: string;
   hint: string;
