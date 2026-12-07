@@ -51,6 +51,23 @@ function jira(m: Metadata): Base {
   return score === undefined ? { score: 40, reason: 'Assigned to you' } : { score, reason: `${priority} priority` };
 }
 
+/** Keyed by `alertType`. Alerts outrank everything but an overdue blocker: production is on fire for the team. */
+const ALERT_BASE: Readonly<Record<string, Base>> = {
+  'datadog-incident': { score: 90, reason: 'Active incident' },
+  'datadog-monitor': { score: 85, reason: 'Monitor alerting' },
+  'sentry-issue': { score: 78, reason: 'Unresolved Sentry issue' },
+};
+
+function alert(m: Metadata): Base {
+  const warning = m.alertType === 'datadog-monitor' && String(m.status).toLowerCase() === 'warn';
+  const base = warning
+    ? { score: 72, reason: 'Monitor warning' }
+    : (ALERT_BASE[String(m.alertType)] ?? { score: 80, reason: 'On-call alert' });
+  const severity = typeof m.severity === 'string' ? ` (${m.severity})` : '';
+  const team = typeof m.team === 'string' ? ` for ${m.team}` : '';
+  return { score: base.score, reason: `${base.reason}${severity}${team}` };
+}
+
 function slack(m: Metadata): Base {
   const reason =
     m.onCall === true ? 'Unanswered on-call question' : m.isDm === true ? 'Unanswered DM' : 'Unanswered mention';
@@ -62,6 +79,7 @@ const BASE: Readonly<Record<ItemKind, (m: Metadata) => Base>> = {
   'github-issue': () => ({ score: 40, reason: 'Issue assigned to you' }),
   slack,
   jira,
+  alert,
 };
 
 const DAY_MS = 86_400_000;

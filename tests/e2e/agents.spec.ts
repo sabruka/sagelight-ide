@@ -23,9 +23,9 @@ test.afterAll(async () => {
 const agentList = () => page.getByRole('list', { name: 'Agents' });
 const agentItem = (text: string) => agentList().getByRole('listitem').filter({ hasText: text });
 
-test('lists the three seeded agents', async () => {
-  await expect(agentList().getByRole('listitem')).toHaveCount(3);
-  for (const name of ['jira-scout', 'prioritizer', 'slack-scout']) {
+test('lists the four seeded agents', async () => {
+  await expect(agentList().getByRole('listitem')).toHaveCount(4);
+  for (const name of ['alert-scout', 'jira-scout', 'prioritizer', 'slack-scout']) {
     await expect(agentItem(name)).toBeVisible();
   }
 });

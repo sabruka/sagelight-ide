@@ -52,4 +52,21 @@ export type SlackMetadata = {
   onCall: boolean;
 };
 
+export const ALERT_TYPES = ['datadog-monitor', 'datadog-incident', 'sentry-issue'] as const;
+export type AlertType = (typeof ALERT_TYPES)[number];
+export type AlertProvider = 'datadog' | 'sentry';
+
+export type AlertMetadata = {
+  provider: AlertProvider;
+  alertType: AlertType;
+  /** The monitor id, incident id or Sentry short id. */
+  alertId: string;
+  /** Monitor priority (P1–P5), incident severity (SEV-1…) or Sentry level; null when it has none. */
+  severity: string | null;
+  /** The configured team the alert belongs to. */
+  team: string;
+  /** Monitor state (Alert, Warn), incident state (active, stable) or Sentry status (unresolved). */
+  status: string;
+};
+
 export const toIsoDate = (date: Date): IsoDate => date.toISOString() as IsoDate;

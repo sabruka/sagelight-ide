@@ -45,6 +45,7 @@ function refresh(items = [pr, ticket], finishedAt = iso('2026-12-07T09:00:00Z'))
       github: { state: 'ok', finishedAt, count: 1 },
       jira: { state: 'error', finishedAt, message: 'timed out' },
       slack: { state: 'needs-setup', hint: 'Connect Slack' },
+      alerts: { state: 'needs-setup', hint: 'Set your team' },
     },
   };
 }
@@ -75,6 +76,18 @@ describe('SqliteInboxRepository', () => {
     repo.saveRefresh(latest);
 
     expect(new SqliteInboxRepository(db()).loadLatestRefresh()).toEqual(latest);
+  });
+
+  it('reads a source a stored run does not name as idle, keeping the statuses it does name', () => {
+    const handle = db();
+    new SqliteInboxRepository(handle).saveRefresh(refresh());
+    const { alerts: _added, ...older } = refresh().sources;
+    handle.prepare('UPDATE refresh_runs SET sources = ?').run(JSON.stringify(older));
+
+    expect(new SqliteInboxRepository(handle).loadLatestRefresh()?.sources).toEqual({
+      ...older,
+      alerts: { state: 'idle' },
+    });
   });
 
   it('keeps the display order of the latest refresh until the next one', () => {

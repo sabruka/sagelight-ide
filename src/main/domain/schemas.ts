@@ -1,7 +1,7 @@
 // zod parsers for shared domain types, used where they cross a boundary (database rows, IPC arguments).
 
 import { z } from 'zod';
-import { ITEM_KINDS, type FeedbackId, type IsoDate, type ItemId, type SourceId } from '@shared/domain';
+import { ITEM_KINDS, SOURCE_IDS, type FeedbackId, type IsoDate, type ItemId } from '@shared/domain';
 
 export const isoDateSchema = z.custom<IsoDate>(
   (value) => typeof value === 'string' && !Number.isNaN(Date.parse(value)),
@@ -20,8 +20,6 @@ export const feedbackIdSchema = z.custom<FeedbackId>(
   (value) => typeof value === 'string' && value !== '',
   'expected a feedback id',
 );
-
-const SOURCE_IDS = ['jira', 'slack', 'github'] as const satisfies readonly SourceId[];
 
 const metadataSchema = z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]));
 
@@ -49,8 +47,12 @@ const sourceStatusSchema = z.discriminatedUnion('state', [
   z.object({ state: z.literal('needs-setup'), hint: z.string() }),
 ]);
 
+/** A source missing from a stored run (one added since it was saved) reads as idle. */
+const storedStatus = sourceStatusSchema.default({ state: 'idle' });
+
 export const sourcesSchema = z.object({
-  jira: sourceStatusSchema,
-  slack: sourceStatusSchema,
-  github: sourceStatusSchema,
+  jira: storedStatus,
+  slack: storedStatus,
+  github: storedStatus,
+  alerts: storedStatus,
 });

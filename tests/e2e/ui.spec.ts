@@ -77,7 +77,12 @@ test('every view shows an inline error, with Retry, when the API rejects', async
 
   const empty: InboxSnapshot = {
     entries: [],
-    sources: { jira: { state: 'idle' }, slack: { state: 'idle' }, github: { state: 'idle' } },
+    sources: {
+      jira: { state: 'idle' },
+      slack: { state: 'idle' },
+      github: { state: 'idle' },
+      alerts: { state: 'idle' },
+    },
     refreshing: false,
     lastRefreshedAt: null,
     rankedBy: null,

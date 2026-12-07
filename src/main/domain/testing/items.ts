@@ -8,6 +8,7 @@ const SOURCE: Record<ItemKind, SourceId> = {
   slack: 'slack',
   'github-pr': 'github',
   'github-issue': 'github',
+  alert: 'alerts',
 };
 
 export function makeItem(

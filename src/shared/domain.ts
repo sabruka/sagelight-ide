@@ -13,10 +13,12 @@ export const itemId = (kind: ItemKind, externalId: string): ItemId => `${kind}:$
 
 // ---------- Inbox items ----------
 
-export const ITEM_KINDS = ['jira', 'slack', 'github-pr', 'github-issue'] as const;
+export const ITEM_KINDS = ['jira', 'slack', 'github-pr', 'github-issue', 'alert'] as const;
 export type ItemKind = (typeof ITEM_KINDS)[number];
 
-export type SourceId = 'jira' | 'slack' | 'github';
+/** `alerts` covers Datadog monitors and incidents and Sentry issues for the owner's teams. */
+export const SOURCE_IDS = ['jira', 'slack', 'github', 'alerts'] as const;
+export type SourceId = (typeof SOURCE_IDS)[number];
 
 export type Horizon = 'short' | 'long';
 
@@ -132,7 +134,7 @@ export type AgentFile =
   | { valid: false; fileName: string; path: string; content: string; error: string };
 
 /** Agent names the app itself relies on; seeded on first run. */
-export const CORE_AGENTS = ['prioritizer', 'jira-scout', 'slack-scout'] as const;
+export const CORE_AGENTS = ['prioritizer', 'jira-scout', 'slack-scout', 'alert-scout'] as const;
 export type CoreAgentName = (typeof CORE_AGENTS)[number];
 
 // ---------- Terminals ----------
