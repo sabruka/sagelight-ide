@@ -48,7 +48,7 @@ export function Popover({ open, onClose, anchor, align = 'end', children }: Popo
       {open && (
         <div
           ref={place}
-          className={`absolute top-full z-30 mt-1 w-80 rounded-md bg-raised p-1 shadow-xl ring-1 shadow-black/50 ring-line data-[side=above]:top-auto data-[side=above]:bottom-full data-[side=above]:mt-0 data-[side=above]:mb-1 ${align === 'end' ? 'right-0' : 'left-0'}`}
+          className={`absolute top-full z-30 mt-1 w-max max-w-md min-w-56 rounded-md bg-raised p-1 shadow-xl ring-1 shadow-black/50 ring-line data-[side=above]:top-auto data-[side=above]:bottom-full data-[side=above]:mt-0 data-[side=above]:mb-1 ${align === 'end' ? 'right-0' : 'left-0'}`}
         >
           {children}
         </div>
