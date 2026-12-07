@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { THEME_IDS, type AppSettings, type SettingsPatch } from '@shared/domain';
+import { FOCUS_IDS, THEME_IDS, type AppSettings, type SettingsPatch } from '@shared/domain';
 import type { SettingsStore } from '../../domain/ports';
 import { DEFAULT_SETTINGS } from './defaults';
 
@@ -23,6 +23,16 @@ const minutes = z
   .min(1)
   .max(24 * 60);
 
+/** A Slack channel or team name as typed: trimmed, a leading `#` dropped. */
+const name = z
+  .string()
+  .trim()
+  .transform((value) => value.replace(/^#/, ''))
+  .pipe(z.string().min(1));
+
+/** Distinct names, in the order given. */
+const names = z.array(name).transform((list) => [...new Set(list)]);
+
 const fields = {
   agentsDir: z.string().min(1).nullable(),
   models: z.object({ fetch: z.string().min(1), rank: z.string().min(1) }),
@@ -34,6 +44,9 @@ const fields = {
     z.object({ label: z.string().min(1), command: z.string().min(1), args: z.array(z.string()) }),
   ),
   theme: z.enum(THEME_IDS),
+  /** Stored in FOCUS_IDS order, so a selection has one form. */
+  focus: z.array(z.enum(FOCUS_IDS)).transform((list) => FOCUS_IDS.filter((id) => list.includes(id))),
+  onCall: z.object({ channels: names, teams: names }),
 };
 
 /** What the renderer may send to `settings.update`. */
@@ -49,6 +62,8 @@ const storedSchema = z.object({
   notifications: fields.notifications.catch(DEFAULT_SETTINGS.notifications),
   customCommands: fields.customCommands.catch([]),
   theme: fields.theme.catch(DEFAULT_SETTINGS.theme),
+  focus: fields.focus.catch([]),
+  onCall: fields.onCall.catch({ channels: [...DEFAULT_SETTINGS.onCall.channels], teams: [] }),
 });
 
 type StoredSettings = Omit<AppSettings, 'hasApiKey'>;
