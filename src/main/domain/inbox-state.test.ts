@@ -186,6 +186,8 @@ describe('bump', () => {
     const state = run(ranked(), { type: 'bumped', feedback, toEdge: false, at: T2 });
 
     expect(titles(state).slice(0, 2)).toEqual(['PLAT-1', 'acme/api#2']);
+    expect(entry(state, ticket)?.ranking.rank).toBe(1);
+    expect(entry(state, mine)?.ranking.rank).toBe(2);
     expect(entry(state, ticket)?.feedback).toEqual([feedback]);
   });
 
