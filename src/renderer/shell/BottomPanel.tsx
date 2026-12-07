@@ -30,7 +30,11 @@ export function BottomPanel({ title, children }: BottomPanelProps) {
   };
 
   return (
-    <section aria-label={title} className="relative flex shrink-0 flex-col border-t border-line bg-panel">
+    <section
+      aria-label={title}
+      data-surface="chrome"
+      className="relative flex shrink-0 flex-col border-t border-line bg-panel"
+    >
       {!collapsed && (
         <div
           role="separator"
@@ -39,12 +43,12 @@ export function BottomPanel({ title, children }: BottomPanelProps) {
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
-          className="absolute inset-x-0 -top-0.5 z-10 h-1 cursor-row-resize transition-colors hover:bg-sage-500/60"
+          className="absolute inset-x-0 -top-0.5 z-10 h-1 cursor-row-resize transition-colors hover:bg-accent-500/60"
         />
       )}
       <header className="flex h-8 shrink-0 items-center gap-2 px-3">
         <Icon name="terminal" size={13} className="text-fg-faint" />
-        <span className="text-micro font-semibold tracking-wider text-fg-muted uppercase">{title}</span>
+        <span className="font-display text-micro font-semibold tracking-wider text-fg-muted uppercase">{title}</span>
         <Button
           variant="ghost"
           icon={collapsed ? 'chevron-up' : 'chevron-down'}

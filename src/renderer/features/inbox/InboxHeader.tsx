@@ -55,9 +55,9 @@ export function InboxHeader(props: InboxHeaderProps) {
       {snapshot.rankingNotice && (
         <div
           role="note"
-          className="flex items-center gap-2 border-b border-amber-400/15 bg-amber-400/[0.06] px-4 py-1.5 text-meta text-amber-200"
+          className="flex items-center gap-2 border-b border-warn/15 bg-warn/[0.06] px-4 py-1.5 text-meta text-warn"
         >
-          <Icon name="alert" size={13} className="text-amber-300" />
+          <Icon name="alert" size={13} className="text-warn" />
           {snapshot.rankingNotice}
         </div>
       )}

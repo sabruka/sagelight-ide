@@ -40,7 +40,7 @@ export function PreferencesView() {
         meta={state.status === 'ready' ? `${activeCount} active · ${feedback.length - activeCount} off` : undefined}
       />
       <p className="flex items-center gap-2 border-b border-line-soft px-4 py-2 text-meta text-fg-muted">
-        <Icon name="sliders" size={13} className="text-sage-400" />
+        <Icon name="sliders" size={13} className="text-accent-400" />
         The prioritizer reads every active entry on each refresh. Turn one off to stop it steering the ranking without
         losing it.
       </p>

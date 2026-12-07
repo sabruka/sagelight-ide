@@ -8,25 +8,25 @@ export interface StatusView {
 }
 
 const OUTCOME_DOTS = {
-  done: 'bg-emerald-500',
-  blocked: 'bg-rose-500',
-  failed: 'bg-rose-500',
-  'needs-decision': 'bg-amber-400',
-  quiet: 'bg-neutral-500',
+  done: 'bg-good',
+  blocked: 'bg-bad',
+  failed: 'bg-bad',
+  'needs-decision': 'bg-warn',
+  quiet: 'bg-fg-faint',
 } as const;
 
 export function statusView(status: SessionStatus): StatusView {
   switch (status.state) {
     case 'working':
-      return { label: 'working', dot: 'bg-sky-500 animate-pulse' };
+      return { label: 'working', dot: 'bg-busy animate-pulse' };
     case 'needs-you':
-      return { label: status.why || 'needs you', dot: 'bg-amber-400' };
+      return { label: status.why || 'needs you', dot: 'bg-warn' };
     case 'stopped':
       return {
         label: status.line ?? 'waiting for input',
-        dot: status.outcome ? OUTCOME_DOTS[status.outcome] : 'bg-neutral-500',
+        dot: status.outcome ? OUTCOME_DOTS[status.outcome] : 'bg-fg-faint',
       };
     case 'exited':
-      return { label: `exited (${status.exitCode})`, dot: 'bg-neutral-700' };
+      return { label: `exited (${status.exitCode})`, dot: 'ring-1 ring-fg-faint ring-inset' };
   }
 }

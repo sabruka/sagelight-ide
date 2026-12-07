@@ -5,9 +5,9 @@ type Variant = 'default' | 'primary' | 'ghost' | 'danger';
 
 const VARIANTS: Record<Variant, string> = {
   default: 'bg-raised text-fg ring-1 ring-inset ring-line hover:bg-hover hover:text-fg-strong',
-  primary: 'bg-sage-600 text-white hover:bg-sage-500',
+  primary: 'bg-accent-600 text-on-accent hover:bg-accent-500',
   ghost: 'text-fg-muted hover:bg-hover hover:text-fg-strong',
-  danger: 'bg-rose-500/15 text-rose-200 ring-1 ring-inset ring-rose-400/30 hover:bg-rose-500/25',
+  danger: 'bg-bad/15 text-bad ring-1 ring-inset ring-bad/30 hover:bg-bad/25',
 };
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {

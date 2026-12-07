@@ -27,7 +27,7 @@ export function AgentsView() {
   const [folderError, setFolderError] = useState<string | null>(null);
 
   if (agents === null) {
-    return <p className="p-6 text-neutral-500">{loadError ? `Could not load agents: ${loadError}` : 'Loading…'}</p>;
+    return <p className="p-6 text-fg-muted">{loadError ? `Could not load agents: ${loadError}` : 'Loading…'}</p>;
   }
 
   const first = agents[0];
@@ -49,14 +49,14 @@ export function AgentsView() {
 
   return (
     <div className="flex h-full">
-      <aside className="flex w-72 shrink-0 flex-col border-r border-neutral-800 bg-neutral-900/40">
-        <header className="flex items-center gap-1.5 border-b border-neutral-800 px-3 py-2">
-          <h1 className="flex-1 text-xs font-semibold tracking-widest text-neutral-400 uppercase">Agents</h1>
+      <aside className="flex w-72 shrink-0 flex-col border-r border-line-soft bg-panel">
+        <header className="flex items-center gap-1.5 border-b border-line-soft px-3 py-2">
+          <h1 className="flex-1 font-display text-xs font-semibold tracking-widest text-fg-muted uppercase">Agents</h1>
           <Button onClick={() => setSelection({ kind: 'new' })}>New agent</Button>
           <Button onClick={openFolder}>Open folder</Button>
         </header>
         {folderError && (
-          <p role="alert" className="px-3 py-1.5 text-xs text-red-400">
+          <p role="alert" className="px-3 py-1.5 text-xs text-bad">
             Could not open the folder: {folderError}
           </p>
         )}
@@ -68,7 +68,7 @@ export function AgentsView() {
         />
       </aside>
       {key === null ? (
-        <p className="p-6 text-neutral-500">No agent selected. Create one with New agent.</p>
+        <p className="p-6 text-fg-muted">No agent selected. Create one with New agent.</p>
       ) : (
         <AgentEditor
           key={key}

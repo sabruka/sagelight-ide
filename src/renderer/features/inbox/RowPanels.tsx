@@ -42,7 +42,7 @@ export function ReasonInput({ icon, label, placeholder, required, hints, onSubmi
 
   return (
     <div className="flex items-center gap-2 pt-1 pb-1.5 pl-7" onClick={(event) => event.stopPropagation()}>
-      <Icon name={icon} size={13} className="text-sage-300" />
+      <Icon name={icon} size={13} className="text-accent-300" />
       <input
         autoFocus
         value={reason}
@@ -52,10 +52,10 @@ export function ReasonInput({ icon, label, placeholder, required, hints, onSubmi
         aria-label={label}
         aria-invalid={tried && missing}
         placeholder={placeholder}
-        className="h-6 min-w-0 flex-1 rounded bg-canvas px-2 text-meta text-fg-strong ring-1 ring-line outline-none placeholder:text-fg-faint focus:ring-sage-500 aria-invalid:ring-rose-400/60"
+        className="h-6 min-w-0 flex-1 rounded bg-canvas px-2 text-meta text-fg-strong ring-1 ring-line outline-none placeholder:text-fg-faint focus:ring-accent-500 aria-invalid:ring-bad/60"
       />
       {tried && missing ? (
-        <span className="text-micro text-rose-300">A reason is required</span>
+        <span className="text-micro text-bad">A reason is required</span>
       ) : (
         <span className="flex shrink-0 items-center gap-1.5 text-micro text-fg-faint">{hints}</span>
       )}
@@ -131,7 +131,7 @@ export function SnoozeMenu({ open, disabled, now, onToggle, onClose, onSnooze }:
             min={dayValue(tomorrow)}
             value={day}
             onChange={(event) => setDay(event.target.value)}
-            className="h-6 flex-1 rounded bg-canvas px-1.5 text-meta text-fg ring-1 ring-line outline-none focus:ring-sage-500"
+            className="h-6 flex-1 rounded bg-canvas px-1.5 text-meta text-fg ring-1 ring-line outline-none focus:ring-accent-500"
           />
           <Button type="submit" disabled={!picked} title="Snooze until 9:00 AM that day">
             Snooze

@@ -20,12 +20,12 @@ export function TerminalPanel() {
 
   return (
     <div className="flex h-full flex-col">
-      <div aria-label="Terminal tabs" className="flex items-center gap-1 border-b border-neutral-800 px-2 py-1">
+      <div aria-label="Terminal tabs" className="flex items-center gap-1 border-b border-line-soft px-2 py-1">
         {live.map((session) => (
           <div
             key={session.id}
             className={`flex items-center rounded text-xs ${
-              session.id === selected ? 'bg-neutral-800 text-neutral-50' : 'text-neutral-400 hover:bg-neutral-800/60'
+              session.id === selected ? 'bg-raised text-fg-strong' : 'text-fg-muted hover:bg-hover'
             }`}
           >
             <button
@@ -41,7 +41,7 @@ export function TerminalPanel() {
               type="button"
               aria-label={`Close ${session.title}`}
               onClick={() => void sessions.close(session.id)}
-              className="px-1.5 py-1 text-neutral-500 hover:text-neutral-100"
+              className="px-1.5 py-1 text-fg-muted hover:text-fg-strong"
             >
               ×
             </button>
@@ -50,15 +50,15 @@ export function TerminalPanel() {
         <NewTerminalMenu />
       </div>
       {error && (
-        <div role="alert" className="border-b border-rose-900 bg-rose-950/60 px-3 py-1 text-xs text-rose-200">
+        <div role="alert" className="border-b border-bad/30 bg-bad/10 px-3 py-1 text-xs text-bad">
           {error}
         </div>
       )}
-      <div ref={viewport} className="relative min-h-0 flex-1 bg-neutral-900">
+      <div ref={viewport} className="relative min-h-0 flex-1 bg-[#171717]">
         {live.map((session) => (
           <TerminalView key={session.id} id={session.id} visible={session.id === selected} />
         ))}
-        {live.length === 0 && <p className="p-3 text-xs text-neutral-500">No terminals. Start one with +.</p>}
+        {live.length === 0 && <p className="p-3 text-xs text-fg-muted">No terminals. Start one with +.</p>}
       </div>
     </div>
   );
@@ -94,7 +94,7 @@ function NewTerminalMenu() {
     if (folder) await sessions.spawn({ kind: 'shell' }, folder);
   };
 
-  const item = 'block w-full px-3 py-1 text-left hover:bg-neutral-800';
+  const item = 'block w-full px-3 py-1 text-left hover:bg-hover';
   return (
     <div className="relative">
       <button
@@ -103,7 +103,7 @@ function NewTerminalMenu() {
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={toggle}
-        className="rounded px-2 py-0.5 text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100"
+        className="rounded px-2 py-0.5 text-fg-muted hover:bg-hover hover:text-fg-strong"
       >
         +
       </button>
@@ -111,7 +111,7 @@ function NewTerminalMenu() {
         <div
           role="menu"
           aria-label="New terminal"
-          className="absolute top-full left-0 z-10 mt-1 min-w-44 rounded border border-neutral-700 bg-neutral-900 py-1 text-xs shadow-lg"
+          className="absolute top-full left-0 z-10 mt-1 min-w-44 rounded border border-line bg-panel py-1 text-xs shadow-lg"
         >
           <button
             type="button"

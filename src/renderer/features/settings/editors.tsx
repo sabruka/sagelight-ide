@@ -69,7 +69,7 @@ export function WorkspaceMapEditor({ map, onSave, pickFolder }: WorkspaceMapEdit
         <ul aria-label="Workspace map" className="grid gap-px">
           {entries.map(([name, folder]) => (
             <li key={name} className="group flex h-6 items-center gap-2 text-micro">
-              <code className="w-36 shrink-0 truncate font-mono text-sage-200">{name}</code>
+              <code className="w-36 shrink-0 truncate font-mono text-accent-200">{name}</code>
               <span className="text-fg-faint">→</span>
               <code title={folder} className="min-w-0 flex-1 truncate font-mono text-fg">
                 {folder}
