@@ -10,8 +10,10 @@ import { registerSettingsIpc } from './ipc/settings';
 import { InMemorySettingsStore } from './infra/settings/in-memory-settings-store';
 
 // ---- agents
+import { app } from 'electron';
 import { registerAgentsIpc } from './ipc/agents';
-import { pendingAgentCatalog } from './infra/agents/pending-agent-catalog';
+import { FsAgentCatalog } from './infra/agents/fs-agent-catalog';
+import { bundledAgentsDir } from './paths';
 
 // ---- inbox
 import { registerInboxIpc } from './ipc/inbox';
@@ -38,8 +40,14 @@ export function compose(): Composition {
   registerSettingsIpc({});
 
   // ======================================================================== agents
-  const agentCatalog: AgentCatalog = pendingAgentCatalog; // placeholder: replaced by the agents area
-  registerAgentsIpc({});
+  const agentFiles = new FsAgentCatalog({
+    settings,
+    userDataDir: app.getPath('userData'),
+    bundledDir: bundledAgentsDir(),
+  });
+  const agentCatalog: AgentCatalog = agentFiles;
+  disposers.push(registerAgentsIpc({ catalog: agentFiles, store: agentFiles }));
+  disposers.push(() => void agentFiles.close());
 
   // ======================================================================== inbox
   const itemLookup: ItemLookup = { get: () => null }; // placeholder: replaced by the inbox service
