@@ -39,8 +39,8 @@ async function preloadApi(win: BrowserWindow): Promise<string> {
 
 async function windowShown(win: BrowserWindow): Promise<string> {
   const labels = (await win.webContents.executeJavaScript(SIDEBAR_LABELS)) as string[];
-  if (!win.isVisible()) throw new Error('window is not visible');
-  return `window visible, sidebar shows ${labels.join(', ')}`;
+  if (process.env.SAGELIGHT_BACKGROUND !== '1' && !win.isVisible()) throw new Error('window is not visible');
+  return `window rendered, sidebar shows ${labels.join(', ')}`;
 }
 
 export async function runSelftest(win: BrowserWindow): Promise<void> {
