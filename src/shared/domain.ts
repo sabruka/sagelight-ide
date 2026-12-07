@@ -168,7 +168,8 @@ export type TerminalEvent =
   | { type: 'created'; session: TerminalSession }
   | { type: 'data'; id: TerminalId; data: string }
   | { type: 'status'; id: TerminalId; status: SessionStatus; claudeSessionId: string | null }
-  | { type: 'exit'; id: TerminalId; exitCode: number };
+  | { type: 'exit'; id: TerminalId; exitCode: number }
+  | { type: 'focus'; id: TerminalId }; // the owner clicked an alert for this session
 
 // ---------- Settings ----------
 
