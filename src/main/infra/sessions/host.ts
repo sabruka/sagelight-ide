@@ -26,7 +26,14 @@ export function isExecutable(file: string): boolean {
   }
 }
 
-/** The environment every pty starts from: the app's own, minus unset entries. */
+/** Variables a parent Claude Code session sets; inherited, they make `claude` in a pty think it is nested. */
+const PARENT_CLAUDE_ENV = /^(CLAUDECODE|CLAUDE_CODE_.*)$/;
+
+/** The environment every pty starts from: the app's own, minus unset entries and any parent Claude session's markers. */
 export function ptyEnv(env: NodeJS.ProcessEnv): Record<string, string> {
-  return Object.fromEntries(Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined));
+  return Object.fromEntries(
+    Object.entries(env).filter(
+      (entry): entry is [string, string] => entry[1] !== undefined && !PARENT_CLAUDE_ENV.test(entry[0]),
+    ),
+  );
 }

@@ -9,8 +9,10 @@ import type { AgentCatalog, ItemLookup, SettingsStore } from './domain/ports';
 import { registerSettingsIpc } from './ipc/settings';
 import { InMemorySettingsStore } from './infra/settings/in-memory-settings-store';
 
-// ---- agents
+// ---- shared externals (one import per module; areas below must not re-import these)
 import { app } from 'electron';
+
+// ---- agents
 import { registerAgentsIpc } from './ipc/agents';
 import { FsAgentCatalog } from './infra/agents/fs-agent-catalog';
 import { bundledAgentsDir } from './paths';
@@ -25,7 +27,6 @@ import { registerFeedbackIpc } from './ipc/feedback';
 import { registerItemStateIpc } from './ipc/itemState';
 
 // ---- terminals
-import { app } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';

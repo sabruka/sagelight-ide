@@ -75,10 +75,14 @@ test('Open folder asks the desktop to open the agents folder', async () => {
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
-test('shows an inline error when the terminal cannot open', async () => {
+test('opens the agent in a Claude terminal with its definition passed inline', async () => {
   await agentItem('prioritizer').getByRole('button').click();
   await page.getByRole('button', { name: 'Open in terminal' }).click();
 
-  await expect(page.getByRole('alert')).toContainText('Could not open a terminal');
-  await expect(agentList().getByRole('listitem')).toHaveCount(4);
+  // playwright.config.ts puts a fake `claude` first on PATH; it echoes its arguments.
+  const terminal = page.locator('[data-terminal]');
+  await expect(terminal).toHaveCount(1);
+  // The inline JSON is long and scrolls the start out of view, so assert on its tail.
+  await expect(terminal).toContainText('"model":"claude-opus-5-5"}} --agent prioritizer');
+  await expect(page.getByRole('alert')).toHaveCount(0);
 });
