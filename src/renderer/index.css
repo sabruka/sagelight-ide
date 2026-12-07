@@ -1,4 +1,6 @@
 @import 'tailwindcss';
+@import './theme/fantasy.css';
+@import './theme/future.css';
 
 /*
  * Semantic tokens. Every colour and font the UI uses is one of the variables in the default theme below, so a theme
