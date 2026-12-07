@@ -22,7 +22,7 @@ const SHOTS = {
     await page.keyboard.type('Mira is blocked until I review it');
   },
   'intake-handoff-menu': async (page) => {
-    await page.getByRole('listitem', { name: 'Migrate the settings page to the new form kit' }).click();
+    await page.getByRole('listitem', { name: 'Login times out after the SSO redirect on Safari' }).click();
     await page.getByRole('button', { name: 'Hand off' }).click();
     await page.getByRole('menu', { name: 'Hand off' }).waitFor();
   },
@@ -35,6 +35,21 @@ const SHOTS = {
     await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Settings' }).click();
     await page.getByRole('region', { name: 'Prerequisites' }).getByRole('listitem').first().waitFor();
   },
+  // A session runs in the hidden terminal window, so the top bar offers to show it.
+  'intake-terminal-button': async (page) => {
+    await page.evaluate(() => window.sagelight.terminals.spawn({ profile: { kind: 'shell' }, cols: 80, rows: 24 }));
+    await page.getByRole('banner').getByRole('button', { name: 'Terminal · 1' }).waitFor();
+  },
+  // The terminal window at its opening size, with a shell and the session Start runs on PLAT-482.
+  'terminal-window': async (page) => {
+    await page.setViewportSize({ width: 1100, height: 700 });
+    await page.goto(new URL('?view=terminal', page.url()).href);
+    await page.getByRole('button', { name: 'New terminal' }).click();
+    await page.getByRole('menuitem', { name: 'Shell', exact: true }).click();
+    await page.evaluate(() => window.sagelight.terminals.pickUp({ itemId: 'jira:PLAT-482', cols: 120, rows: 30 }));
+    await page.locator('[aria-label="Terminal tabs"]').getByRole('button', { name: 'PLAT-482', exact: true }).waitFor();
+    await page.evaluate(() => document.fonts.ready);
+  },
 };
 
 /** Picks a theme the way the owner does: Settings, Appearance, then a card. */
@@ -44,7 +59,7 @@ async function pickTheme(page, theme) {
   await page.waitForFunction((id) => document.documentElement.dataset.theme === id, theme);
 }
 
-/** Every theme over both views, with a live Claude terminal so the terminal tabs and xterm colours show. */
+/** Every theme over both views. */
 const THEME_VIEWS = {
   intake: async () => {},
   settings: async (page) => {
@@ -57,8 +72,6 @@ for (const theme of ['default', 'fantasy', 'future', 'orchid']) {
   for (const [view, arrange] of Object.entries(THEME_VIEWS)) {
     SHOTS[`themes/${theme}-${view}`] = async (page) => {
       await pickTheme(page, theme);
-      await page.getByRole('button', { name: 'New terminal' }).click();
-      await page.getByRole('menuitem', { name: 'Claude' }).click();
       await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Intake' }).click();
       await arrange(page);
       await page.evaluate(() => document.fonts.ready);
@@ -152,7 +165,7 @@ try {
     await page.goto(url);
     await page.getByRole('list', { name: 'Intake items' }).waitFor();
     await arrange(page);
-    // Park the pointer on the terminal panel so hover-only hints stay out of the shot.
+    // Park the pointer in the bottom corner so hover-only hints stay out of the shot.
     const { width, height } = page.viewportSize();
     await page.mouse.move(width - 20, height - 20);
     await page.waitForTimeout(150);
