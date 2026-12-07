@@ -1,0 +1,20 @@
+import type { MergeMethod } from '@shared/domain';
+import type { PullRequestActions } from '../../domain/ports';
+import type { PullRequest } from '../../domain/pull-requests';
+import { execFileText, type Exec } from './exec';
+
+/**
+ * Merges and closes with `gh pr` (never a shell). A failure rejects with gh's stderr, which the inbox shows on the row.
+ * No --admin, --auto, --delete-branch or --comment: branch protection and the repo's own settings decide the rest.
+ */
+export class GhPullRequestActions implements PullRequestActions {
+  constructor(private readonly exec: Exec = execFileText) {}
+
+  async merge(pr: PullRequest, method: MergeMethod, signal: AbortSignal): Promise<void> {
+    await this.exec('gh', ['pr', 'merge', pr.url, `--${method}`], { signal });
+  }
+
+  async close(pr: PullRequest, signal: AbortSignal): Promise<void> {
+    await this.exec('gh', ['pr', 'close', pr.url], { signal });
+  }
+}

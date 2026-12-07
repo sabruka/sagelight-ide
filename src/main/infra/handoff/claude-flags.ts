@@ -8,6 +8,8 @@ const EXTERNAL_WRITES = [
   'Bash(gh pr comment:*)',
   'Bash(gh pr review:*)',
   'Bash(gh pr merge:*)',
+  'Bash(gh pr close:*)',
+  'Bash(gh pr reopen:*)',
 ];
 const EDITS = ['Edit', 'Write', 'NotebookEdit'];
 

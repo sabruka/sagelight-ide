@@ -1,4 +1,4 @@
-// Merging a PR and reading its approvers, end to end in background mode with a throwaway profile. The sandbox fake
+// Merging and closing a PR and reading its approvers, end to end in background mode with a throwaway profile. The sandbox fake
 // `gh` from playwright.config.ts serves the invented fixture and logs every call; no call ever reaches GitHub.
 
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
@@ -16,6 +16,12 @@ let page: Page;
 /** Every gh call so far, one argv per line. */
 const ghCalls = (): string[] => (existsSync(ghLog) ? readFileSync(ghLog, 'utf8').trim().split('\n') : []);
 const merges = (): string[] => ghCalls().filter((call) => call.startsWith('pr merge'));
+const closes = (): string[] => ghCalls().filter((call) => call.startsWith('pr close'));
+/** True once a GitHub refresh ran after `call`. */
+const refreshedAfter = (call: string): boolean => {
+  const calls = ghCalls();
+  return calls.slice(calls.indexOf(call) + 1).some((later) => later.startsWith('api graphql'));
+};
 
 const row = (title: string) => page.getByRole('listitem', { name: title });
 /** Selects a row by clicking its rank, clear of the title (which toggles details). */
@@ -59,7 +65,11 @@ test('Merge, Squash and merge, Confirm runs gh pr merge <url> --squash, then ref
   await pr.getByRole('button', { name: 'Merge', exact: true }).click();
 
   const menu = page.getByRole('menu', { name: 'Merge' });
-  await expect(menu.getByRole('menuitem')).toHaveText([/^Squash and merge/, /^Rebase and merge/]);
+  await expect(menu.getByRole('menuitem')).toHaveText([
+    /^Squash and merge/,
+    /^Rebase and merge/,
+    /^Close without merging/,
+  ]);
   await menu.getByRole('menuitem', { name: /Squash and merge/ }).click();
 
   const confirm = pr.getByRole('group', { name: 'Confirm merge' });
@@ -70,12 +80,7 @@ test('Merge, Squash and merge, Confirm runs gh pr merge <url> --squash, then ref
 
   await expect(pr.getByRole('status')).toHaveText('Merged acme/web#88.');
   expect(merges()).toEqual(['pr merge https://github.com/acme/web/pull/88 --squash']);
-  await expect
-    .poll(() => {
-      const calls = ghCalls();
-      return calls.slice(calls.indexOf(merges()[0]!) + 1).some((call) => call.startsWith('api graphql'));
-    })
-    .toBe(true);
+  await expect.poll(() => refreshedAfter(merges()[0]!)).toBe(true);
 });
 
 test('a blocked PR shows why on the m key and cannot be merged', async () => {
@@ -83,11 +88,49 @@ test('a blocked PR shows why on the m key and cannot be merged', async () => {
   await select('WIP: split the settings page');
   await page.keyboard.press('m');
 
-  const reason = page.getByRole('menu', { name: 'Merge' }).getByRole('menuitem');
+  const reason = page.getByRole('menu', { name: 'Merge' }).getByRole('menuitem').first();
   await expect(reason).toHaveText('Draft');
   await expect(reason).toBeDisabled();
   await reason.click({ force: true });
 
   await expect(draft.getByRole('group', { name: 'Confirm merge' })).toHaveCount(0);
   expect(merges().filter((call) => call.includes('/pull/91'))).toEqual([]);
+});
+
+test('Close without merging, Confirm runs gh pr close <url> and nothing more, then refreshes GitHub', async () => {
+  const draft = row('WIP: split the settings page');
+  await select('WIP: split the settings page');
+  await draft.getByRole('button', { name: 'Merge', exact: true }).click();
+  await page
+    .getByRole('menu', { name: 'Merge' })
+    .getByRole('menuitem', { name: /Close without merging/ })
+    .click();
+
+  const confirm = draft.getByRole('group', { name: 'Confirm close' });
+  await expect(confirm).toContainText('Close acme/web#91 without merging?');
+  expect(closes()).toEqual([]);
+
+  await confirm.getByRole('button', { name: 'Confirm' }).click();
+
+  await expect(draft.getByRole('status')).toHaveText('Closed acme/web#91 without merging.');
+  expect(closes()).toEqual(['pr close https://github.com/acme/web/pull/91']);
+  await expect.poll(() => refreshedAfter(closes()[0]!)).toBe(true);
+});
+
+test('someone else’s PR offers no close, and main refuses one asked for anyway', async () => {
+  const review = row('Add retry budget to the invoice exporter');
+  await select('Add retry budget to the invoice exporter');
+  await review.getByRole('button', { name: 'Merge', exact: true }).click();
+
+  await expect(page.getByRole('menu', { name: 'Merge' }).getByRole('menuitem')).toHaveText([
+    'Blocked: needs approval or required checks',
+  ]);
+  const refused = await page.evaluate(() =>
+    window.sagelight.pullRequests.close({ itemId: 'github-pr:acme/billing#412' as never }).then(
+      () => null,
+      (error: Error) => error.message,
+    ),
+  );
+  expect(refused).toContain('acme/billing#412 is not your PR');
+  expect(closes()).toEqual(['pr close https://github.com/acme/web/pull/91']);
 });

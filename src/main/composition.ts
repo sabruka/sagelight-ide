@@ -24,7 +24,7 @@ import { ClaudeJiraSource } from './infra/claude/claude-jira-source';
 import { ClaudePrioritizer } from './infra/claude/claude-prioritizer';
 import { ClaudeSlackSource } from './infra/claude/claude-slack-source';
 import { claudeOff, SdkClaudeRunner } from './infra/claude/sdk-claude-runner';
-import { GhPullRequestMerger } from './infra/github/gh-pull-request-merger';
+import { GhPullRequestActions } from './infra/github/gh-pull-request-actions';
 import { GhSource } from './infra/github/gh-source';
 import { openDatabase } from './infra/sqlite/database';
 import { SqliteFeedbackStore } from './infra/sqlite/sqlite-feedback-store';
@@ -123,9 +123,9 @@ export function compose(): Composition {
   // ======================================================================== pullRequests
   registerPullRequestsIpc({
     items: itemLookup,
-    merger: new GhPullRequestMerger(),
-    merged: () => {
-      inbox.refresh('free').catch((error: unknown) => console.error('[inbox] refresh after a merge failed', error));
+    actions: new GhPullRequestActions(),
+    changed: () => {
+      inbox.refresh('free').catch((error: unknown) => console.error('[inbox] refresh after a PR action failed', error));
     },
   });
 

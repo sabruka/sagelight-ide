@@ -130,7 +130,7 @@ describe('ItemLauncher', () => {
       handoff: 'investigate',
       worktree: null,
       claudeArgs: [
-        '--disallowedTools=Edit,Write,NotebookEdit,Bash(git commit:*),Bash(git push:*),Bash(gh pr comment:*),Bash(gh pr review:*),Bash(gh pr merge:*)',
+        '--disallowedTools=Edit,Write,NotebookEdit,Bash(git commit:*),Bash(git push:*),Bash(gh pr comment:*),Bash(gh pr review:*),Bash(gh pr merge:*),Bash(gh pr close:*),Bash(gh pr reopen:*)',
       ],
     });
     expect(worktrees.addForPr).not.toHaveBeenCalled();
@@ -146,7 +146,7 @@ describe('ItemLauncher', () => {
       handoff: kind,
       worktree: { repoDir: join(root, 'repo'), path },
       claudeArgs: [
-        '--disallowedTools=Bash(git commit:*),Bash(git push:*),Bash(gh pr comment:*),Bash(gh pr review:*),Bash(gh pr merge:*)',
+        '--disallowedTools=Bash(git commit:*),Bash(git push:*),Bash(gh pr comment:*),Bash(gh pr review:*),Bash(gh pr merge:*),Bash(gh pr close:*),Bash(gh pr reopen:*)',
       ],
     });
     expect(worktrees.addForPr).toHaveBeenCalledWith(join(root, 'repo'), path, target.url);

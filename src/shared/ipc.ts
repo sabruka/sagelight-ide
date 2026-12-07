@@ -46,12 +46,15 @@ export interface ItemStateApi {
   restore(itemId: ItemId): Promise<void>;
 }
 
+/**
+ * Sagelight's writes to GitHub, each sent only after the owner confirms. Each rejects with gh's error; on success a
+ * GitHub refresh runs, so the PR leaves the inbox.
+ */
 export interface PullRequestsApi {
-  /**
-   * Merges a GitHub PR in the inbox with `gh pr merge`: Sagelight's one write to an external system, sent only after
-   * the owner confirms. Rejects with gh's error. On success a GitHub refresh runs, so the PR leaves the inbox.
-   */
+  /** Merges a PR in the inbox with `gh pr merge`. */
   merge(input: { itemId: ItemId; method: MergeMethod }): Promise<void>;
+  /** Closes one of the owner's own PRs without merging, with `gh pr close`. Refuses anyone else's PR. */
+  close(input: { itemId: ItemId }): Promise<void>;
 }
 
 export interface TerminalsApi {
@@ -121,6 +124,7 @@ export const IPC = {
   },
   pullRequests: {
     merge: 'pullRequests:merge',
+    close: 'pullRequests:close',
   },
   terminals: {
     spawn: 'terminals:spawn',

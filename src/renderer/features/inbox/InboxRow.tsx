@@ -1,15 +1,23 @@
 import { useEffect, useRef } from 'react';
-import type { BumpDirection, HandoffKind, InboxEntry, ItemId, MergeMethod } from '@shared/domain';
+import type { BumpDirection, HandoffKind, InboxEntry, ItemId } from '@shared/domain';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
 import { InlineError } from '../../ui/InlineError';
 import { formatRelative } from '../../ui/time';
 import { titleWithShortcut } from './keymap';
-import { mergeQuestion, offersMerge } from './merge';
+import { offersMerge, type PullRequestAction } from './merge';
 import { approversLabel, isReadyToPickUp, metadataHighlights, readApprovers } from './metadata';
 import { describeHidden, DIRECTION_PRESENTATION, HORIZON_LABEL, KIND_PRESENTATION } from './presentation';
-import { BUMP_HINTS, HandoffMenu, MergeConfirm, MergeMenu, PARK_HINTS, ReasonInput, SnoozeMenu } from './RowPanels';
+import {
+  BUMP_HINTS,
+  HandoffMenu,
+  MergeMenu,
+  PARK_HINTS,
+  PullRequestConfirm,
+  ReasonInput,
+  SnoozeMenu,
+} from './RowPanels';
 import { isHidden } from './selectors';
 
 /** What can be open on a row. One at a time, so two panels never fight over focus. */
@@ -19,7 +27,7 @@ export type RowPanel =
   | { kind: 'snooze' }
   | { kind: 'handoff' }
   | { kind: 'merge' }
-  | { kind: 'merge-confirm'; method: MergeMethod };
+  | { kind: 'pr-confirm'; action: PullRequestAction };
 
 export interface RowNotice {
   itemId: ItemId;
@@ -39,7 +47,8 @@ export interface RowActions {
   restore: (entry: InboxEntry) => void;
   start: (entry: InboxEntry) => void;
   handoff: (entry: InboxEntry, kind: HandoffKind) => void;
-  merge: (entry: InboxEntry, method: MergeMethod) => void;
+  /** Merges or closes a PR, once the owner has confirmed. */
+  pullRequest: (entry: InboxEntry, action: PullRequestAction) => void;
   openLink: (entry: InboxEntry) => void;
   dismissNotice: () => void;
 }
@@ -190,7 +199,7 @@ export function InboxRow({ entry, selected, expanded, panel, busy, notice, now, 
                   disabled={busy}
                   onToggle={() => toggle({ kind: 'merge' })}
                   onClose={actions.closePanel}
-                  onPick={(method) => actions.openPanel(item.id, { kind: 'merge-confirm', method })}
+                  onPick={(action) => actions.openPanel(item.id, { kind: 'pr-confirm', action })}
                 />
               )}
             </>
@@ -237,11 +246,12 @@ export function InboxRow({ entry, selected, expanded, panel, busy, notice, now, 
         />
       )}
 
-      {panel?.kind === 'merge-confirm' && (
-        <MergeConfirm
-          question={mergeQuestion(item, panel.method)}
+      {panel?.kind === 'pr-confirm' && (
+        <PullRequestConfirm
+          item={item}
+          action={panel.action}
           busy={busy}
-          onConfirm={() => actions.merge(entry, panel.method)}
+          onConfirm={() => actions.pullRequest(entry, panel.action)}
           onCancel={actions.closePanel}
         />
       )}
