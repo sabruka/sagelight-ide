@@ -1,0 +1,126 @@
+// Focus modes and the on-call settings, end to end in background mode with a throwaway profile. Offline and free:
+// the sandbox fake `gh` (playwright.config.ts) serves the invented GitHub fixture and SAGELIGHT_CLAUDE=off keeps
+// Claude Code out. The fixture holds a review request (#412), the owner's open PR (#88), a draft (#91) and an issue (#7),
+// which the heuristic ranks #412, #91 (changes requested), #88, #7.
+
+import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const root = join(import.meta.dirname, '..', '..');
+const fixture = join(root, 'src', 'main', 'infra', 'github', 'fixtures', 'search.json');
+const REVIEW = 'Add retry budget to the invoice exporter';
+const OWN_PR = 'Cache feature flags per request';
+const DRAFT = 'WIP: split the settings page';
+const ISSUE = 'Exporter drops rows with unicode names';
+let scratch: string;
+let app: ElectronApplication;
+let page: Page;
+
+async function launch(): Promise<void> {
+  app = await electron.launch({
+    args: [root],
+    env: {
+      ...process.env,
+      SAGELIGHT_USER_DATA: join(scratch, 'profile'),
+      SAGELIGHT_CLAUDE: 'off',
+      SAGELIGHT_FAKE_GH_FIXTURE: fixture,
+    },
+  });
+  page = await app.firstWindow();
+}
+
+const inboxList = () => page.getByRole('list', { name: 'Inbox items' });
+const chip = (name: string) => page.getByRole('group', { name: 'Focus' }).getByRole('button', { name });
+
+/** The inbox top to bottom: `# Label` for a group header, the row's title for a row. */
+const listed = () =>
+  inboxList()
+    .locator('h3, li[aria-label]')
+    .evaluateAll((nodes) =>
+      nodes.map((node) => (node.tagName === 'H3' ? `# ${node.textContent}` : node.getAttribute('aria-label'))),
+    );
+
+test.describe.configure({ mode: 'serial' });
+
+test.beforeAll(async () => {
+  scratch = mkdtempSync(join(tmpdir(), 'sagelight-focus-e2e-'));
+  await launch();
+  await page.evaluate(() => window.sagelight.inbox.refresh());
+});
+
+test.afterAll(async () => {
+  await app?.close();
+  rmSync(scratch, { recursive: true, force: true });
+});
+
+test('with no focus, only the owner’s open PR is pulled up, and alerts wait for a team', async () => {
+  await expect(chip('Features')).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(listed).toEqual(['# Your open PRs', OWN_PR, '# Everything else', REVIEW, DRAFT, ISSUE]);
+  const { alerts } = (await page.evaluate(() => window.sagelight.inbox.getSnapshot())).sources;
+  expect(alerts).toEqual({ state: 'needs-setup', hint: 'Set your team in Settings → On-Call' });
+});
+
+test('toggling Features, then also Support, reorders the list under group headers', async () => {
+  await chip('Features').click();
+
+  await expect(chip('Features')).toHaveAttribute('aria-pressed', 'true');
+  await expect
+    .poll(listed)
+    .toEqual(['# Features', ISSUE, '# Your open PRs', OWN_PR, '# Everything else', REVIEW, DRAFT]);
+
+  await chip('Support').click();
+
+  await expect
+    .poll(listed)
+    .toEqual(['# Features', ISSUE, '# Support', REVIEW, '# Your open PRs', OWN_PR, '# Everything else', DRAFT]);
+});
+
+test('j walks the grouped order', async () => {
+  const current = inboxList().locator('li[aria-current="true"]');
+  await expect(current).toHaveAttribute('aria-label', ISSUE);
+
+  await page.keyboard.press('j');
+  await expect(current).toHaveAttribute('aria-label', REVIEW);
+  await page.keyboard.press('j');
+  await expect(current).toHaveAttribute('aria-label', OWN_PR);
+});
+
+test('the selection survives a relaunch', async () => {
+  await app.close();
+  await launch();
+
+  await expect(chip('Features')).toHaveAttribute('aria-pressed', 'true');
+  await expect(chip('Support')).toHaveAttribute('aria-pressed', 'true');
+  await expect(chip('On-Call')).toHaveAttribute('aria-pressed', 'false');
+  await expect
+    .poll(listed)
+    .toEqual(['# Features', ISSUE, '# Support', REVIEW, '# Your open PRs', OWN_PR, '# Everything else', DRAFT]);
+  expect((await page.evaluate(() => window.sagelight.settings.get())).focus).toEqual(['features', 'support']);
+});
+
+test('the Settings On-Call inputs save channels without their # and teams, and alerts then run', async () => {
+  await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Settings' }).click();
+  const section = page.getByRole('region', { name: 'On-Call' });
+  const channels = section.getByRole('textbox', { name: 'On-call Slack channels' });
+  const teams = section.getByRole('textbox', { name: 'On-call teams' });
+  await expect(channels).toHaveValue('ask-grownups-growth-squad');
+
+  await channels.fill('#ask-invented, ask-other');
+  await channels.press('Enter');
+  await teams.fill('invented-team');
+  await teams.press('Enter');
+
+  await expect(channels).toHaveValue('ask-invented, ask-other');
+  await expect(teams).toHaveValue('invented-team');
+  expect((await page.evaluate(() => window.sagelight.settings.get())).onCall).toEqual({
+    channels: ['ask-invented', 'ask-other'],
+    teams: ['invented-team'],
+  });
+
+  // With a team set, the alert source runs on a full refresh; Claude is off here, so it fails instead of asking for setup.
+  await page.evaluate(() => window.sagelight.inbox.refresh());
+  const { alerts } = (await page.evaluate(() => window.sagelight.inbox.getSnapshot())).sources;
+  expect(alerts).toMatchObject({ state: 'error', message: expect.stringContaining('SAGELIGHT_CLAUDE=off') });
+});
