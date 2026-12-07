@@ -1,14 +1,15 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import type { FocusId, InboxEntry, InboxSnapshot, ItemId } from '@shared/domain';
+import type { InboxEntry, InboxSnapshot, ItemId } from '@shared/domain';
 import { sagelight } from '../../api';
 import type { ViewProps } from '../../shell/navigation';
 import { Button } from '../../ui/Button';
+import { Icon } from '../../ui/Icon';
 import { InlineError } from '../../ui/InlineError';
 import { PageHeader } from '../../ui/PageHeader';
 import { errorMessage } from '../../ui/remote';
 import { useNow } from '../../ui/useNow';
 import { FilterBar } from './FilterBar';
-import { focusGroups, showsGroupHeaders, type FocusGroup } from './focus';
+import { focusGroups, shownEntries, shownGroups, showsGroupHeaders, type ShownGroup } from './focus';
 import { FocusBar } from './FocusBar';
 import { HANDOFFS } from './handoffs';
 import { InboxHeader } from './InboxHeader';
@@ -19,7 +20,7 @@ import { offersMerge } from './merge';
 import { GROUP_PRESENTATION } from './presentation';
 import { countHidden, DEFAULT_FILTERS, isHidden, selectVisibleEntries, type InboxFilters } from './selectors';
 import { toIsoDate } from './snooze';
-import { useFocus } from './useFocus';
+import { useCollapsedGroups, useFocus } from './useListSetting';
 import { useInboxSnapshot } from './useInboxSnapshot';
 
 /** Size for sessions started from the inbox; the terminal panel refits when it attaches. */
@@ -36,7 +37,8 @@ function ownsKey(event: KeyboardEvent): boolean {
 
 export function InboxView({ navigate }: ViewProps) {
   const { state, retry } = useInboxSnapshot();
-  const { focus, ...focusActions } = useFocus();
+  const focus = useFocus();
+  const collapsed = useCollapsedGroups();
   if (state.status === 'error') {
     return (
       <>
@@ -47,8 +49,8 @@ export function InboxView({ navigate }: ViewProps) {
       </>
     );
   }
-  // Wait for the focus too, so a focused inbox never opens unfocused and then jumps.
-  if (state.status === 'loading' || focus === null) {
+  // Wait for the focus and the collapsed groups too, so the inbox never opens in one layout and then jumps.
+  if (state.status === 'loading' || focus.value === null || collapsed.value === null) {
     return (
       <>
         <PageHeader title="Inbox" />
@@ -56,15 +58,26 @@ export function InboxView({ navigate }: ViewProps) {
       </>
     );
   }
-  return <Inbox snapshot={state.value} focus={{ focus, ...focusActions }} navigate={navigate} />;
+  return (
+    <Inbox
+      snapshot={state.value}
+      focus={{ ...focus, value: focus.value }}
+      collapsed={{ ...collapsed, value: collapsed.value }}
+      navigate={navigate}
+    />
+  );
 }
+
+/** A list setting once it has loaded. */
+type Loaded<T extends { value: unknown }> = T & { value: NonNullable<T['value']> };
 
 interface InboxProps extends ViewProps {
   snapshot: InboxSnapshot;
-  focus: Omit<ReturnType<typeof useFocus>, 'focus'> & { focus: readonly FocusId[] };
+  focus: Loaded<ReturnType<typeof useFocus>>;
+  collapsed: Loaded<ReturnType<typeof useCollapsedGroups>>;
 }
 
-function Inbox({ snapshot, focus, navigate }: InboxProps) {
+function Inbox({ snapshot, focus, collapsed, navigate }: InboxProps) {
   const now = useNow();
   const [filters, setFilters] = useState<InboxFilters>(DEFAULT_FILTERS);
   const [selectedId, setSelectedId] = useState<ItemId | null>(null);
@@ -75,9 +88,10 @@ function Inbox({ snapshot, focus, navigate }: InboxProps) {
   const [refreshError, setRefreshError] = useState<string | null>(null);
 
   const visible = selectVisibleEntries(snapshot, filters);
-  const groups = focusGroups(visible, focus.focus);
-  /** The order the list shows and j/k walk: the focus groups, one after another. */
-  const ordered = groups.flatMap((group) => group.entries);
+  const groups = shownGroups(focusGroups(visible, focus.value), collapsed.value);
+  const headers = showsGroupHeaders(groups);
+  /** The order the list shows and j/k walk: the groups one after another, without the collapsed ones' rows. */
+  const ordered = shownEntries(groups);
   const selected = ordered.find((entry) => entry.item.id === selectedId) ?? ordered[0] ?? null;
   const hiddenCount = countHidden(snapshot);
 
@@ -240,15 +254,18 @@ function Inbox({ snapshot, focus, navigate }: InboxProps) {
         navigate={navigate}
       />
       <FocusBar
-        focus={focus.focus}
+        focus={focus.value}
         entries={visible}
-        error={focus.error}
+        error={focus.error ?? collapsed.error}
         onToggle={focus.toggle}
-        onDismissError={focus.dismissError}
+        onDismissError={() => {
+          focus.dismissError();
+          collapsed.dismissError();
+        }}
       />
       <FilterBar filters={filters} hiddenCount={hiddenCount} onChange={setFilters} />
       <div data-popover-bounds className="min-h-0 flex-1 overflow-auto">
-        {ordered.length === 0 ? (
+        {groups.length === 0 ? (
           <EmptyState
             snapshot={snapshot}
             filters={filters}
@@ -258,7 +275,7 @@ function Inbox({ snapshot, focus, navigate }: InboxProps) {
         ) : (
           <ul aria-label={filters.hidden ? 'Hidden items' : 'Inbox items'}>
             {groups.map((group) => (
-              <Group key={group.id} group={group} header={showsGroupHeaders(groups)}>
+              <Group key={group.id} group={group} header={headers} onToggle={() => collapsed.toggle(group.id)}>
                 {group.entries.map((entry) => {
                   const id = entry.item.id;
                   return (
@@ -285,19 +302,43 @@ function Inbox({ snapshot, focus, navigate }: InboxProps) {
   );
 }
 
-/** A group's rows, under a header that says why they sit here. The rows stay items of the one inbox list. */
-function Group({ group, header, children }: { group: FocusGroup; header: boolean; children: ReactNode }) {
+interface GroupProps {
+  group: ShownGroup;
+  header: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}
+
+/**
+ * A group's rows, under a header that says why they sit here. Clicking anywhere on the header collapses or expands
+ * the group; its button carries the state for the keyboard and screen readers. The rows stay items of the one list.
+ */
+function Group({ group, header, onToggle, children }: GroupProps) {
   const { label, hint } = GROUP_PRESENTATION[group.id];
   return (
     <>
       {header && (
-        <li role="presentation" className="flex h-7 items-end gap-2 border-b border-line-soft px-4 pb-1">
-          <h3 className="font-display text-micro font-semibold tracking-wider text-fg-muted uppercase">{label}</h3>
+        <li
+          role="presentation"
+          onClick={onToggle}
+          className="flex h-7 cursor-pointer items-end gap-2 border-b border-line-soft px-4 pb-1 select-none hover:bg-panel"
+        >
+          <h3 className="font-display text-micro font-semibold tracking-wider text-fg-muted uppercase">
+            <button
+              type="button"
+              aria-expanded={!group.collapsed}
+              title={group.collapsed ? `Show ${label}` : `Hide ${label}`}
+              className="-ml-3.5 flex items-center gap-0.5 rounded uppercase outline-none focus-visible:ring-1 focus-visible:ring-accent-500"
+            >
+              <Icon name={group.collapsed ? 'chevron-right' : 'chevron-down'} size={12} className="text-fg-faint" />
+              {label}
+            </button>
+          </h3>
           <span className="text-micro text-fg-faint">{hint}</span>
           <span className="ml-auto text-micro text-fg-faint tabular-nums">{group.entries.length}</span>
         </li>
       )}
-      {children}
+      {!group.collapsed && children}
     </>
   );
 }

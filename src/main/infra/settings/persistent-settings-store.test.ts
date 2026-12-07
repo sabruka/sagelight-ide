@@ -79,24 +79,41 @@ describe('PersistentSettingsStore', () => {
     });
   });
 
-  it('reads a stored file with no focus or on-call settings as the defaults', () => {
-    const { focus: _focus, onCall: _onCall, ...older } = DEFAULT_SETTINGS;
+  it('persists the collapsed inbox groups for the next launch, in group order', () => {
+    const kv = mapStore();
+    new PersistentSettingsStore(kv, cipher()).update(
+      settingsPatchSchema.parse({ collapsedGroups: ['rest', 'support'] }),
+    );
+
+    expect(new PersistentSettingsStore(kv, cipher()).get().collapsedGroups).toEqual(['support', 'rest']);
+  });
+
+  it('reads a stored file without the newer settings as the defaults', () => {
+    const { focus: _focus, onCall: _onCall, collapsedGroups: _collapsed, ...older } = DEFAULT_SETTINGS;
     const kv = mapStore({ settings: { ...older, projectsDir: '/tmp/src' } });
 
     expect(new PersistentSettingsStore(kv, cipher()).get()).toMatchObject({
       focus: [],
+      collapsedGroups: [],
       onCall: DEFAULT_SETTINGS.onCall,
       projectsDir: '/tmp/src',
     });
   });
 
-  it('falls back to the defaults for a corrupt focus or on-call setting and keeps the rest', () => {
+  it('falls back to the defaults for a corrupt focus, collapsed groups or on-call setting and keeps the rest', () => {
     const kv = mapStore({
-      settings: { ...DEFAULT_SETTINGS, focus: ['naps'], onCall: { channels: 'ops', teams: [] }, projectsDir: '/x' },
+      settings: {
+        ...DEFAULT_SETTINGS,
+        focus: ['naps'],
+        collapsedGroups: 'rest',
+        onCall: { channels: 'ops', teams: [] },
+        projectsDir: '/x',
+      },
     });
 
     expect(new PersistentSettingsStore(kv, cipher()).get()).toMatchObject({
       focus: [],
+      collapsedGroups: [],
       onCall: DEFAULT_SETTINGS.onCall,
       projectsDir: '/x',
     });
@@ -168,6 +185,7 @@ describe('settingsPatchSchema', () => {
   it.each([
     ['an unknown field', { hasApiKey: true }],
     ['an unknown focus', { focus: ['naps'] }],
+    ['an unknown group', { collapsedGroups: ['own-prs'] }],
     ['a channel that is only #', { onCall: { channels: ['#'], teams: [] } }],
     ['on-call settings without teams', { onCall: { channels: ['ask-ops'] } }],
     ['a zero interval', { autoRefresh: { free: 0, claude: null } }],

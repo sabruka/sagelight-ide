@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FocusId, InboxEntry, IsoDate } from '@shared/domain';
-import { focusCount, focusGroups, showsGroupHeaders, type FocusGroup } from './focus';
+import { focusCount, focusGroups, shownEntries, shownGroups, showsGroupHeaders, type FocusGroup } from './focus';
 import { DEFAULT_FILTERS, selectVisibleEntries } from './selectors';
 import { testEntry, testSnapshot } from './test-entries';
 
@@ -117,6 +117,32 @@ describe('showsGroupHeaders', () => {
   it('is true once a focus pulls something up, so “Everything else” gets its header too', () => {
     expect(showsGroupHeaders(focusGroups([ticket, dm], ['features']))).toBe(true);
     expect(showsGroupHeaders(focusGroups([ticket], ['features']))).toBe(true);
+  });
+});
+
+describe('shownGroups and shownEntries', () => {
+  const groups = focusGroups(entries, ['features', 'support']);
+
+  it('hide the rows of a collapsed group, so j/k skip them, and keep its header', () => {
+    const shown = shownGroups(groups, ['features', 'rest']);
+
+    expect(shown.map((group) => [group.id, group.collapsed])).toEqual([
+      ['features', true],
+      ['support', false],
+      ['rest', true],
+    ]);
+    expect(ids(...shownEntries(shown))).toEqual(ids(review));
+  });
+
+  it('show every row when nothing is collapsed', () => {
+    expect(shownEntries(shownGroups(groups, []))).toEqual(groups.flatMap((group) => group.entries));
+  });
+
+  it('never collapse a lone group, which has no header to expand it again', () => {
+    const lone = shownGroups(focusGroups([ticket, dm], []), ['rest']);
+
+    expect(lone.map((group) => group.collapsed)).toEqual([false]);
+    expect(ids(...shownEntries(lone))).toEqual(ids(ticket, dm));
   });
 });
 

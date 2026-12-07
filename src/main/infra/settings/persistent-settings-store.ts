@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { FOCUS_IDS, THEME_IDS, type AppSettings, type SettingsPatch } from '@shared/domain';
+import { FOCUS_IDS, INBOX_GROUP_IDS, THEME_IDS, type AppSettings, type SettingsPatch } from '@shared/domain';
 import type { SettingsStore } from '../../domain/ports';
 import { DEFAULT_SETTINGS } from './defaults';
 
@@ -46,6 +46,9 @@ const fields = {
   theme: z.enum(THEME_IDS),
   /** Stored in FOCUS_IDS order, so a selection has one form. */
   focus: z.array(z.enum(FOCUS_IDS)).transform((list) => FOCUS_IDS.filter((id) => list.includes(id))),
+  collapsedGroups: z
+    .array(z.enum(INBOX_GROUP_IDS))
+    .transform((list) => INBOX_GROUP_IDS.filter((id) => list.includes(id))),
   onCall: z.object({ channels: names, teams: names }),
 };
 
@@ -63,6 +66,7 @@ const storedSchema = z.object({
   customCommands: fields.customCommands.catch([]),
   theme: fields.theme.catch(DEFAULT_SETTINGS.theme),
   focus: fields.focus.catch([]),
+  collapsedGroups: fields.collapsedGroups.catch([]),
   onCall: fields.onCall.catch({ channels: [...DEFAULT_SETTINGS.onCall.channels], teams: [] }),
 });
 

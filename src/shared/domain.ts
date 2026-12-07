@@ -235,6 +235,8 @@ export interface AppSettings {
   theme: ThemeId;
   /** Selected focuses, in FOCUS_IDS order; empty = no focus. */
   focus: readonly FocusId[];
+  /** Inbox groups the owner collapsed, in INBOX_GROUP_IDS order. */
+  collapsedGroups: readonly InboxGroupId[];
   onCall: OnCallSettings;
   /** Read-only view: whether an API key is stored in the keychain. */
   hasApiKey: boolean;

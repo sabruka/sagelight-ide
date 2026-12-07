@@ -3,13 +3,14 @@ import { InlineError } from '../../ui/InlineError';
 import { ToggleChip } from '../../ui/ToggleChip';
 import { focusCount } from './focus';
 import { FOCUS_PRESENTATION } from './presentation';
-import type { FocusError } from './useFocus';
+import type { SettingError } from './useListSetting';
 
 interface FocusBarProps {
   focus: readonly FocusId[];
   /** The entries the filters let through; each chip counts the ones it would pull up. */
   entries: readonly InboxEntry[];
-  error: FocusError | null;
+  /** A failure to load or save the inbox layout: the focus or the collapsed groups. */
+  error: SettingError | null;
   onToggle: (focus: FocusId) => void;
   onDismissError: () => void;
 }
@@ -42,11 +43,7 @@ export function FocusBar({ focus, entries, error, onToggle, onDismissError }: Fo
       </div>
       {error && (
         <div className="border-b border-line-soft px-4 py-2">
-          <InlineError
-            title={`Couldn't ${error.action} the focus`}
-            message={error.message}
-            onDismiss={onDismissError}
-          />
+          <InlineError title={error.title} message={error.message} onDismiss={onDismissError} />
         </div>
       )}
     </>
