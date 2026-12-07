@@ -33,6 +33,21 @@ make run
 
 `make run` installs dependencies on first use, then starts Sagelight in development mode.
 
+## Terminal window
+
+Shells and Claude sessions run in a separate **Sagelight Terminal** window, not in the main window.
+
+1. In Intake, select a Jira ticket and press **Start** (or Enter). Sagelight opens the terminal window and runs
+   `claude "/personal_scripts:pick-up-ticket <KEY>"` in a new tab named for the ticket, in the repo the workspace map
+   (Settings) gives for its project. The skill comes from your Claude Code commands
+   (`~/.claude/commands/personal_scripts/pick-up-ticket.md`).
+2. **Hand off → Investigate it** on a Jira ticket starts a read-only Claude session in the same window.
+3. Close the window to hide it. Sessions keep running, and **Terminal · N** in the top bar brings it back. A tab's ×
+   ends its session; quitting Sagelight ends them all.
+
+Only Jira tickets offer Start and Hand off. Sessions Sagelight starts cannot commit, push, or comment on, merge or close
+PRs.
+
 ## Version History
 
 // Add things here as we release new versions.
