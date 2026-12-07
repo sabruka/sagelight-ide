@@ -1,9 +1,10 @@
 /**
- * What one Claude refresh (Jira + Slack scouts plus ranking) would cost at API prices, in US dollars.
- * Measured 2026-12-07 against the owner's connectors: Jira $0.31–0.45, Slack $0.20, ranking $0.28.
+ * What one Claude refresh (Jira, Slack and alert scouts plus ranking) would cost at API prices, in US dollars.
+ * Measured 2026-12-07 against the owner's connectors: Jira $0.31–0.45, Slack $0.20, ranking $0.28, and alerts $0.71,
+ * which runs only once a team is set. The low end is a run without alerts; the high end is a run with them.
  * Money changes hands only with an API key; without one, the run counts toward the Claude plan's usage limits.
  */
-export const CLAUDE_RUN_USD = { low: 0.8, high: 0.95 } as const;
+export const CLAUDE_RUN_USD = { low: 0.8, high: 1.7 } as const;
 
 const WORKDAY_MINUTES = 8 * 60;
 

@@ -8,15 +8,15 @@ describe('Claude auto-refresh usage note', () => {
   });
 
   it('states the per-run price with an API key', () => {
-    expect(claudeUsageNote(true, null)).toBe('≈ $0.80–0.95 per run, billed to your API key');
+    expect(claudeUsageNote(true, null)).toBe('≈ $0.80–1.70 per run, billed to your API key');
   });
 
   it('multiplies the price by the whole runs in an 8-hour day', () => {
     expect(claudeUsageNote(true, 30)).toBe(
-      '≈ $0.80–0.95 per run, billed to your API key · 16 runs ≈ $12.80–15.20 per 8-hour day',
+      '≈ $0.80–1.70 per run, billed to your API key · 16 runs ≈ $12.80–27.20 per 8-hour day',
     );
     expect(claudeUsageNote(true, 45)).toBe(
-      '≈ $0.80–0.95 per run, billed to your API key · 10 runs ≈ $8.00–9.50 per 8-hour day',
+      '≈ $0.80–1.70 per run, billed to your API key · 10 runs ≈ $8.00–17.00 per 8-hour day',
     );
   });
 });
