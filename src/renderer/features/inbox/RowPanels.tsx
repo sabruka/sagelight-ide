@@ -1,12 +1,14 @@
 import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import type { HandoffKind, InboxItem } from '@shared/domain';
+import type { HandoffKind, InboxItem, MergeMethod } from '@shared/domain';
 import { Button } from '../../ui/Button';
 import { Icon, type IconName } from '../../ui/Icon';
 import { Kbd } from '../../ui/Kbd';
-import { Menu } from '../../ui/Menu';
+import { Menu, type MenuItem } from '../../ui/Menu';
 import { Popover } from '../../ui/Popover';
 import { formatWhen } from '../../ui/time';
 import { availableHandoffs, HANDOFFS } from './handoffs';
+import { titleWithShortcut } from './keymap';
+import { MERGE_METHOD_PRESENTATION, mergeAvailability } from './merge';
 import { SNOOZE_PRESETS, snoozeUntilDate } from './snooze';
 
 interface ReasonInputProps {
@@ -180,5 +182,88 @@ export function HandoffMenu({ item, open, disabled, onToggle, onClose, onHandoff
         }))}
       />
     </Popover>
+  );
+}
+
+interface MergeMenuProps {
+  item: InboxItem;
+  open: boolean;
+  disabled: boolean;
+  onToggle: () => void;
+  onClose: () => void;
+  onPick: (method: MergeMethod) => void;
+}
+
+/** The repo's merge methods, or one disabled entry saying why GitHub would refuse. Picking only asks to confirm. */
+export function MergeMenu({ item, open, disabled, onToggle, onClose, onPick }: MergeMenuProps) {
+  const availability = mergeAvailability(item);
+  const items: MenuItem[] =
+    'blocked' in availability
+      ? [{ id: 'blocked', label: availability.blocked, icon: 'alert', disabled: true, onSelect: () => {} }]
+      : availability.methods.map((method) => ({
+          id: method,
+          label: MERGE_METHOD_PRESENTATION[method].label,
+          hint: MERGE_METHOD_PRESENTATION[method].hint,
+          onSelect: () => onPick(method),
+        }));
+  return (
+    <Popover
+      open={open}
+      onClose={onClose}
+      anchor={
+        <Button
+          variant="ghost"
+          icon="merge"
+          title={titleWithShortcut('merge')}
+          aria-expanded={open}
+          disabled={disabled}
+          onClick={onToggle}
+        >
+          Merge
+          <Icon name="chevron-down" size={11} />
+        </Button>
+      }
+    >
+      <Menu label="Merge" items={items} />
+    </Popover>
+  );
+}
+
+interface MergeConfirmProps {
+  question: string;
+  busy: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}
+
+/** The second step of a merge, under the row. Enter confirms, Escape cancels. */
+export function MergeConfirm({ question, busy, onConfirm, onCancel }: MergeConfirmProps) {
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      onCancel();
+    } else if (event.key === 'Enter' && event.repeat) {
+      // The Enter that picked the method, held down, must not confirm too.
+      event.preventDefault();
+    }
+  };
+
+  return (
+    <div
+      role="group"
+      aria-label="Confirm merge"
+      onKeyDown={onKeyDown}
+      onClick={(event) => event.stopPropagation()}
+      className="flex items-center gap-2 pt-1 pb-1.5 pl-7"
+    >
+      <Icon name="merge" size={13} className="text-accent-300" />
+      <span className="min-w-0 truncate text-meta text-fg-strong">{question}</span>
+      <Button variant="primary" autoFocus icon={busy ? 'refresh' : 'check'} spinning={busy} onClick={onConfirm}>
+        {busy ? 'Merging…' : 'Confirm'}
+      </Button>
+      <Button disabled={busy} onClick={onCancel}>
+        Cancel
+      </Button>
+    </div>
   );
 }

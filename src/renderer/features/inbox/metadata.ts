@@ -39,6 +39,16 @@ export function readCi(metadata: Metadata): CiState | null {
 
 export const isReadyToPickUp = (metadata: Metadata): boolean => metadata.assignment === 'unassigned';
 
+/** Logins whose latest review approves the PR. */
+export const readApprovers = (metadata: Metadata): string[] =>
+  typeof metadata.approvedBy === 'string' ? metadata.approvedBy.split(',').filter(Boolean) : [];
+
+/** "alice, bob +1": the first `shown` approvers, then how many more. */
+export function approversLabel(approvers: readonly string[], shown = 2): string {
+  const more = approvers.length - shown;
+  return approvers.slice(0, shown).join(', ') + (more > 0 ? ` +${more}` : '');
+}
+
 export interface Highlight {
   key: string;
   text: string;
