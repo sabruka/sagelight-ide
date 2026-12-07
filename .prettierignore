@@ -1,0 +1,8 @@
+out/
+dist/
+test-results/
+playwright-report/
+package-lock.json
+.audit/
+# Prose, not code.
+*.md
