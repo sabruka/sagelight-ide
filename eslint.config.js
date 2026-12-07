@@ -20,6 +20,33 @@ export default defineConfig(
     languageOptions: { globals: globals.node },
   },
   {
+    // OS-level UI steals the owner's focus during tests; it must go through src/main/platform/desktop.ts,
+    // which stays silent in background mode.
+    files: ['src/main/**'],
+    ignores: ['src/main/platform/desktop.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "MemberExpression[object.name='shell'][property.name=/^(openExternal|openPath|showItemInFolder)$/]",
+          message: 'Use desktop.openExternal / desktop.openPath from src/main/platform/desktop.ts.',
+        },
+        {
+          selector: "MemberExpression[object.name='dialog'][property.name=/^show/]",
+          message: 'Use desktop.pickFolder from src/main/platform/desktop.ts.',
+        },
+        {
+          selector: "NewExpression[callee.name='Notification']",
+          message: 'Use desktop.notify from src/main/platform/desktop.ts.',
+        },
+        {
+          selector: "MemberExpression[property.name='setBadgeCount']",
+          message: 'Use desktop.setBadgeCount from src/main/platform/desktop.ts.',
+        },
+      ],
+    },
+  },
+  {
     files: ['src/renderer/**'],
     languageOptions: { globals: globals.browser },
     extends: [reactHooks.configs.flat['recommended-latest']],
