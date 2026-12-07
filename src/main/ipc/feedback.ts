@@ -1,12 +1,25 @@
 import { ipcMain } from 'electron';
+import { z } from 'zod';
 import { IPC } from '@shared/ipc';
-import { notImplemented } from './not-implemented';
+import type { InboxService } from '../domain/inbox-service';
+import { feedbackIdSchema, itemIdSchema } from '../domain/schemas';
 
-export type FeedbackIpcDeps = Record<string, never>;
+const bumpSchema = z.object({
+  itemId: itemIdSchema,
+  direction: z.enum(['up', 'down']),
+  reason: z.string().trim().min(1).max(500),
+  toEdge: z.boolean(),
+});
 
-export function registerFeedbackIpc(_deps: FeedbackIpcDeps): void {
-  ipcMain.handle(IPC.feedback.bump, () => notImplemented(IPC.feedback.bump));
-  ipcMain.handle(IPC.feedback.list, () => notImplemented(IPC.feedback.list));
-  ipcMain.handle(IPC.feedback.setActive, () => notImplemented(IPC.feedback.setActive));
-  ipcMain.handle(IPC.feedback.remove, () => notImplemented(IPC.feedback.remove));
+export interface FeedbackIpcDeps {
+  inbox: Pick<InboxService, 'bump' | 'feedback' | 'setFeedbackActive' | 'removeFeedback'>;
+}
+
+export function registerFeedbackIpc({ inbox }: FeedbackIpcDeps): void {
+  ipcMain.handle(IPC.feedback.bump, (_event, input: unknown) => inbox.bump(bumpSchema.parse(input)));
+  ipcMain.handle(IPC.feedback.list, () => inbox.feedback());
+  ipcMain.handle(IPC.feedback.setActive, (_event, id: unknown, active: unknown) =>
+    inbox.setFeedbackActive(feedbackIdSchema.parse(id), z.boolean().parse(active)),
+  );
+  ipcMain.handle(IPC.feedback.remove, (_event, id: unknown) => inbox.removeFeedback(feedbackIdSchema.parse(id)));
 }
