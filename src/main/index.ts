@@ -1,6 +1,7 @@
 import { app, BrowserWindow } from 'electron';
 import { join } from 'node:path';
 import { compose } from './composition';
+import { appIconPath } from './paths';
 import { desktop } from './platform/desktop';
 import { withToolFolders } from './platform/search-path';
 import { runSelftest, selftestRequested } from './selftest';
@@ -25,6 +26,8 @@ function createWindow(): BrowserWindow {
     paintWhenInitiallyHidden: true,
     focusable: !background,
     title: 'Sagelight',
+    // Used on Windows and Linux. macOS takes its Dock icon from the app bundle, or from dock.setIcon in dev.
+    icon: appIconPath(),
     backgroundColor: '#0a0a0a',
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.cjs'),
@@ -49,6 +52,8 @@ function createWindow(): BrowserWindow {
 
 void app.whenReady().then(() => {
   if (background) app.dock?.hide();
+  // A dev run has no app bundle to take the icon from. Setting the Dock tile never activates the app.
+  else if (!app.isPackaged) app.dock?.setIcon(appIconPath());
   const composition = compose();
   app.on('will-quit', () => composition.dispose());
 
