@@ -1,0 +1,423 @@
+// Invented seed data for the dev fake. Every name, repo and ticket here is made up.
+
+import {
+  itemId,
+  type AppSettings,
+  type BumpDirection,
+  type FeedbackId,
+  type Horizon,
+  type InboxItem,
+  type InboxSnapshot,
+  type IsoDate,
+  type ItemKind,
+  type ItemVisibility,
+  type PastSession,
+  type Prerequisite,
+  type PriorityFeedback,
+  type SourceId,
+} from '@shared/domain';
+
+export interface SeedEntry {
+  item: InboxItem;
+  horizon: Horizon;
+  score: number;
+  rationale: string;
+  visibility: ItemVisibility;
+  changedSincePark: boolean;
+}
+
+export interface Seed {
+  entries: SeedEntry[];
+  feedback: PriorityFeedback[];
+  sources: InboxSnapshot['sources'];
+  lastRefreshedAt: IsoDate | null;
+  rankedBy: InboxSnapshot['rankedBy'];
+  rankingNotice: string | null;
+}
+
+const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
+
+const iso = (date: Date): IsoDate => date.toISOString() as IsoDate;
+const ago = (now: Date, ms: number): IsoDate => iso(new Date(now.getTime() - ms));
+
+/** A local calendar day `days` from now, as `YYYY-MM-DD`. */
+function day(now: Date, days: number): string {
+  const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+const SOURCE_OF: Record<ItemKind, SourceId> = {
+  jira: 'jira',
+  slack: 'slack',
+  'github-pr': 'github',
+  'github-issue': 'github',
+};
+
+const URL_OF: Record<ItemKind, (externalId: string) => string> = {
+  jira: (key) => `https://northwind.atlassian.example/browse/${key}`,
+  slack: (id) => `https://northwind.slack.example/archives/${id}`,
+  'github-pr': (ref) => `https://github.example/${ref.replace('#', '/pull/')}`,
+  'github-issue': (ref) => `https://github.example/${ref.replace('#', '/issues/')}`,
+};
+
+interface ItemSpec {
+  kind: ItemKind;
+  externalId: string;
+  title: string;
+  summary: string;
+  workspaceKey?: string;
+  metadata: InboxItem['metadata'];
+  updatedAgo: number;
+  horizon: Horizon;
+  score: number;
+  rationale: string;
+  visibility?: ItemVisibility;
+  changedSincePark?: boolean;
+}
+
+function entry(now: Date, spec: ItemSpec): SeedEntry {
+  return {
+    item: {
+      id: itemId(spec.kind, spec.externalId),
+      kind: spec.kind,
+      sourceId: SOURCE_OF[spec.kind],
+      externalId: spec.externalId,
+      title: spec.title,
+      summary: spec.summary,
+      url: URL_OF[spec.kind](spec.externalId),
+      workspaceKey: spec.workspaceKey ?? null,
+      metadata: spec.metadata,
+      updatedAt: ago(now, spec.updatedAgo),
+      fingerprint: `${spec.externalId}@1`,
+    },
+    horizon: spec.horizon,
+    score: spec.score,
+    rationale: spec.rationale,
+    visibility: spec.visibility ?? { state: 'active' },
+    changedSincePark: spec.changedSincePark ?? false,
+  };
+}
+
+function seedEntries(now: Date): SeedEntry[] {
+  const tomorrowMorning = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 9);
+  return [
+    entry(now, {
+      kind: 'jira',
+      externalId: 'PLAT-482',
+      title: 'Login times out after the SSO redirect on Safari',
+      summary:
+        'Users on Safari 19 land back on the login page after the identity provider redirect. The session cookie is set with SameSite=None but the redirect strips it. Repro steps and a HAR file are attached to the ticket.',
+      workspaceKey: 'PLAT',
+      metadata: { status: 'In Progress', priority: 'Highest', due: day(now, 1), sprint: 'Sprint 48' },
+      updatedAgo: 40 * MINUTE,
+      horizon: 'short',
+      score: 94,
+      rationale: 'Due tomorrow and blocks the 4.2 release; you bumped it up for that reason.',
+    }),
+    entry(now, {
+      kind: 'github-pr',
+      externalId: 'northwind/api#1287',
+      title: 'Add a retry budget to the webhook dispatcher',
+      summary:
+        'Caps retries per endpoint at 20% of traffic over a rolling minute, so one failing customer endpoint cannot starve the queue. Adds metrics and a feature flag.',
+      workspaceKey: 'northwind/api',
+      metadata: { status: 'Review requested', ci: 'passing', author: 'mira-k', repo: 'northwind/api' },
+      updatedAgo: 2 * DAY,
+      horizon: 'short',
+      score: 88,
+      rationale: 'Your review was requested two days ago and the author is blocked on it.',
+    }),
+    entry(now, {
+      kind: 'slack',
+      externalId: 'C04PLATFORM-1733',
+      title: 'Dana Ortiz: "Can you sanity-check the migration plan before Thursday?"',
+      summary:
+        'Dana shared the Postgres 17 migration runbook in #eng-platform and asked you to check the rollback section before the Thursday change review.',
+      metadata: { channel: '#eng-platform', from: 'Dana Ortiz', replies: 3 },
+      updatedAgo: 26 * 60 * MINUTE,
+      horizon: 'short',
+      score: 81,
+      rationale: 'A direct ask with a Thursday deadline, unanswered for a day.',
+    }),
+    entry(now, {
+      kind: 'github-pr',
+      externalId: 'northwind/web#904',
+      title: 'Migrate the settings page to the new form kit',
+      summary:
+        'Your PR. Two end-to-end tests fail on the billing tab and a reviewer asked for the validation messages to match the design spec.',
+      workspaceKey: 'northwind/web',
+      metadata: { status: 'Changes requested', ci: 'failing', author: 'you', repo: 'northwind/web' },
+      updatedAgo: 5 * 60 * MINUTE,
+      horizon: 'short',
+      score: 76,
+      rationale: 'Your PR: CI is red and a reviewer requested changes.',
+    }),
+    entry(now, {
+      kind: 'jira',
+      externalId: 'PLAT-497',
+      title: 'Rate-limit the bulk export endpoint',
+      summary:
+        'Bulk exports can pin a database replica for minutes. Add a per-tenant token bucket and return 429 with Retry-After.',
+      workspaceKey: 'PLAT',
+      metadata: { status: 'To Do', priority: 'High', assignment: 'unassigned', sprint: 'Sprint 48' },
+      updatedAgo: 3 * DAY,
+      horizon: 'short',
+      score: 70,
+      rationale: 'Ready to pick up: first in the sprint column and close to your API work.',
+    }),
+    entry(now, {
+      kind: 'github-pr',
+      externalId: 'northwind/infra#212',
+      title: 'Bump the Terraform AWS provider to 6.x',
+      summary: 'Provider upgrade with the plan output attached. The author pushed fixes for the IAM policy drift.',
+      workspaceKey: 'northwind/infra',
+      metadata: { status: 'Review requested', ci: 'pending', author: 'jo-lee', repo: 'northwind/infra' },
+      updatedAgo: 25 * MINUTE,
+      horizon: 'short',
+      score: 64,
+      rationale: 'Back from park: the author pushed new commits since you set it aside.',
+      changedSincePark: true,
+    }),
+    entry(now, {
+      kind: 'github-issue',
+      externalId: 'northwind/api#1302',
+      title: 'Flaky: dispatcher_spec times out on CI',
+      summary:
+        'Fails roughly one run in five on the Linux runners. Looks like a race between the fake clock and the worker pool.',
+      workspaceKey: 'northwind/api',
+      metadata: { status: 'Open', labels: 'flaky, ci' },
+      updatedAgo: 6 * DAY,
+      horizon: 'short',
+      score: 58,
+      rationale: 'Assigned to you and slows every PR in the repo.',
+    }),
+    entry(now, {
+      kind: 'slack',
+      externalId: 'D02RAVI-88',
+      title: 'Ravi Patel: "Quick question on the on-call handoff doc"',
+      summary: 'Ravi asked whether the handoff doc should list the paging policy or link to it.',
+      metadata: { channel: 'DM', from: 'Ravi Patel', replies: 0 },
+      updatedAgo: 3 * 60 * MINUTE,
+      horizon: 'short',
+      score: 52,
+      rationale: 'A quick DM, but nothing waits on the answer.',
+    }),
+    entry(now, {
+      kind: 'jira',
+      externalId: 'OPS-77',
+      title: 'Rotate the staging database credentials',
+      summary: 'Quarterly rotation. Runbook in the ops wiki; needs a 10 minute maintenance window.',
+      workspaceKey: 'OPS',
+      metadata: { status: 'To Do', priority: 'Medium', due: day(now, 9) },
+      updatedAgo: 8 * DAY,
+      horizon: 'long',
+      score: 44,
+      rationale: 'Due next week; quick, and no one is blocked.',
+    }),
+    entry(now, {
+      kind: 'jira',
+      externalId: 'PLAT-455',
+      title: 'Write an ADR for event schema versioning',
+      summary: 'Decide between envelope versioning and a schema registry before the events team starts on v2.',
+      workspaceKey: 'PLAT',
+      metadata: { status: 'In Progress', priority: 'Low' },
+      updatedAgo: 12 * DAY,
+      horizon: 'long',
+      score: 31,
+      rationale: 'Long-running design work; you bumped it down until after the release.',
+    }),
+    entry(now, {
+      kind: 'github-issue',
+      externalId: 'northwind/web#861',
+      title: 'Keyboard focus is lost after closing the command palette',
+      summary: 'Focus returns to the body instead of the element that opened the palette.',
+      workspaceKey: 'northwind/web',
+      metadata: { status: 'Open', labels: 'a11y' },
+      updatedAgo: 15 * DAY,
+      horizon: 'long',
+      score: 22,
+      rationale: 'Real but small; fits a quiet afternoon.',
+    }),
+    entry(now, {
+      kind: 'github-issue',
+      externalId: 'northwind/web#877',
+      title: 'Chart colors fail contrast in dark mode',
+      summary: 'Three of the eight series colors fall below 3:1 against the dark card background.',
+      workspaceKey: 'northwind/web',
+      metadata: { status: 'Open', labels: 'design' },
+      updatedAgo: 9 * DAY,
+      horizon: 'long',
+      score: 18,
+      rationale: 'Blocked on design tokens.',
+      visibility: {
+        state: 'parked',
+        at: ago(now, 2 * DAY),
+        reason: 'Waiting on the new design tokens',
+        fingerprint: 'northwind/web#877@1',
+      },
+    }),
+    entry(now, {
+      kind: 'slack',
+      externalId: 'C07INCIDENTS-311',
+      title: '#incidents: "Postmortem draft for INC-311 needs your section"',
+      summary: 'The incident lead asked for the timeline of the cache stampede from your side.',
+      metadata: { channel: '#incidents', from: 'Priya Shah', replies: 5 },
+      updatedAgo: 20 * 60 * MINUTE,
+      horizon: 'short',
+      score: 48,
+      rationale: 'Needed before Friday’s review.',
+      visibility: { state: 'snoozed', at: ago(now, 3 * 60 * MINUTE), until: iso(tomorrowMorning) },
+    }),
+  ];
+}
+
+function feedbackEntry(
+  n: number,
+  target: SeedEntry | { item: Pick<InboxItem, 'id' | 'kind' | 'title' | 'metadata'> },
+  direction: BumpDirection,
+  reason: string,
+  createdAt: IsoDate,
+  active = true,
+): PriorityFeedback {
+  const { id, kind, title, metadata } = target.item;
+  return {
+    id: `fb-seed-${n}` as FeedbackId,
+    itemId: id,
+    itemSnapshot: { kind, title, metadata },
+    direction,
+    reason,
+    createdAt,
+    active,
+  };
+}
+
+function seedFeedback(now: Date, entries: SeedEntry[]): PriorityFeedback[] {
+  const find = (externalId: string): SeedEntry => {
+    const found = entries.find((candidate) => candidate.item.externalId === externalId);
+    if (!found) throw new Error(`seed has no ${externalId}`);
+    return found;
+  };
+  const retired = {
+    item: { id: itemId('jira', 'DOC-12'), kind: 'jira' as const, title: 'Update the API style guide', metadata: {} },
+  };
+  return [
+    feedbackEntry(1, find('PLAT-482'), 'up', 'Blocks the 4.2 release', ago(now, 2 * DAY)),
+    feedbackEntry(2, find('northwind/web#877'), 'down', 'Waiting on the new design tokens', ago(now, 2 * DAY)),
+    feedbackEntry(3, find('PLAT-455'), 'down', 'After the 4.2 release', ago(now, 4 * DAY)),
+    feedbackEntry(4, find('northwind/api#1287'), 'up', 'Mira is blocked until I review', ago(now, 5 * DAY)),
+    feedbackEntry(5, retired, 'down', 'Docs tickets can wait a sprint', ago(now, 21 * DAY), false),
+  ];
+}
+
+export type FakeScenario = 'default' | 'heuristic' | 'first-run';
+
+export const parseScenario = (value: string | null): FakeScenario =>
+  value === 'heuristic' || value === 'first-run' ? value : 'default';
+
+export function seed(now: Date, scenario: FakeScenario): Seed {
+  const entries = seedEntries(now);
+  const base: Seed = {
+    entries,
+    feedback: seedFeedback(now, entries),
+    sources: {
+      jira: { state: 'ok', finishedAt: ago(now, 4 * MINUTE), count: 4 },
+      slack: {
+        state: 'error',
+        finishedAt: ago(now, 4 * MINUTE),
+        message: 'Slack scout timed out after 90 s. Showing the last good list.',
+      },
+      github: { state: 'ok', finishedAt: ago(now, 4 * MINUTE), count: 6 },
+    },
+    lastRefreshedAt: ago(now, 4 * MINUTE),
+    rankedBy: 'claude',
+    rankingNotice: null,
+  };
+  switch (scenario) {
+    case 'default':
+      return base;
+    case 'heuristic':
+      return {
+        ...base,
+        rankedBy: 'heuristic',
+        rankingNotice: 'Claude ranking failed (rate limited), so this order comes from priority and due dates.',
+      };
+    case 'first-run':
+      return {
+        entries: [],
+        feedback: [],
+        sources: {
+          jira: { state: 'needs-setup', hint: 'Connect the Atlassian connector in Claude Code, then refresh.' },
+          slack: { state: 'needs-setup', hint: 'Connect the Slack connector in Claude Code, then refresh.' },
+          github: { state: 'idle' },
+        },
+        lastRefreshedAt: null,
+        rankedBy: null,
+        rankingNotice: null,
+      };
+  }
+}
+
+/** What a refresh "finds": the full seed, minus sources that still need setup. */
+export function refreshedEntries(now: Date, sources: InboxSnapshot['sources']): SeedEntry[] {
+  return seedEntries(now).filter((candidate) => sources[candidate.item.sourceId].state !== 'needs-setup');
+}
+
+export const seedSettings = (scenario: FakeScenario): AppSettings => ({
+  agentsDir: null,
+  models: { fetch: 'claude-sonnet-5-5', rank: 'claude-opus-5-5' },
+  projectsDir: scenario === 'first-run' ? null : '/Users/you/git',
+  workspaceMap:
+    scenario === 'first-run'
+      ? {}
+      : { 'northwind/api': '/Users/you/git/api', PLAT: '/Users/you/git/platform', OPS: '/Users/you/git/ops-runbooks' },
+  autoRefresh: { free: 5, claude: null },
+  notifications: true,
+  customCommands:
+    scenario === 'first-run'
+      ? []
+      : [
+          { label: 'lazygit', command: 'lazygit', args: [] },
+          { label: 'htop', command: 'htop', args: ['-d', '20'] },
+        ],
+  hasApiKey: false,
+});
+
+export const SEED_AGENTS_DIR = '/Users/you/Library/Application Support/Sagelight/agents';
+
+/** Agent files as they sit on disk; the fake parses them. The last one is invalid on purpose. */
+export const seedAgentFiles = (): { fileName: string; content: string }[] => [
+  {
+    fileName: 'prioritizer.md',
+    content: '---\nname: prioritizer\ndescription: Ranks the inbox\nmodel: claude-opus-5-5\n---\nRank every item.\n',
+  },
+  {
+    fileName: 'jira-scout.md',
+    content:
+      '---\nname: jira-scout\ndescription: Finds Jira work that needs my attention\ntools: mcp__atlassian__search\nmodel: claude-sonnet-5-5\n---\nFind unresolved issues assigned to the owner.\n',
+  },
+  {
+    fileName: 'slack-scout.md',
+    content:
+      '---\nname: slack-scout\ndescription: Finds Slack messages I have not answered\ntools: mcp__slack__search\nmodel: claude-sonnet-5-5\n---\nFind DMs and mentions from the last 7 days.\n',
+  },
+  { fileName: 'release-notes.md', content: '---\nname: release-notes\n---\nDraft release notes.\n' },
+];
+
+export const seedPrerequisites = (): Prerequisite[] => [
+  { id: 'claude', ok: true, detail: 'version 2.4.1, logged in', fixHint: null },
+  { id: 'gh', ok: false, detail: 'gh is installed but not logged in', fixHint: 'gh auth login' },
+];
+
+export const seedPastSessions = (now: Date): PastSession[] => [
+  {
+    claudeSessionId: '6f1c2a90-fake-4d6b-9a51-0c3b2e1d7f10',
+    title: 'claude: PLAT-470 Cache warmup',
+    cwd: '/Users/you/git/platform',
+    itemId: itemId('jira', 'PLAT-470'),
+    handoff: 'investigate',
+    endedAt: ago(now, 26 * 60 * MINUTE),
+    lastStatus: { state: 'stopped', outcome: 'done', line: 'done: cache warmup runs before the health check now' },
+  },
+];

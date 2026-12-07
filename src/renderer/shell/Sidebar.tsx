@@ -1,5 +1,7 @@
 import { SessionsList } from '../features/terminals/SessionsList';
-import { VIEWS, type ViewId } from './views';
+import { Icon } from '../ui/Icon';
+import { VIEW_IDS, viewShortcut, type ViewId } from './navigation';
+import { VIEWS } from './views';
 
 interface SidebarProps {
   active: ViewId;
@@ -8,26 +10,41 @@ interface SidebarProps {
 
 export function Sidebar({ active, onSelect }: SidebarProps) {
   return (
-    <nav
-      aria-label="Primary"
-      className="flex w-44 shrink-0 flex-col gap-1 border-r border-neutral-800 bg-neutral-900 p-2"
-    >
-      <div className="px-2 pt-1 pb-3 text-xs font-semibold tracking-widest text-neutral-500 uppercase">Sagelight</div>
-      {VIEWS.map((view) => (
-        <button
-          key={view.id}
-          type="button"
-          aria-current={view.id === active ? 'page' : undefined}
-          onClick={() => onSelect(view.id)}
-          className={`rounded px-2 py-1.5 text-left transition-colors ${
-            view.id === active ? 'bg-neutral-800 text-neutral-50' : 'text-neutral-400 hover:bg-neutral-800/60'
-          }`}
-        >
-          {view.label}
-        </button>
-      ))}
-      <div className="mt-3 border-t border-neutral-800 pt-2">
-        <SessionsList />
+    <nav aria-label="Primary" className="flex w-52 shrink-0 flex-col border-r border-line-soft bg-panel">
+      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line-soft px-3">
+        <Icon name="leaf" size={15} className="text-sage-400" />
+        <span className="text-ui font-semibold tracking-tight text-fg-strong">Sagelight</span>
+      </div>
+      <div className="flex flex-col gap-px p-1.5">
+        {VIEW_IDS.map((id, index) => {
+          const { label, icon } = VIEWS[id];
+          const current = id === active;
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-current={current ? 'page' : undefined}
+              title={`${label} (${viewShortcut(index)})`}
+              onClick={() => onSelect(id)}
+              className={`group relative flex h-7 items-center gap-2.5 rounded px-2 text-left transition-colors ${
+                current ? 'bg-raised text-fg-strong' : 'text-fg-muted hover:bg-hover hover:text-fg'
+              }`}
+            >
+              {current && <span aria-hidden="true" className="absolute inset-y-1.5 left-0 w-0.5 rounded bg-sage-400" />}
+              <Icon name={icon} size={15} className={current ? 'text-sage-300' : undefined} />
+              <span className="flex-1">{label}</span>
+              <span className="text-micro text-fg-faint opacity-0 transition-opacity group-hover:opacity-100">
+                {viewShortcut(index)}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="mt-2 flex min-h-0 flex-1 flex-col border-t border-line-soft">
+        <div className="px-3 pt-2.5 pb-1 text-micro font-semibold tracking-wider text-fg-faint uppercase">Sessions</div>
+        <div className="min-h-0 flex-1 overflow-auto">
+          <SessionsList />
+        </div>
       </div>
     </nav>
   );

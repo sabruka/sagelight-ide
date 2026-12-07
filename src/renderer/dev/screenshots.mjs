@@ -1,0 +1,75 @@
+// Serves the fake-mode renderer, drives it with headless Chromium and writes docs/screenshots/*.png.
+// Headless only: no window opens and focus never moves. Usage: README.md in this folder.
+
+import { mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { chromium } from '@playwright/test';
+import { createServer } from 'vite';
+
+const outDir = resolve(import.meta.dirname, '../../../docs/screenshots');
+const only = new Set(globalThis.process?.argv.slice(2) ?? []);
+const VIEWPORT = { width: 1440, height: 900 };
+
+/** Each shot starts from a fresh load of the fake, so shots never depend on each other. */
+const SHOTS = {
+  inbox: async () => {},
+  'inbox-expanded': async (page) => {
+    await page.keyboard.press(' ');
+  },
+  'inbox-bump-reason': async (page) => {
+    await page.keyboard.press('j');
+    await page.keyboard.press('u');
+    await page.keyboard.type('Mira is blocked until I review it');
+  },
+  'inbox-handoff-menu': async (page) => {
+    await page.getByRole('listitem', { name: 'Migrate the settings page to the new form kit' }).click();
+    await page.getByRole('button', { name: 'Hand off' }).click();
+    await page.getByRole('menu', { name: 'Hand off' }).waitFor();
+  },
+  'inbox-hidden': async (page) => {
+    await page.getByRole('button', { name: /Hidden/ }).click();
+    await page.getByRole('list', { name: 'Hidden items' }).waitFor();
+  },
+  preferences: async (page) => {
+    await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Preferences' }).click();
+    await page.getByRole('list', { name: 'Feedback' }).waitFor();
+  },
+  settings: async (page) => {
+    await page.setViewportSize({ ...VIEWPORT, height: 1600 });
+    await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Settings' }).click();
+    await page.getByRole('region', { name: 'Prerequisites' }).getByRole('listitem').first().waitFor();
+  },
+};
+
+const server = await createServer({
+  configFile: resolve(import.meta.dirname, 'vite.config.mjs'),
+  server: { port: 5198, strictPort: false },
+  logLevel: 'warn',
+});
+await server.listen();
+const url = server.resolvedUrls.local[0];
+const browser = await chromium.launch({ headless: true });
+
+try {
+  mkdirSync(outDir, { recursive: true });
+  const page = await browser.newPage({ viewport: VIEWPORT });
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  for (const [name, arrange] of Object.entries(SHOTS)) {
+    if (only.size > 0 && !only.has(name)) continue;
+    await page.setViewportSize(VIEWPORT);
+    await page.goto(url);
+    await page.getByRole('list', { name: 'Inbox items' }).waitFor();
+    await arrange(page);
+    // Park the pointer on the terminal panel so hover-only hints stay out of the shot.
+    const { width, height } = page.viewportSize();
+    await page.mouse.move(width - 20, height - 20);
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: resolve(outDir, `${name}.png`) });
+    console.log(`wrote docs/screenshots/${name}.png`);
+  }
+  if (errors.length > 0) throw new Error(`page errors:\n${errors.join('\n')}`);
+} finally {
+  await browser.close();
+  await server.close();
+}

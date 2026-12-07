@@ -1,0 +1,115 @@
+import { useState, type InputHTMLAttributes, type ReactNode } from 'react';
+import { InlineError } from '../../ui/InlineError';
+import { formatMinutes } from './cost';
+
+interface SectionProps {
+  title: string;
+  /** Controls on the right of the title, such as "Check again". */
+  actions?: ReactNode;
+  error?: string | null;
+  onDismissError?: () => void;
+  children: ReactNode;
+}
+
+export function Section({ title, actions, error, onDismissError, children }: SectionProps) {
+  return (
+    <section aria-label={title} className="grid gap-1">
+      <div className="flex h-6 items-center justify-between">
+        <h2 className="text-micro font-semibold tracking-wider text-fg-faint uppercase">{title}</h2>
+        {actions}
+      </div>
+      {error && (
+        <InlineError title={`Couldn't save ${title.toLowerCase()}`} message={error} onDismiss={onDismissError} />
+      )}
+      <div className="rounded-md bg-panel px-4 ring-1 ring-line-soft">{children}</div>
+    </section>
+  );
+}
+
+interface FieldProps {
+  label: string;
+  description?: ReactNode;
+  children: ReactNode;
+}
+
+/** One setting: what it is on the left, its control on the right. */
+export function Field({ label, description, children }: FieldProps) {
+  return (
+    <div className="flex items-start gap-6 border-b border-line-soft py-2.5 last:border-b-0">
+      <div className="w-56 shrink-0 pt-0.5">
+        <div className="text-fg">{label}</div>
+        {description && <div className="mt-0.5 text-micro text-fg-faint">{description}</div>}
+      </div>
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">{children}</div>
+    </div>
+  );
+}
+
+export const inputClass =
+  'h-6 min-w-0 rounded bg-canvas px-2 text-meta text-fg-strong ring-1 ring-line outline-none placeholder:text-fg-faint focus:ring-sage-500';
+
+interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> {
+  label: string;
+  value: string;
+  onCommit: (value: string) => void;
+}
+
+/**
+ * Edits a saved value: commits on Enter or blur, Escape reverts. Give it `key={value}` so a saved value resets the draft.
+ */
+export function TextField({ label, value, onCommit, className = '', ...rest }: TextFieldProps) {
+  const [draft, setDraft] = useState(value);
+  const commit = () => {
+    if (draft.trim() !== value) onCommit(draft.trim());
+  };
+  return (
+    <input
+      aria-label={label}
+      value={draft}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') event.currentTarget.blur();
+        if (event.key === 'Escape') setDraft(value);
+      }}
+      className={`${inputClass} ${className}`}
+      {...rest}
+    />
+  );
+}
+
+export function PathValue({ path, empty }: { path: string | null; empty: string }) {
+  return path ? (
+    <code title={path} className="min-w-0 flex-1 truncate font-mono text-micro text-fg">
+      {path}
+    </code>
+  ) : (
+    <span className="min-w-0 flex-1 truncate text-meta text-fg-faint">{empty}</span>
+  );
+}
+
+interface IntervalSelectProps {
+  label: string;
+  value: number | null;
+  options: readonly number[];
+  onChange: (minutes: number | null) => void;
+}
+
+export function IntervalSelect({ label, value, options, onChange }: IntervalSelectProps) {
+  const choices = value === null || options.includes(value) ? options : [...options, value].sort((a, b) => a - b);
+  return (
+    <select
+      aria-label={label}
+      value={value ?? 'off'}
+      onChange={(event) => onChange(event.target.value === 'off' ? null : Number(event.target.value))}
+      className={`${inputClass} w-44 pr-1`}
+    >
+      <option value="off">Off (manual only)</option>
+      {choices.map((minutes) => (
+        <option key={minutes} value={minutes}>
+          Every {formatMinutes(minutes)}
+        </option>
+      ))}
+    </select>
+  );
+}
