@@ -1,7 +1,7 @@
 // Reads the source facts the inbox shows from `InboxItem.metadata`. The sources own the key names;
 // every key this file reads is listed here so a rename is a one-line change.
 
-import type { InboxItem, MetadataValue } from '@shared/domain';
+import { approvers, type InboxItem, type MetadataValue } from '@shared/domain';
 import { calendarDaysBetween, formatDay, parseDate } from '../../ui/time';
 import type { Tone } from '../../ui/tone';
 
@@ -40,8 +40,7 @@ export function readCi(metadata: Metadata): CiState | null {
 export const isReadyToPickUp = (metadata: Metadata): boolean => metadata.assignment === 'unassigned';
 
 /** Logins whose latest review approves the PR. */
-export const readApprovers = (metadata: Metadata): string[] =>
-  typeof metadata.approvedBy === 'string' ? metadata.approvedBy.split(',').filter(Boolean) : [];
+export const readApprovers = (metadata: Metadata): string[] => approvers(metadata.approvedBy);
 
 /** "alice, bob +1": the first `shown` approvers, then how many more. */
 export function approversLabel(approvers: readonly string[], shown = 2): string {

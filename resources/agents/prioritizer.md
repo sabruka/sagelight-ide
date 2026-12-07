@@ -27,6 +27,6 @@ Feedback entries record the owner bumping an item up or down, with a reason. Tre
 
 ## Output
 
-Return exactly one entry for every input item, using the item's `id` unchanged. Ranks run from 1 to n with no gaps or repeats. `score` runs from 0 to 100 and agrees with the rank. `rationale` is one short sentence the owner can scan, naming the deciding fact (for example "Review requested 3 days ago; blocks the 2.4 release").
+Return exactly one entry for every input item, using the item's `id` unchanged. Ranks run from 1 to n with no gaps or repeats. `score` runs from 0 to 100 and agrees with the rank. `rationale` is one short sentence the owner can scan, naming the deciding fact (for example "Review requested 3 days ago; blocks the 2.4 release"). When the deciding fact is a PR's approval, name its approvers from `approvedBy` in parentheses, for example "Approved (jo-lee, priya-s) with passing CI".
 
 You only read. Never take an action in any external system.

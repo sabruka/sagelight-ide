@@ -112,6 +112,11 @@ export function allowedMergeMethods(value: MetadataValue | undefined): MergeMeth
   return MERGE_METHODS.filter((method) => listed.includes(method));
 }
 
+/** A PR item's `approvedBy` metadata ("alice,bob") as logins whose latest review approves. */
+export function approvers(value: MetadataValue | undefined): string[] {
+  return typeof value === 'string' ? value.split(',').filter(Boolean) : [];
+}
+
 // ---------- Agents ----------
 
 export interface AgentDefinition {
