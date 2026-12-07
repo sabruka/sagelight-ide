@@ -6,10 +6,12 @@ import type {
   AppSettings,
   BumpDirection,
   FeedbackId,
+  HandoffKind,
   InboxSnapshot,
   IsoDate,
   ItemId,
   Prerequisite,
+  PastSession,
   PriorityFeedback,
   SettingsPatch,
   TerminalEvent,
@@ -38,16 +40,23 @@ export interface FeedbackApi {
 }
 
 export interface ItemStateApi {
-  dismiss(itemId: ItemId, reason: string | null): Promise<void>;
+  park(itemId: ItemId, reason: string | null): Promise<void>;
   snooze(itemId: ItemId, until: IsoDate): Promise<void>;
   restore(itemId: ItemId): Promise<void>;
 }
 
 export interface TerminalsApi {
   spawn(input: { profile: TerminalProfile; cwd?: string; cols: number; rows: number }): Promise<TerminalSession>;
-  /** Resolves cwd from the workspace map, asking for a folder once when unmapped. Null if the owner cancels. */
+  /**
+   * Starts an interactive Claude session on an item, with a brief written to a file (never passed as shell text).
+   * cwd: workspace map, then `<projectsDir>/<repo>`, then a one-time folder picker. Null if the owner cancels.
+   */
   openItemInClaude(input: { itemId: ItemId; cols: number; rows: number }): Promise<TerminalSession | null>;
+  /** Gives an item to a Claude session that works on its own. review / fix-checks run in a fresh git worktree. */
+  handoff(input: { itemId: ItemId; kind: HandoffKind; cols: number; rows: number }): Promise<TerminalSession | null>;
+  resume(input: { claudeSessionId: string; cols: number; rows: number }): Promise<TerminalSession>;
   list(): Promise<readonly TerminalSession[]>;
+  listPast(): Promise<readonly PastSession[]>;
   write(id: TerminalId, data: string): void;
   resize(id: TerminalId, cols: number, rows: number): void;
   kill(id: TerminalId): Promise<void>;
@@ -96,14 +105,17 @@ export const IPC = {
     remove: 'feedback:remove',
   },
   itemState: {
-    dismiss: 'itemState:dismiss',
+    park: 'itemState:park',
     snooze: 'itemState:snooze',
     restore: 'itemState:restore',
   },
   terminals: {
     spawn: 'terminals:spawn',
     openItemInClaude: 'terminals:openItemInClaude',
+    handoff: 'terminals:handoff',
+    resume: 'terminals:resume',
     list: 'terminals:list',
+    listPast: 'terminals:listPast',
     write: 'terminals:write', // fire-and-forget
     resize: 'terminals:resize', // fire-and-forget
     kill: 'terminals:kill',

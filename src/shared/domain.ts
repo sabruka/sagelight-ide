@@ -64,9 +64,10 @@ export interface PriorityFeedback {
 
 // ---------- Local visibility (dismiss / snooze) ----------
 
+/** Parked = set aside until the item changes at its source (its fingerprint moves). */
 export type ItemVisibility =
   | { state: 'active' }
-  | { state: 'dismissed'; at: IsoDate; reason: string | null; fingerprint: string }
+  | { state: 'parked'; at: IsoDate; reason: string | null; fingerprint: string }
   | { state: 'snoozed'; at: IsoDate; until: IsoDate };
 
 // ---------- Refresh / source status ----------
@@ -119,18 +120,53 @@ export type CoreAgentName = (typeof CORE_AGENTS)[number];
 
 export type TerminalProfile =
   | { kind: 'shell' }
-  | { kind: 'claude'; prompt?: string; agent?: string }
+  | { kind: 'claude'; prompt?: string; agent?: string; resumeSessionId?: string }
   | { kind: 'custom'; label: string; command: string; args: readonly string[] };
+
+/** Hand-offs give an item to a Claude session that works on its own. Review and fix-checks run in a git worktree. */
+export const HANDOFF_KINDS = ['investigate', 'review', 'fix-checks'] as const;
+export type HandoffKind = (typeof HANDOFF_KINDS)[number];
+
+/** Final status lines a Claude session started by Sagelight is asked to end with (`done: ...`). */
+export const STATUS_LINE_PREFIXES = ['done', 'blocked', 'needs-decision', 'failed', 'quiet'] as const;
+export type StatusLinePrefix = (typeof STATUS_LINE_PREFIXES)[number];
+
+export type SessionStatus =
+  | { state: 'working' }
+  | { state: 'needs-you'; why: string } // permission prompt or waiting for input
+  | { state: 'stopped'; outcome: StatusLinePrefix | null; line: string | null } // Claude turn ended
+  | { state: 'exited'; exitCode: number };
 
 export interface TerminalSession {
   id: TerminalId;
   title: string;
   profile: TerminalProfile;
   cwd: string;
+  status: SessionStatus;
+  startedAt: IsoDate;
+  /** The inbox item this session works on, if any. */
+  itemId: ItemId | null;
+  handoff: HandoffKind | null;
+  /** Claude Code's own session id, once known (from hooks); enables resume. */
+  claudeSessionId: string | null;
+}
+
+/** A finished Claude session that can be resumed with `claude --resume`. */
+export interface PastSession {
+  claudeSessionId: string;
+  title: string;
+  cwd: string;
+  itemId: ItemId | null;
+  handoff: HandoffKind | null;
+  endedAt: IsoDate;
+  lastStatus: SessionStatus;
 }
 
 export type TerminalEvent =
-  { type: 'data'; id: TerminalId; data: string } | { type: 'exit'; id: TerminalId; exitCode: number };
+  | { type: 'created'; session: TerminalSession }
+  | { type: 'data'; id: TerminalId; data: string }
+  | { type: 'status'; id: TerminalId; status: SessionStatus; claudeSessionId: string | null }
+  | { type: 'exit'; id: TerminalId; exitCode: number };
 
 // ---------- Settings ----------
 
@@ -144,8 +180,17 @@ export interface AppSettings {
   /** Null = `<userData>/agents`. */
   agentsDir: string | null;
   models: { fetch: string; rank: string };
+  /** Folder holding the owner's clones; `<projectsDir>/<repo>` is tried before asking for a folder. */
+  projectsDir: string | null;
   /** `owner/repo` or Jira project key -> absolute folder path. */
   workspaceMap: Readonly<Record<string, string>>;
+  /**
+   * Auto-refresh intervals in minutes; null = manual only.
+   * `free` covers model-free sources (GitHub via gh). `claude` covers Jira/Slack scouts plus re-ranking, which cost money.
+   */
+  autoRefresh: { free: number | null; claude: number | null };
+  /** OS notifications and Dock/taskbar badge for sessions that need the owner. */
+  notifications: boolean;
   customCommands: readonly CustomCommand[];
   /** Read-only view: whether an API key is stored in the keychain. */
   hasApiKey: boolean;
