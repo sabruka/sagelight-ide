@@ -1,0 +1,65 @@
+{
+  "data": {
+    "reviewRequested": {
+      "nodes": [
+        {
+          "number": 412,
+          "title": "Add retry budget to the invoice exporter",
+          "url": "https://github.com/acme/billing/pull/412",
+          "updatedAt": "2026-12-05T18:52:20Z",
+          "body": "<!-- template: describe the change -->\n## Summary\n\nAdds a **retry budget** so the exporter stops hammering the [ledger API](https://example.test/ledger) during outages.\n\n## Testing\n\nUnit tests.",
+          "isDraft": false,
+          "reviewDecision": null,
+          "repository": { "nameWithOwner": "acme/billing" },
+          "author": { "login": "dana-invented" },
+          "comments": { "totalCount": 2 },
+          "commits": { "nodes": [{ "commit": { "statusCheckRollup": { "state": "FAILURE" } } }] }
+        }
+      ]
+    },
+    "authored": {
+      "nodes": [
+        {
+          "number": 88,
+          "title": "Cache feature flags per request",
+          "url": "https://github.com/acme/web/pull/88",
+          "updatedAt": "2026-12-06T09:15:00Z",
+          "body": "Caches flag lookups for the life of a request.",
+          "isDraft": false,
+          "reviewDecision": "APPROVED",
+          "repository": { "nameWithOwner": "acme/web" },
+          "author": { "login": "owner-invented" },
+          "comments": { "totalCount": 0 },
+          "commits": { "nodes": [{ "commit": { "statusCheckRollup": { "state": "SUCCESS" } } }] }
+        },
+        {
+          "number": 91,
+          "title": "WIP: split the settings page",
+          "url": "https://github.com/acme/web/pull/91",
+          "updatedAt": "2026-12-04T16:00:00Z",
+          "body": null,
+          "isDraft": true,
+          "reviewDecision": "CHANGES_REQUESTED",
+          "repository": { "nameWithOwner": "acme/web" },
+          "author": { "login": "owner-invented" },
+          "comments": { "totalCount": 5 },
+          "commits": { "nodes": [{ "commit": { "statusCheckRollup": null } }] }
+        }
+      ]
+    },
+    "assigned": {
+      "nodes": [
+        {
+          "number": 7,
+          "title": "Exporter drops rows with unicode names",
+          "url": "https://github.com/acme/billing/issues/7",
+          "updatedAt": "2026-12-01T11:30:00Z",
+          "body": "Rows whose customer name has emoji are skipped.",
+          "repository": { "nameWithOwner": "acme/billing" },
+          "comments": { "totalCount": 1 }
+        },
+        null
+      ]
+    }
+  }
+}
