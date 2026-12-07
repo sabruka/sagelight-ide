@@ -1,6 +1,6 @@
 # Sagelight IDE — Design
 
-Status: approved; amended 2026-12-07 with session and hand-off features (§6.11–6.13), owner-confirmed PR merges (§6.4), and focus modes with an on-call alerts source (§6.14) · Date: 2026-12-06
+Status: approved; amended 2026-12-07 with session and hand-off features (§6.11–6.13), owner-confirmed PR merges (§6.4), and focus modes with an on-call alerts source (§6.14); amended again 2026-12-07 with closing the owner's own PRs and ignored reviewers (§6.4), Slack review requests under Support and collapsible groups (§6.14) · Date: 2026-12-06
 
 ## 1. Intent
 
@@ -23,16 +23,16 @@ Why: work arrives on several channels at once, with no single prioritized view. 
 ## 3. Non-goals (v1)
 
 - Multiple users, teams, shared inboxes, cloud sync.
-- Taking outbound actions on the owner's behalf (posting to Slack, moving Jira tickets, commenting on PRs). v1 is read-only toward external systems, **except** PR merges the owner confirms (§6.4).
+- Taking outbound actions on the owner's behalf (posting to Slack, moving Jira tickets, commenting on PRs). v1 is read-only toward external systems, **except** merging a PR, or closing the owner's own PR without merging, when the owner confirms (§6.4).
 - A code editor. "IDE" here means the layout (side bar, main view, terminal panel), not editing source.
 - Mobile or web builds.
 - Claude Code as an inbox source. Claude Code is only the engine: it runs the agents and the terminal sessions.
 - Auto-update, code signing and notarization. These are noted in §9 for later.
-- **Ship it** (an agent chain that takes a Jira ticket to a reviewed PR, writing to Jira and GitHub). Deferred to v2 so v1 stays read-only apart from merges.
+- **Ship it** (an agent chain that takes a Jira ticket to a reviewed PR, writing to Jira and GitHub). Deferred to v2 so v1 stays read-only apart from merging and closing PRs.
 
 ## 4. Anti-goals (failure even if it "works")
 
-- The app posts, comments or changes anything externally without an explicit click. The one external write in v1, a PR merge, takes a click plus an inline confirm.
+- The app posts, comments or changes anything externally without an explicit click. The external writes in v1, merging a PR and closing the owner's own PR without merging, each take a click plus an inline confirm.
 - A refresh hangs silently. Every source must show progress and fail in isolation.
 - The ranking ignores the owner's feedback, or the owner can't see why something ranked where it did.
 - Secrets or tokens are stored in plaintext app files.
@@ -113,9 +113,9 @@ Each source runs on its own with a timeout. Its status (`idle | running | ok | e
 
 | Source | Mechanism | What it pulls |
 |---|---|---|
-| Jira | Claude Agent SDK `query()` limited to read-only Atlassian MCP tools; returns JSON validated with zod | Unresolved issues assigned to the owner, with priority, status, sprint and due date; plus **ready to pick up**: unassigned tickets in the first column of the owner's open sprint (`metadata.assignment = 'unassigned'`) |
-| Slack | Agent SDK `query()` limited to the Slack MCP tools; JSON validated with zod | DMs and @mentions from the last 7 days that the owner hasn't answered; in the same run, messages from the last 7 days in the on-call channels (`settings.onCall.channels`) that nobody has answered (`metadata.onCall = true`) |
-| GitHub | `gh` CLI (one `gh api graphql` call), no LLM | PRs awaiting the owner's review, the owner's open PRs with failing CI or changes requested, and issues assigned to the owner. Each PR carries its approvers (`approvedBy`: logins whose latest review approves), merge state, the repo's allowed merge methods, its base branch and when it was opened (`createdAt`) |
+| Jira | Claude Agent SDK `query()` limited to read-only Atlassian MCP tools; returns JSON validated with zod | Unresolved issues assigned to the owner, with priority, status, sprint and due date; plus **ready to pick up**: unassigned tickets in the first column of the owner's open sprint (`metadata.assignment = 'unassigned'`). The run also lists the keys `assignee = currentUser() AND sprint in openSprints() AND resolution = Unresolved` returns, and code sets `metadata.sprint` only for those and for ready tickets, so a ticket left in a closed sprint does not count as sprint work |
+| Slack | Agent SDK `query()` limited to the Slack MCP tools; JSON validated with zod | DMs and @mentions from the last 7 days that the owner hasn't answered; in the same run, messages from the last 7 days in the on-call channels (`settings.onCall.channels`) that nobody has answered (`metadata.onCall = true`); and **review requests**: messages and thread replies from the last 7 days in the review channels (`settings.support.channels`, names or ids, default `gg-devs`) that ask for a review of a PR, doc, spike or design, that the owner did not write and has neither answered nor reacted to, plus DMs and mentions asking the owner for one (`metadata.reviewRequest = true`). The flag counts only in a review channel, a DM or a mention |
+| GitHub | `gh` CLI (one `gh api graphql` call), no LLM | PRs awaiting the owner's review, the owner's open PRs with failing CI or changes requested, and issues assigned to the owner. Each PR carries its approvers (`approvedBy`: logins whose latest review approves, leaving out `settings.ignoredReviewers`, default `wott-pr-approver`, matched ignoring case and a `[bot]` suffix; those go to `ignoredApprovers`, and a PR only they approved reads `review-required`), merge state, the repo's allowed merge methods, its base branch and when it was opened (`createdAt`) |
 | Alerts | Agent SDK `query()` limited to read-only tools of the owner's `litellm-datadog` and `litellm-sentry` MCP servers (user scope, `~/.claude.json`); JSON validated with zod | For the teams in `settings.onCall.teams`: Datadog monitors in Alert or Warn tagged `team:<team>`, active Datadog incidents for the team, and unresolved Sentry issues assigned to `#<team>` seen in the last 24 h. At most 25. Item kind `alert`, with `provider`, `alertType`, `alertId`, `severity`, `team` and `status`. With no team set it shows "needs setup" |
 
 Why GitHub uses `gh`: it's deterministic, fast and free. The owner's GitHub MCP is also currently failing to connect, while `gh` is installed and logged in.
@@ -124,9 +124,9 @@ MCP access: the Agent SDK loads the owner's Claude Code configuration (`settingS
 
 Delivery order (so the spike's result never blocks v1): the GitHub source (via `gh`) ships first and works on its own. If the spike fails, the Jira and Slack sources show a **"needs setup"** chip linking to Settings → MCP servers, and the rest of the app works without them. New integrations are added later as new `ItemSource` classes.
 
-Refresh cadence: model-free sources (GitHub) auto-refresh every 5 minutes (`autoRefresh.free`). The Claude scouts and re-ranking would cost about $0.80–1.70 per run at API prices (measured 2026-12-07: Jira $0.31–0.45, Slack $0.20, ranking $0.28, plus alerts $0.71 once a team is set). That is billed only when an API key is set; through Claude Code's own login a run counts toward the Claude plan's usage limits instead, and Settings says which applies. Either way, by default they run only on a manual Refresh (`autoRefresh.claude = null`, configurable). A free refresh re-ranks only when the item set changed; new items go to the heuristic position until the next Claude ranking. When a source fails, its **last good list stays** and the failure shows on its status chip.
+Refresh cadence: model-free sources (GitHub) auto-refresh every 5 minutes (`autoRefresh.free`). The Claude scouts and re-ranking would cost about $2.00–2.80 per run at API prices (measured 2026-12-07: Jira $0.31–0.45, Slack $0.20 before review channels and $1.38 with `gg-devs`, ranking $0.28, plus alerts $0.71 once a team is set). That is billed only when an API key is set; through Claude Code's own login a run counts toward the Claude plan's usage limits instead, and Settings says which applies. Either way, by default they run only on a manual Refresh (`autoRefresh.claude = null`, configurable). A free refresh re-ranks only when the item set changed; new items go to the heuristic position until the next Claude ranking. When a source fails, its **last good list stays** and the failure shows on its status chip.
 
-**PR merges (the one write).** A PR row's **Merge** menu (key `m`) lists the repo's allowed methods (squash, merge, rebase) when GitHub would merge it: merge state clean, unstable or has_hooks. Otherwise it shows why, disabled: blocked, behind the base, conflicts, draft, or unknown. Picking a method opens an inline confirm, "Squash and merge owner/repo#N into main?"; only Confirm merges. Main runs `gh pr merge <url> --<method>` through `execFile`, with no `--admin`, `--auto` or `--delete-branch`, so branch protection and the repo's own auto-delete setting apply. It refuses anything but a PR, or a method the repo does not allow, before it calls GitHub. A failure shows gh's error on the row; a merge that lands starts the free GitHub refresh, which drops the PR because its live state is no longer open. Hand-off sessions stay blocked from `gh pr merge` (§6.12).
+**PR merges and closes (the only writes).** A PR row's **Merge** menu (key `m`) lists the repo's allowed methods (squash, merge, rebase) when GitHub would merge it: merge state clean, unstable or has_hooks. Otherwise it shows why, disabled: draft; "Needs an approval from someone other than wott-pr-approver" when only ignored reviewers approved; blocked, behind the base, conflicts, or unknown. Picking a method opens an inline confirm, "Squash and merge owner/repo#N into main?"; only Confirm merges. Main runs `gh pr merge <url> --<method>` through `execFile`, with no `--admin`, `--auto` or `--delete-branch`, so branch protection and the repo's own auto-delete setting apply. It refuses anything but a PR, or a method the repo does not allow, before it calls GitHub. A failure shows gh's error on the row; a merge that lands starts the free GitHub refresh, which drops the PR because its live state is no longer open. On the owner's own PR the menu ends, set apart, with **Close without merging**: an inline confirm, "Close owner/repo#N without merging?", then main runs `gh pr close <url>` with no `--delete-branch` and no comment, so the branch stays and the PR can be reopened on GitHub. Main refuses to close anything but the owner's own PR, and a close that lands starts the same free refresh. Changing `ignoredReviewers` in Settings → GitHub ("Ignore reviews from") starts a free refresh too. Hand-off sessions stay blocked from `gh pr merge`, `gh pr close` and `gh pr reopen` (§6.12).
 
 Auth: Claude calls use the owner's existing Claude Code login. If an `ANTHROPIC_API_KEY` is set in Settings, it takes precedence and is stored in the OS keychain via Electron `safeStorage`.
 
@@ -135,6 +135,7 @@ Auth: Claude calls use the owner's existing Claude Code login. If an `ANTHROPIC_
 - `ClaudePrioritizer` uses the Agent SDK with **no tools**. Its system prompt comes from `agents/prioritizer.md` (the owner can edit it).
 - Input: all normalized items, plus the active feedback entries (newest first, capped at 50), plus today's date.
 - Output: a JSON list `{id, rank, score 0–100, horizon, rationale}`, validated with zod. Items the model leaves out are appended at the bottom with the rationale "unranked".
+- The owner's own open, non-draft PRs weigh more than other items of the same urgency, oldest (`createdAt`) first: the per-run prompt says so, and the heuristic adds 15 points and breaks ties by `createdAt`.
 - If the call fails, the inbox falls back to a deterministic `HeuristicPrioritizer` (by source priority and due date) and shows a banner. This is another implementation of the same interface.
 - Model is configurable per role in Settings. Defaults: `claude-sonnet-5-5` for source fetching, `claude-opus-5-5` for ranking.
 
@@ -210,13 +211,12 @@ The owner can focus the inbox on a kind of work. A **Focus** bar above the filte
 
 The list is a stable partition of the entries the kind, horizon and Hidden filters let through, so ranking and bumps still order each group. An item lands in the first group it matches:
 
-1. One group per selected focus, in the order Features, Support, On-Call. Features: Jira work and GitHub issues, sprint work (Jira with a sprint) first. Support: PRs waiting on the owner's review. On-Call: Slack messages from the on-call channels, and alerts.
-2. **Your open PRs**: the owner's open, non-draft PRs, oldest first by `createdAt`. Always applies.
-3. **Everything else**, in display order.
+1. One group per selected focus, in the order Features, Support, On-Call. Features: Jira work and GitHub issues; sprint work first (in progress or in review, then to do or backlog), then the rest. Support: PRs waiting on the owner's review and Slack review requests (`reviewRequest`). On-Call: Slack messages from the on-call channels, and alerts.
+2. **Everything else**, in display order. The owner's open PRs have no group of their own: they rank higher instead (§6.5).
 
-Each non-empty group gets a small header saying why its items sit there. With nothing pulled up (no focus and no open PRs of the owner's) the list has no headers. j/k walk the grouped order. The rank number on each row stays the prioritizer's, so a focused list can read 2, 9, 11.
+Each non-empty group gets a small header saying why its items sit there. With no focus the list has no headers. Clicking a header (chevron, label and count) collapses or expands its group; the collapsed groups are the setting `collapsedGroups`, so they stay collapsed after a restart. j/k walk the grouped order and skip collapsed rows. The rank number on each row stays the prioritizer's, so a focused list can read 2, 9, 11.
 
-Settings → **On-Call** holds `onCall.channels` (Slack channel names; a leading `#` is stripped) and `onCall.teams` (Datadog team tags and Sentry teams). The default channel is `ask-grownups-growth-squad`: the owner asked for `#ask-grownups-growth`, and that is the channel's real name.
+Settings → **On-Call** holds `onCall.channels` (Slack channel names; a leading `#` is stripped) and `onCall.teams` (Datadog team tags and Sentry teams). The default channel is `ask-grownups-growth-squad`: the owner asked for `#ask-grownups-growth`, and that is the channel's real name. Settings → **Support** holds `support.channels` ("Review channels"), default `gg-devs` (`C0AD8RZAEM6`), where the owner's team asks for reviews.
 
 ### 6.9 Persistence
 
@@ -242,7 +242,7 @@ Settings → **On-Call** holds `onCall.channels` (Slack channel names; a leading
 │     │ $ _                                                │
 └─────┴────────────────────────────────────────────────────┘
 ```
-Filters across the top of the inbox: kind (Jira / Slack / GitHub), horizon (short / long) and Hidden. Card actions: ↑ ↓ · Park · Snooze · Start (Open in Claude) · Hand off ▾ · Merge ▾ (PRs only, §6.4) · Open link. The left column holds the nav plus the sessions list with status dots.
+Filters across the top of the inbox: kind (Jira / Slack / GitHub), horizon (short / long) and Hidden. Card actions: ↑ ↓ · Park · Snooze · Start (Open in Claude) · Hand off ▾ · Merge ▾ (PRs only; ends with Close without merging on the owner's own, §6.4) · Open link. The left column holds the nav plus the sessions list with status dots.
 
 ## 7. Tooling and repo layout (builder's defaults, stated)
 
@@ -286,13 +286,14 @@ Filters across the top of the inbox: kind (Jira / Slack / GitHub), horizon (shor
 - Local Park and Snooze (§6.6a). More integrations get added over time.
 - Feature set: sessions with status, hand-offs, alerts, park, ready-to-pick-up, free auto-refresh. Ship it is deferred to v2 (builder's call while the owner's answer is pending).
 - Merge PRs from Sagelight, and list the approvers on approved PRs (asked 2026-12-07).
-- Focus modes (Features, Support, On-Call) with the owner's open PRs next, oldest first; on-call Slack channels and team alerts from Datadog and Sentry, set in Settings (asked 2026-12-07, §6.14).
+- Focus modes (Features, Support, On-Call); on-call Slack channels and team alerts from Datadog and Sentry, set in Settings (asked 2026-12-07, §6.14).
 - The owner's glyph as the app icon, and an Orchid theme, purple and green and easy on the eyes, beside Default, Fantasy and Future (asked 2026-12-07).
+- Close PRs without merging; Features puts current-sprint work first; Slack review requests in #gg-devs count as Support; approvals from `wott-pr-approver` do not make a PR ready to merge; any group collapses, and the owner's open PRs rank higher instead of having a group (asked 2026-12-07, §6.4, §6.14).
 
 ## 11. Builder's calls (owner may override)
 
 - GitHub comes through `gh` rather than MCP.
-- v1 is read-only toward external systems, except PR merges, which take a click plus an inline confirm (§6.4).
+- v1 is read-only toward external systems, except merging a PR and closing the owner's own PR, each a click plus an inline confirm (§6.4). Close is offered only on the owner's own PRs.
 - Bumps are guidance for the agent, not permanent pins.
 - The agents folder lives in the app data dir (configurable), not "./AGENTS.md". An installed app has no meaningful `./`.
 - If the connector spike fails, ship GitHub first; Jira and Slack show "needs setup" and accept local MCP config (§6.4).
