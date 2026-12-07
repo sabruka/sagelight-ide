@@ -1,0 +1,93 @@
+// Merging a PR and reading its approvers, end to end in background mode with a throwaway profile. The sandbox fake
+// `gh` from playwright.config.ts serves the invented fixture and logs every call; no call ever reaches GitHub.
+
+import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const root = join(import.meta.dirname, '..', '..');
+const fixture = join(root, 'src', 'main', 'infra', 'github', 'fixtures', 'search.json');
+let scratch: string;
+let ghLog: string;
+let app: ElectronApplication;
+let page: Page;
+
+/** Every gh call so far, one argv per line. */
+const ghCalls = (): string[] => (existsSync(ghLog) ? readFileSync(ghLog, 'utf8').trim().split('\n') : []);
+const merges = (): string[] => ghCalls().filter((call) => call.startsWith('pr merge'));
+
+const row = (title: string) => page.getByRole('listitem', { name: title });
+/** Selects a row by clicking its rank, clear of the title (which toggles details). */
+const select = (title: string) => row(title).click({ position: { x: 12, y: 10 } });
+
+test.describe.configure({ mode: 'serial' });
+
+test.beforeAll(async () => {
+  scratch = mkdtempSync(join(tmpdir(), 'sagelight-merge-e2e-'));
+  ghLog = join(scratch, 'gh.log');
+  app = await electron.launch({
+    args: [root],
+    env: {
+      ...process.env,
+      SAGELIGHT_USER_DATA: join(scratch, 'profile'),
+      SAGELIGHT_CLAUDE: 'off',
+      SAGELIGHT_FAKE_GH_FIXTURE: fixture,
+      SAGELIGHT_FAKE_GH_LOG: ghLog,
+    },
+  });
+  page = await app.firstWindow();
+  await page.evaluate(() => window.sagelight.inbox.refresh());
+});
+
+test.afterAll(async () => {
+  await app?.close();
+  rmSync(scratch, { recursive: true, force: true });
+});
+
+test('an approved PR names its approvers, and its expanded row lists them', async () => {
+  const pr = row('Cache feature flags per request');
+
+  await expect(pr).toContainText('alex-invented, robin-invented');
+  await pr.getByRole('button', { name: 'Cache feature flags per request' }).click();
+  await expect(pr).toContainText('Approved by alex-invented, robin-invented');
+});
+
+test('Merge, Squash and merge, Confirm runs gh pr merge <url> --squash, then refreshes GitHub', async () => {
+  const pr = row('Cache feature flags per request');
+  await select('Cache feature flags per request');
+  await pr.getByRole('button', { name: 'Merge', exact: true }).click();
+
+  const menu = page.getByRole('menu', { name: 'Merge' });
+  await expect(menu.getByRole('menuitem')).toHaveText([/^Squash and merge/, /^Rebase and merge/]);
+  await menu.getByRole('menuitem', { name: /Squash and merge/ }).click();
+
+  const confirm = pr.getByRole('group', { name: 'Confirm merge' });
+  await expect(confirm).toContainText('Squash and merge acme/web#88 into main?');
+  expect(merges()).toEqual([]);
+
+  await confirm.getByRole('button', { name: 'Confirm' }).click();
+
+  await expect(pr.getByRole('status')).toHaveText('Merged acme/web#88.');
+  expect(merges()).toEqual(['pr merge https://github.com/acme/web/pull/88 --squash']);
+  await expect
+    .poll(() => {
+      const calls = ghCalls();
+      return calls.slice(calls.indexOf(merges()[0]!) + 1).some((call) => call.startsWith('api graphql'));
+    })
+    .toBe(true);
+});
+
+test('a blocked PR shows why on the m key and cannot be merged', async () => {
+  const draft = row('WIP: split the settings page');
+  await select('WIP: split the settings page');
+  await page.keyboard.press('m');
+
+  const reason = page.getByRole('menu', { name: 'Merge' }).getByRole('menuitem');
+  await expect(reason).toHaveText('Draft');
+  await expect(reason).toBeDisabled();
+  await reason.click({ force: true });
+
+  await expect(draft.getByRole('group', { name: 'Confirm merge' })).toHaveCount(0);
+  expect(merges().filter((call) => call.includes('/pull/91'))).toEqual([]);
+});

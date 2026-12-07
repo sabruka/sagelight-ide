@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test';
+import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
@@ -14,15 +15,32 @@ process.env.SAGELIGHT_BACKGROUND ??= '1';
 // - no parent Claude Code session markers.
 // Specs that need the real machine (the opt-in live spec) read SAGELIGHT_REAL_PATH and SAGELIGHT_REAL_HOME.
 if (!process.env.SAGELIGHT_REAL_PATH) {
-  const sandbox = join(tmpdir(), 'sagelight-e2e-sandbox');
+  // One sandbox per checkout, so runs in two worktrees at once never rewrite each other's fakes.
+  const checkout = createHash('sha256')
+    .update(import.meta.dirname)
+    .digest('hex')
+    .slice(0, 8);
+  const sandbox = join(tmpdir(), `sagelight-e2e-sandbox-${checkout}`);
   const bin = join(sandbox, 'bin');
   mkdirSync(join(sandbox, 'home'), { recursive: true });
   mkdirSync(bin, { recursive: true });
   writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho "fake-claude $*"\nexec sleep 600\n', { mode: 0o755 });
-  // Every launch runs a free GitHub refresh at startup; answer it offline with an empty result.
+  // Every launch runs a free GitHub refresh at startup. `gh api` answers offline: with the file named by
+  // SAGELIGHT_FAKE_GH_FIXTURE, else an empty result. `gh pr` (merge) always succeeds without touching GitHub.
+  // With SAGELIGHT_FAKE_GH_LOG set, each call appends its argv to that file as one line.
   writeFileSync(
     join(bin, 'gh'),
-    '#!/bin/sh\ncase "$1" in auth) echo "Logged in (fake)"; exit 0;; esac\necho \'{"data":{}}\'\n',
+    [
+      '#!/bin/sh',
+      'if [ -n "$SAGELIGHT_FAKE_GH_LOG" ]; then { printf "%s" "$*" | tr "\\n" " "; echo; } >> "$SAGELIGHT_FAKE_GH_LOG"; fi',
+      'case "$1" in',
+      '  auth) echo "Logged in (fake)"; exit 0;;',
+      '  pr) echo "Merged (fake)"; exit 0;;',
+      '  api) if [ -n "$SAGELIGHT_FAKE_GH_FIXTURE" ]; then exec cat "$SAGELIGHT_FAKE_GH_FIXTURE"; fi;;',
+      'esac',
+      'echo \'{"data":{}}\'',
+      '',
+    ].join('\n'),
     { mode: 0o755 },
   );
 

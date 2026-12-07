@@ -1,12 +1,12 @@
 // The inbox end to end, in background mode with a throwaway profile. Offline and free on any machine:
-// a fake `gh` first on PATH serves the invented GitHub fixture, and SAGELIGHT_CLAUDE=off keeps Claude Code out,
-// so Jira and Slack fail fast and ranking falls back to the heuristic.
+// the sandbox fake `gh` (playwright.config.ts) serves the invented GitHub fixture, and SAGELIGHT_CLAUDE=off keeps
+// Claude Code out, so Jira and Slack fail fast and ranking falls back to the heuristic.
 
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import Database from 'better-sqlite3';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { join } from 'node:path';
 import type { InboxSnapshot, ItemId } from '@shared/domain';
 
 const root = join(import.meta.dirname, '..', '..');
@@ -18,15 +18,9 @@ let app: ElectronApplication;
 let page: Page;
 
 async function launch(): Promise<void> {
-  const fakeBin = join(scratch, 'bin');
   app = await electron.launch({
     args: [root],
-    env: {
-      ...process.env,
-      PATH: `${fakeBin}${delimiter}${process.env.PATH ?? ''}`,
-      SAGELIGHT_USER_DATA: userData,
-      SAGELIGHT_CLAUDE: 'off',
-    },
+    env: { ...process.env, SAGELIGHT_USER_DATA: userData, SAGELIGHT_CLAUDE: 'off', SAGELIGHT_FAKE_GH_FIXTURE: fixture },
   });
   page = await app.firstWindow();
 }
@@ -40,8 +34,6 @@ test.describe.configure({ mode: 'serial' });
 test.beforeAll(async () => {
   scratch = mkdtempSync(join(tmpdir(), 'sagelight-inbox-e2e-'));
   userData = join(scratch, 'profile');
-  mkdirSync(join(scratch, 'bin'));
-  writeFileSync(join(scratch, 'bin', 'gh'), `#!/bin/sh\nexec cat '${fixture}'\n`, { mode: 0o755 });
   await launch();
 });
 
