@@ -72,7 +72,10 @@ export function compose(): Composition {
   const runner = new SdkClaudeRunner({
     settings,
     executablePath: claudeExecutablePath,
-    onUsage: (u) => console.info(`[claude] ${u.model}: ${u.durationMs} ms, $${u.costUsd.toFixed(2)}, ${u.turns} turns`),
+    onUsage: (u) =>
+      console.info(
+        `[claude] ${u.model}: ${u.durationMs} ms, $${u.costUsd.toFixed(2)}, ${u.turns} turns, denied: ${u.deniedTools.join(', ') || 'none'}`,
+      ),
   });
   const claude = { runner, catalog: agentCatalog, settings, clock };
   const inbox = new InboxService({

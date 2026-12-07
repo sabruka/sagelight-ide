@@ -9,6 +9,8 @@ export interface RunUsage {
   durationMs: number;
   costUsd: number;
   turns: number;
+  /** Tools the model tried that the allow-list refused; a scout with only denials has lost its connector. */
+  deniedTools: string[];
 }
 
 export interface SdkRunnerDeps {
@@ -65,6 +67,7 @@ export class SdkClaudeRunner implements ClaudeRunner {
           durationMs: Date.now() - started,
           costUsd: message.total_cost_usd,
           turns: message.num_turns,
+          deniedTools: message.permission_denials.map((denial) => denial.tool_name),
         });
         if (message.subtype !== 'success') {
           throw new ClaudeRunError(
