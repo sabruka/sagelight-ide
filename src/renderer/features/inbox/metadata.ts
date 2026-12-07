@@ -1,0 +1,82 @@
+// Reads the source facts the inbox shows from `InboxItem.metadata`. The sources own the key names;
+// every key this file reads is listed here so a rename is a one-line change.
+
+import type { InboxItem, MetadataValue } from '@shared/domain';
+import { calendarDaysBetween, formatDay, parseDate } from '../../ui/time';
+
+type Metadata = InboxItem['metadata'];
+
+export type CiState = 'passing' | 'failing' | 'pending';
+
+const CI_KEYS = ['ci', 'checks'] as const;
+
+const CI_STATES: Readonly<Record<string, CiState>> = {
+  passing: 'passing',
+  passed: 'passing',
+  success: 'passing',
+  failing: 'failing',
+  failed: 'failing',
+  failure: 'failing',
+  error: 'failing',
+  pending: 'pending',
+  running: 'pending',
+  queued: 'pending',
+  in_progress: 'pending',
+};
+
+/** The PR's CI state, or null when the source did not report one. */
+export function readCi(metadata: Metadata): CiState | null {
+  for (const key of CI_KEYS) {
+    const value = metadata[key];
+    if (typeof value === 'string') {
+      const state = CI_STATES[value.toLowerCase()];
+      if (state) return state;
+    }
+  }
+  return null;
+}
+
+export const isReadyToPickUp = (metadata: Metadata): boolean => metadata.assignment === 'unassigned';
+
+export type Tone = 'neutral' | 'good' | 'warn' | 'bad';
+
+export interface Highlight {
+  key: string;
+  text: string;
+  tone: Tone;
+}
+
+const text = (value: MetadataValue | undefined): string | null =>
+  typeof value === 'string' && value.trim() !== '' ? value.trim() : typeof value === 'number' ? String(value) : null;
+
+const CI_HIGHLIGHT: Record<CiState, Omit<Highlight, 'key'>> = {
+  passing: { text: 'CI passing', tone: 'good' },
+  failing: { text: 'CI failing', tone: 'bad' },
+  pending: { text: 'CI running', tone: 'warn' },
+};
+
+function dueHighlight(value: string, now: Date): Omit<Highlight, 'key'> {
+  const due = parseDate(value);
+  if (!due) return { text: `due ${value}`, tone: 'neutral' };
+  const days = calendarDaysBetween(now, due);
+  if (days < 0) return { text: `overdue ${-days}d`, tone: 'bad' };
+  if (days === 0) return { text: 'due today', tone: 'bad' };
+  if (days === 1) return { text: 'due tomorrow', tone: 'warn' };
+  return { text: `due ${formatDay(due)}`, tone: 'neutral' };
+}
+
+/** The handful of facts a row shows inline, in display order. */
+export function metadataHighlights(metadata: Metadata, now: Date): Highlight[] {
+  const highlights: Highlight[] = [];
+  const status = text(metadata.status);
+  if (status) highlights.push({ key: 'status', text: status, tone: 'neutral' });
+  const priority = text(metadata.priority);
+  if (priority) highlights.push({ key: 'priority', text: priority, tone: 'neutral' });
+  const due = text(metadata.due);
+  if (due) highlights.push({ key: 'due', ...dueHighlight(due, now) });
+  const ci = readCi(metadata);
+  if (ci) highlights.push({ key: 'ci', ...CI_HIGHLIGHT[ci] });
+  const channel = text(metadata.channel);
+  if (channel) highlights.push({ key: 'channel', text: channel, tone: 'neutral' });
+  return highlights;
+}
