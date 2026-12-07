@@ -130,8 +130,7 @@ export interface TerminalSession {
 }
 
 export type TerminalEvent =
-  | { type: 'data'; id: TerminalId; data: string }
-  | { type: 'exit'; id: TerminalId; exitCode: number };
+  { type: 'data'; id: TerminalId; data: string } | { type: 'exit'; id: TerminalId; exitCode: number };
 
 // ---------- Settings ----------
 
