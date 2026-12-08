@@ -69,6 +69,58 @@ describe('metadataHighlights', () => {
   });
 });
 
+describe('Jira status badges', () => {
+  const jira = (status: string, extra: Record<string, string | boolean | null> = {}) =>
+    metadataHighlights({ key: 'PLAT-1', status, assignment: 'assigned', ...extra }, now).filter(
+      (highlight) => highlight.key === 'status' || highlight.key === 'flag',
+    );
+  const badge = (status: string, extra: Record<string, string | boolean | null> = {}) =>
+    jira(status, extra).map(({ text, tone, badge }) => `${text}:${tone}${badge ? ':badge' : ''}`);
+
+  it("colours a ticket's status by Jira's own category, whatever the status is called", () => {
+    expect(badge('Refined', { statusCategory: 'to-do' })).toEqual(['Refined:neutral:badge']);
+    expect(badge('Waiting for Review', { statusCategory: 'in-progress' })).toEqual(['Waiting for Review:good']);
+    expect(badge('verify', { statusCategory: 'in-progress' })).toEqual(['verify:good']);
+    expect(badge('*DONE*', { statusCategory: 'done' })).toEqual(['*DONE*:bad']);
+  });
+
+  it('without a category, reads the name: waiting and backlog grey, in progress, review and QA green, done red', () => {
+    for (const status of [
+      'Backlog',
+      'Waiting for Dev',
+      'Waiting Triage',
+      'Awaiting Triage',
+      'Ready for Dev',
+      '*TODO*',
+      'Next',
+    ]) {
+      expect(badge(status)).toEqual([`${status}:neutral:badge`]);
+    }
+    for (const status of ['In Progress', 'In Review', 'In QA', 'Code Review', 'Testing']) {
+      expect(badge(status)).toEqual([`${status}:good`]);
+    }
+    for (const status of ['Done', '*DONE*', 'Closed', 'Resolved', "Won't Do", 'Cancelled']) {
+      expect(badge(status)).toEqual([`${status}:bad`]);
+    }
+  });
+
+  it('adds a red Has Flag after the status on a flagged ticket, and nothing on one without a flag', () => {
+    expect(badge('In Progress', { statusCategory: 'in-progress', flagged: true })).toEqual([
+      'In Progress:good',
+      'Has Flag:bad',
+    ]);
+    expect(badge('In Progress', { flagged: false })).toEqual(['In Progress:good']);
+  });
+
+  it('leaves the status of anything but a ticket as plain text', () => {
+    expect(metadataHighlights({ provider: 'datadog', status: 'Done' }, now)[0]).toEqual({
+      key: 'status',
+      text: 'Done',
+      tone: 'neutral',
+    });
+  });
+});
+
 describe('isReadyToPickUp', () => {
   it('is true only for unassigned items', () => {
     expect(isReadyToPickUp({ assignment: 'unassigned' })).toBe(true);

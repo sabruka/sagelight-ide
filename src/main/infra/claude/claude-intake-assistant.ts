@@ -60,6 +60,7 @@ function toItem(add: z.infer<typeof addSchema>, now: Date): IntakeItem {
         title,
         summary,
         status,
+        statusCategory: null,
         priority: null,
         sprint: null,
         due: null,

@@ -84,11 +84,44 @@ function dueHighlight(value: string, now: Date): Omit<Highlight, 'key'> {
   return { text: `due ${formatDay(due)}`, tone: 'neutral' };
 }
 
+/** Jira's status categories: every status, whatever a board calls it, belongs to one. */
+type StatusCategory = 'to-do' | 'in-progress' | 'done';
+
+const DONE_WORDS =
+  /\b(done|closed|resolved|complete|completed|won'?t do|cancell?ed|released|shipped|abandoned|declined|obsolete|rejected)\b/i;
+const WAITING_WORDS =
+  /\b(waiting|awaiting|ready|backlog|triage|todo|to do|new|open|selected|refined|next|planned|icebox)\b/i;
+const MOVING_WORDS =
+  /\b(progress|review|qa|test|testing|verify|verification|validation|doing|development|implementing|deploying)\b/i;
+
+/**
+ * A status's category: Jira's own when the scout gave it, else read from the name, for tickets stored before Sagelight
+ * asked for it. Done words win, then waiting words ("Waiting for Review" waits), then work-in-flight words.
+ */
+function statusCategory(status: string, category: MetadataValue | undefined): StatusCategory {
+  if (category === 'to-do' || category === 'in-progress' || category === 'done') return category;
+  if (DONE_WORDS.test(status)) return 'done';
+  if (WAITING_WORDS.test(status)) return 'to-do';
+  return MOVING_WORDS.test(status) ? 'in-progress' : 'to-do';
+}
+
+/** Waiting is a grey badge, in flight green, done red: a done ticket should have left Intake, so it is worth a look. */
+const STATUS_TONE: Record<StatusCategory, Pick<Highlight, 'tone' | 'badge'>> = {
+  'to-do': { tone: 'neutral', badge: true },
+  'in-progress': { tone: 'good' },
+  done: { tone: 'bad' },
+};
+
 /** The handful of facts a row shows inline, in display order. */
 export function metadataHighlights(metadata: Metadata, now: Date): Highlight[] {
   const highlights: Highlight[] = [];
   const status = text(metadata.status);
-  if (status) highlights.push({ key: 'status', text: status, tone: 'neutral' });
+  // Jira metadata always carries `assignment`; nothing else does.
+  const isTicket = typeof metadata.assignment === 'string';
+  if (status && isTicket) {
+    highlights.push({ key: 'status', text: status, ...STATUS_TONE[statusCategory(status, metadata.statusCategory)] });
+  } else if (status) highlights.push({ key: 'status', text: status, tone: 'neutral' });
+  if (isTicket && metadata.flagged === true) highlights.push({ key: 'flag', text: 'Has Flag', tone: 'bad' });
   const priority = text(metadata.priority);
   if (priority) highlights.push({ key: 'priority', text: priority, tone: 'neutral' });
   const severity = text(metadata.severity);

@@ -14,6 +14,12 @@ const issueSchema = z.object({
   title: z.string().min(1).describe("The issue's summary field"),
   summary: z.string().describe('One or two sentences on what is being asked of the owner'),
   status: z.string(),
+  statusCategory: z
+    .enum(['to-do', 'in-progress', 'done'])
+    .nullable()
+    .describe(
+      'The status\'s category as Jira reports it (status.statusCategory): "To Do" is to-do, "In Progress" in-progress, "Done" done; null when Jira gives none',
+    ),
   priority: z.string().nullable(),
   sprint: z.string().nullable().describe('Name of the open sprint the issue is in, or null'),
   due: z
@@ -36,6 +42,9 @@ const outputSchema = z.object({
   sprintKeys: z
     .array(issueSchema.shape.key)
     .describe(`Every issue key the JQL \`${OPEN_SPRINT_JQL}\` returns, exactly as Jira returns them`),
+  flaggedKeys: z
+    .array(issueSchema.shape.key)
+    .describe('The keys of the listed issues whose Flagged field is set, exactly as Jira returns them'),
 });
 
 /**
@@ -54,7 +63,11 @@ Find the Jira work that needs the owner's attention, in two groups. Leave out is
 1. Unresolved issues assigned to the owner. Set "assignment" to "assigned".
 2. Ready to pick up: unassigned issues in the first column (the "To Do" status category) of the owner's open sprint. Find that sprint from the owner's assigned issues (\`sprint in openSprints()\`), then search it, for example \`sprint = <id> AND assignee is EMPTY AND statusCategory = "To Do"\`. Set "assignment" to "unassigned". List at most ${READY_LIMIT}, highest priority first. Skip this group when the owner has no open sprint.
 
-Then run the JQL \`${OPEN_SPRINT_JQL}\` and list every key it returns in "sprintKeys", even when you cannot see a sprint on the issue itself; an empty list when it returns nothing. Set an issue's "sprint" to the name of its open sprint when you know it, else null.
+Then run the JQL \`${OPEN_SPRINT_JQL}\` and list every key it returns in "sprintKeys", even when you cannot see a sprint on the issue itself; an empty list when it returns nothing.
+
+Then run \`key in (<every key you list>) AND Flagged is not EMPTY\` and list the keys it returns in "flaggedKeys"; an empty list when it returns nothing or you list no issues.
+
+Give each issue's "statusCategory" from its status's category as Jira reports it, not from the status name. Set an issue's "sprint" to the name of its open sprint when you know it, else null.
 
 For each issue give the key exactly as Jira returns it and the base URL of its site. Answer with the structured output only.`;
 
@@ -73,10 +86,12 @@ function sprintOf(issue: JiraIssue, sprintKeys: ReadonlySet<string>): string | n
 }
 
 /** A Jira issue as an Intake item. The intake assistant builds its added tickets with it too. */
-export function jiraItem(issue: JiraIssue, sprint: string | null): IntakeItem {
+export function jiraItem(issue: JiraIssue, sprint: string | null, flagged = false): IntakeItem {
   const metadata: JiraMetadata = {
     key: issue.key,
     status: issue.status,
+    statusCategory: issue.statusCategory,
+    flagged,
     priority: issue.priority,
     sprint,
     due: issue.due,
@@ -125,7 +140,10 @@ export class ClaudeJiraSource implements ItemSource {
     const assigned = wanted.filter((issue) => issue.assignment === 'assigned');
     const ready = wanted.filter((issue) => issue.assignment === 'unassigned').slice(0, READY_LIMIT);
     const sprintKeys = new Set(output.sprintKeys);
-    const items = [...assigned, ...ready].map((issue) => jiraItem(issue, sprintOf(issue, sprintKeys)));
+    const flaggedKeys = new Set(output.flaggedKeys);
+    const items = [...assigned, ...ready].map((issue) =>
+      jiraItem(issue, sprintOf(issue, sprintKeys), flaggedKeys.has(issue.key)),
+    );
     return [...new Map(items.map((item) => [item.id, item])).values()];
   }
 }

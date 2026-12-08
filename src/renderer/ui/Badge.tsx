@@ -13,6 +13,7 @@ export function Badge({ tone = 'neutral', className, title, children }: BadgePro
   return (
     <span
       title={title}
+      data-tone={className === undefined ? tone : undefined}
       className={`inline-flex h-[18px] shrink-0 items-center gap-1 rounded px-1.5 text-micro font-medium whitespace-nowrap ring-1 ring-inset ${className ?? TONE_BADGE[tone]}`}
     >
       {children}
