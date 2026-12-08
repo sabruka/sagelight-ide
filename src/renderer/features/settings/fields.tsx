@@ -1,4 +1,5 @@
 import { useState, type InputHTMLAttributes, type ReactNode } from 'react';
+import { Icon } from '../../ui/Icon';
 import { InlineError } from '../../ui/InlineError';
 import { formatMinutes } from './cost';
 
@@ -8,22 +9,41 @@ interface SectionProps {
   actions?: ReactNode;
   error?: string | null;
   onDismissError?: () => void;
+  /** Makes the title a button that folds the section away; `collapsed` says whether it is folded. */
+  collapsible?: { collapsed: boolean; onToggle: () => void };
   children: ReactNode;
 }
 
-export function Section({ title, actions, error, onDismissError, children }: SectionProps) {
+export function Section({ title, actions, error, onDismissError, collapsible, children }: SectionProps) {
+  const heading = 'font-display text-micro font-semibold tracking-wider text-fg-faint uppercase';
   return (
     <section aria-label={title} className="grid gap-1">
       <div className="flex h-6 items-center justify-between">
-        <h2 className="font-display text-micro font-semibold tracking-wider text-fg-faint uppercase">{title}</h2>
+        {collapsible ? (
+          <h2>
+            <button
+              type="button"
+              aria-expanded={!collapsible.collapsed}
+              onClick={collapsible.onToggle}
+              className={`flex items-center gap-1 hover:text-fg ${heading}`}
+            >
+              <Icon name={collapsible.collapsed ? 'chevron-right' : 'chevron-down'} size={12} />
+              {title}
+            </button>
+          </h2>
+        ) : (
+          <h2 className={heading}>{title}</h2>
+        )}
         {actions}
       </div>
       {error && (
         <InlineError title={`Couldn't save ${title.toLowerCase()}`} message={error} onDismiss={onDismissError} />
       )}
-      <div data-panel className="rounded-md bg-panel px-4 ring-1 ring-line-soft">
-        {children}
-      </div>
+      {!collapsible?.collapsed && (
+        <div data-panel className="rounded-md bg-panel px-4 ring-1 ring-line-soft">
+          {children}
+        </div>
+      )}
     </section>
   );
 }

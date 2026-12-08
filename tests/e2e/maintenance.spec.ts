@@ -168,3 +168,16 @@ test("shows Docker's reclaimable space and removes unused images after a confirm
   await expect(docker.getByRole('status')).toHaveText('Docker freed 1.5GB.');
   expect(readFileSync(dockerLog, 'utf8')).toContain('image prune --all --force');
 });
+
+test('each section folds away under its title, and opens again', async () => {
+  for (const name of ['Claude worktrees', 'Claude temp files', 'Docker']) {
+    const region = section(name);
+    const toggle = region.getByRole('button', { name, exact: true });
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(region.getByRole('button', { name: /^Clear|^Remove unused/ })).toHaveCount(0);
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  }
+});
