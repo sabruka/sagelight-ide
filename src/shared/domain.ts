@@ -204,7 +204,7 @@ export const FOCUS_IDS = ['features', 'support', 'on-call'] as const;
 export type FocusId = (typeof FOCUS_IDS)[number];
 
 /** Intake's groups: one per selected focus, then everything else. */
-export const INTAKE_GROUP_IDS = [...FOCUS_IDS, 'rest'] as const;
+export const INTAKE_GROUP_IDS = ['pinned', ...FOCUS_IDS, 'rest'] as const;
 export type IntakeGroupId = (typeof INTAKE_GROUP_IDS)[number];
 
 export interface OnCallSettings {

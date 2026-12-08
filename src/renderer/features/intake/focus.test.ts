@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { FocusId, IntakeEntry, IsoDate } from '@shared/domain';
-import { focusCount, focusGroups, shownEntries, shownGroups, showsGroupHeaders, type FocusGroup } from './focus';
+import {
+  belowThreshold,
+  focusCount,
+  focusGroups,
+  isPinned,
+  PINNED_CERTAINTY,
+  shownEntries,
+  shownGroups,
+  showsGroupHeaders,
+  type FocusGroup,
+} from './focus';
 import { DEFAULT_FILTERS, selectVisibleEntries } from './selectors';
 import { testEntry, testSnapshot } from './test-entries';
 
@@ -176,5 +186,60 @@ describe('focusCount', () => {
     expect([focusCount(entries, 'features'), focusCount(entries, 'support'), focusCount(entries, 'on-call')]).toEqual([
       3, 1, 2,
     ]);
+  });
+});
+
+describe('the Pinned group', () => {
+  const slack = (id: string, certainty: number, updatedAt = '2026-12-01T10:00:00.000Z') => {
+    const entry = testEntry('slack', id, { metadata: { certainty, certaintyReason: 'Invented.' } });
+    return { ...entry, item: { ...entry.item, updatedAt: updatedAt as IsoDate } };
+  };
+  const sure = slack('C1/100', 100);
+  const fairly = slack('C1/85', 85);
+  const almost = slack('C1/79', 79);
+  const newerFairly = slack('C1/85b', 85, '2026-12-02T10:00:00.000Z');
+
+  it(`holds Slack messages at ${PINNED_CERTAINTY}% or more, surest first, then newest; first even with no focus`, () => {
+    expect(shape(focusGroups([ticket, fairly, almost, sure, newerFairly], []))).toEqual([
+      ['pinned', ids(sure, newerFairly, fairly)],
+      ['rest', ids(ticket, almost)],
+    ]);
+  });
+
+  it('stays above the selected focuses', () => {
+    expect(shape(focusGroups([ticket, sure, almost], ['features']))).toEqual([
+      ['pinned', ids(sure)],
+      ['features', ids(ticket)],
+      ['rest', ids(almost)],
+    ]);
+  });
+
+  it('pins nothing but Slack by certainty, and a message stored without one stays unpinned', () => {
+    expect(isPinned(sure)).toBe(true);
+    expect(isPinned(almost)).toBe(false);
+    expect(isPinned(dm)).toBe(false);
+    expect(isPinned(testEntry('jira', 'PLAT-9', { metadata: { certainty: 100 } }))).toBe(false);
+  });
+
+  it('puts what the owner added first, newest first, above the surest Slack message', () => {
+    const added = (id: string, addedAt: string) => ({ ...testEntry('jira', id), addedAt: addedAt as IsoDate });
+    const older = added('PLAT-20', '2026-12-01T10:00:00.000Z');
+    const newer = added('PLAT-21', '2026-12-02T10:00:00.000Z');
+
+    expect(shape(focusGroups([sure, older, ticket, newer], []))).toEqual([
+      ['pinned', ids(newer, older, sure)],
+      ['rest', ids(ticket)],
+    ]);
+  });
+});
+
+describe('belowThreshold', () => {
+  it('hides a Slack message at or under the threshold, and keeps one above it or stored without a certainty', () => {
+    const at = (certainty: number) => testEntry('slack', `C1/${certainty}`, { metadata: { certainty } });
+
+    expect(belowThreshold(at(50), 50)).toBe(true);
+    expect(belowThreshold(at(51), 50)).toBe(false);
+    expect(belowThreshold(dm, 50)).toBe(false);
+    expect(belowThreshold(testEntry('jira', 'PLAT-9', { metadata: { certainty: 10 } }), 50)).toBe(false);
   });
 });

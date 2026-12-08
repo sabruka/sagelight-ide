@@ -33,6 +33,16 @@ make run
 
 `make run` installs dependencies on first use, then starts Sagelight in development mode.
 
+## Slack certainty and Pinned
+
+The Slack scout scores each message by how sure it is the message needs you, 0–100, with a one-line reason: an
+unanswered DM or @mention scores 100; a question in a review channel you might know, about 60. Each Slack row shows the
+score as a badge (**95%**); hover it for the reason. Messages at 80% or more sit in **Pinned** at the top of Intake,
+above the focus groups, surest first.
+
+**Settings → Slack → Slack confidence threshold** (default 50) hides Slack messages at or under it. The scout reports
+everything it scores 25 or more, so lowering the threshold shows more without a new refresh.
+
 ## Related tickets and PRs
 
 A Jira ticket and the PRs whose title or branch names its key (`PLAT-482 Fix login`, `plat-482-fix-login`) share a

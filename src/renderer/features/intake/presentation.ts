@@ -98,6 +98,7 @@ export const FOCUS_PRESENTATION: Record<FocusId, GroupPresentation & { icon: Ico
 };
 
 export const GROUP_PRESENTATION: Record<IntakeGroupId, GroupPresentation> = {
+  pinned: { label: 'Pinned', hint: 'Added by you, and Slack messages that surely need you' },
   ...FOCUS_PRESENTATION,
   rest: { label: 'Everything else', hint: 'In ranked order' },
 };
