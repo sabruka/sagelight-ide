@@ -16,9 +16,9 @@ if (process.env.SAGELIGHT_USER_DATA) app.setPath('userData', process.env.SAGELIG
 const background = process.env.SAGELIGHT_BACKGROUND === '1';
 if (background && process.platform === 'darwin') app.setActivationPolicy('accessory');
 
-/** Closing the main window quits, except on macOS. The hidden terminal window would otherwise keep the app alive. */
+/** Closing the main window quits, except on macOS. */
 function createMainWindow(): BrowserWindow {
-  const win = createAppWindow('main');
+  const win = createAppWindow();
   win.once('ready-to-show', () => desktop.showWindow(win));
   win.on('closed', () => {
     if (process.platform !== 'darwin') app.quit();
@@ -41,7 +41,7 @@ void app.whenReady().then(() => {
     });
   }
 
-  // The Dock brings back a closed main window, even while the hidden terminal window lives on.
+  // The Dock brings back a closed main window.
   app.on('activate', () => {
     if (main.isDestroyed()) main = createMainWindow();
   });

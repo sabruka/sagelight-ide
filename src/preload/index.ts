@@ -6,10 +6,10 @@ import type { SagelightApi } from '@shared/ipc';
 import { feedback } from './feedback';
 import { intake } from './intake';
 import { itemState } from './itemState';
+import { launches } from './launches';
 import { pullRequests } from './pullRequests';
 import { settings } from './settings';
-import { terminals } from './terminals';
 
-const api: SagelightApi = { intake, feedback, itemState, pullRequests, terminals, settings };
+const api: SagelightApi = { intake, feedback, itemState, pullRequests, launches, settings };
 
 contextBridge.exposeInMainWorld('sagelight', api);

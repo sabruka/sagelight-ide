@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import type { IntakeEntry, IntakeSnapshot, ItemId } from '@shared/domain';
+import type { IntakeEntry, IntakeSnapshot, ItemId, LaunchPlan, LaunchPurpose, LaunchResult } from '@shared/domain';
 import { sagelight } from '../../api';
 import type { ViewProps } from '../../shell/navigation';
 import { Button } from '../../ui/Button';
@@ -13,19 +13,19 @@ import { focusGroups, shownEntries, shownGroups, showsGroupHeaders, type ShownGr
 import { FocusBar } from './FocusBar';
 import { IntakeHeader } from './IntakeHeader';
 import { IntakeRow, type RowActions, type RowNotice, type RowPanel } from './IntakeRow';
-import { HANDOFFS, sessionControls } from './item-sessions';
+import { offersStart, TERMINAL_APP_LABEL } from './item-launch';
 import { KeyHints } from './KeyHints';
 import { commandForKey, type IntakeCommand } from './keymap';
 import { offersMerge } from './merge';
 import { GROUP_PRESENTATION } from './presentation';
 import { countHidden, DEFAULT_FILTERS, isHidden, selectVisibleEntries, type IntakeFilters } from './selectors';
 import { toIsoDate } from './snooze';
-import { useCollapsedGroups, useFocus, useSessionsEnabled } from './useListSetting';
+import { useCollapsedGroups, useFocus } from './useListSetting';
 import { useIntakeSnapshot } from './useIntakeSnapshot';
 
-/** Size for sessions started from Intake; the terminal window refits each one when it attaches. */
-const SESSION_SIZE = { cols: 120, rows: 30 };
 const NO_FOLDER = 'No folder picked, so nothing started.';
+const opened = ({ app, title, folder }: LaunchResult): string =>
+  `Opened ${title} in ${TERMINAL_APP_LABEL[app]}, in ${folder}.`;
 
 /** A text field or menu owns every key; a focused button or link owns Enter and Space. */
 function ownsKey(event: KeyboardEvent): boolean {
@@ -39,7 +39,6 @@ export function IntakeView({ navigate }: ViewProps) {
   const { state, retry } = useIntakeSnapshot();
   const focus = useFocus();
   const collapsed = useCollapsedGroups();
-  const sessionsEnabled = useSessionsEnabled();
   if (state.status === 'error') {
     return (
       <>
@@ -64,7 +63,6 @@ export function IntakeView({ navigate }: ViewProps) {
       snapshot={state.value}
       focus={{ ...focus, value: focus.value }}
       collapsed={{ ...collapsed, value: collapsed.value }}
-      sessionsEnabled={sessionsEnabled}
       navigate={navigate}
     />
   );
@@ -77,10 +75,9 @@ interface IntakeProps extends ViewProps {
   snapshot: IntakeSnapshot;
   focus: Loaded<ReturnType<typeof useFocus>>;
   collapsed: Loaded<ReturnType<typeof useCollapsedGroups>>;
-  sessionsEnabled: boolean;
 }
 
-function Intake({ snapshot, focus, collapsed, sessionsEnabled, navigate }: IntakeProps) {
+function Intake({ snapshot, focus, collapsed, navigate }: IntakeProps) {
   const now = useNow();
   const [filters, setFilters] = useState<IntakeFilters>(DEFAULT_FILTERS);
   const [selectedId, setSelectedId] = useState<ItemId | null>(null);
@@ -88,6 +85,7 @@ function Intake({ snapshot, focus, collapsed, sessionsEnabled, navigate }: Intak
   const [open, setOpen] = useState<{ itemId: ItemId; panel: RowPanel } | null>(null);
   const [notice, setNotice] = useState<RowNotice | null>(null);
   const [busyId, setBusyId] = useState<ItemId | null>(null);
+  const [planningId, setPlanningId] = useState<ItemId | null>(null);
   const [refreshError, setRefreshError] = useState<string | null>(null);
 
   const visible = selectVisibleEntries(snapshot, filters);
@@ -118,6 +116,23 @@ function Intake({ snapshot, focus, collapsed, sessionsEnabled, navigate }: Intak
       setNotice({ itemId: id, tone: 'error', text: errorMessage(error) });
     } finally {
       setBusyId(null);
+    }
+  }
+
+  /** Start and the hand-offs: find the folder, then ask the owner to confirm it on the row. */
+  async function planLaunch(entry: IntakeEntry, purpose: LaunchPurpose) {
+    if (busyId) return;
+    const itemId = entry.item.id;
+    const found: { plan?: LaunchPlan } = {};
+    setPlanningId(itemId);
+    await run(entry, async () => {
+      found.plan = await sagelight.launches.plan({ itemId, purpose });
+      return null;
+    });
+    setPlanningId(null);
+    if (found.plan) {
+      setSelectedId(itemId);
+      setOpen({ itemId, panel: { kind: 'launch', plan: found.plan } });
     }
   }
 
@@ -174,16 +189,21 @@ function Intake({ snapshot, focus, collapsed, sessionsEnabled, navigate }: Intak
         },
         neighbourOf(entry),
       ),
-    start: (entry) =>
-      void run(entry, async () => {
-        const session = await sagelight.terminals.pickUp({ itemId: entry.item.id, ...SESSION_SIZE });
-        return session ? `Picking up ${session.title} in the terminal window.` : NO_FOLDER;
-      }),
-    handoff: (entry, kind) =>
-      void run(entry, async () => {
-        const session = await sagelight.terminals.handoff({ itemId: entry.item.id, kind, ...SESSION_SIZE });
-        return session ? `${HANDOFFS[kind].label}: handed to “${session.title}” in the terminal window.` : NO_FOLDER;
-      }),
+    start: (entry) => void planLaunch(entry, 'pick-up'),
+    handoff: (entry, kind) => void planLaunch(entry, kind),
+    confirmLaunch: (entry, plan, choice) => {
+      if (choice === 'no') {
+        setOpen(null);
+        sagelight.launches.discard(plan.token).catch(() => {});
+      } else if (choice === 'yes') {
+        void run(entry, async () => opened(await sagelight.launches.launch(plan.token)));
+      } else {
+        void run(entry, async () => {
+          const result = await sagelight.launches.launchElsewhere(plan.token);
+          return result ? opened(result) : NO_FOLDER;
+        });
+      }
+    },
     pullRequest: (entry, action) =>
       void run(
         entry,
@@ -229,7 +249,7 @@ function Intake({ snapshot, focus, collapsed, sessionsEnabled, navigate }: Intak
       if (selected && offersMerge(selected.item)) openOnSelected({ kind: 'merge' });
     },
     start: () => {
-      if (selected && sessionControls(selected.item, sessionsEnabled).start) actions.start(selected);
+      if (selected && offersStart(selected.item)) actions.start(selected);
     },
     open: onSelected(actions.openLink),
     refresh,
@@ -293,7 +313,7 @@ function Intake({ snapshot, focus, collapsed, sessionsEnabled, navigate }: Intak
                       busy={busyId === id}
                       notice={notice?.itemId === id ? notice : null}
                       now={now}
-                      sessionsEnabled={sessionsEnabled}
+                      planning={planningId === id}
                       actions={actions}
                     />
                   );
@@ -303,7 +323,7 @@ function Intake({ snapshot, focus, collapsed, sessionsEnabled, navigate }: Intak
           </ul>
         )}
       </div>
-      <KeyHints sessionsEnabled={sessionsEnabled} />
+      <KeyHints />
     </div>
   );
 }

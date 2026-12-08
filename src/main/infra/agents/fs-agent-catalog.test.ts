@@ -26,6 +26,7 @@ describe('FsAgentCatalog', () => {
     expect(catalog.list().map((file) => [file.fileName, file.valid, file.path])).toEqual([
       ['alert-scout.md', true, join(bundledDir, 'alert-scout.md')],
       ['jira-scout.md', true, join(bundledDir, 'jira-scout.md')],
+      ['launch-planner.md', true, join(bundledDir, 'launch-planner.md')],
       ['prioritizer.md', true, join(bundledDir, 'prioritizer.md')],
       ['slack-scout.md', true, join(bundledDir, 'slack-scout.md')],
     ]);

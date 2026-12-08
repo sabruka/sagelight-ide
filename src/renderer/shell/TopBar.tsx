@@ -1,4 +1,3 @@
-import { ShowTerminalButton } from '../features/terminals/ShowTerminalButton';
 import { VIEW_IDS, viewShortcut, type ViewId } from './navigation';
 import { VIEWS } from './views';
 
@@ -7,7 +6,7 @@ interface TopBarProps {
   onSelect: (id: ViewId) => void;
 }
 
-/** The app's name on the left, then one tab per view; on the right, the way back to a hidden terminal window. */
+/** The app's name on the left, then one tab per view. */
 export function TopBar({ active, onSelect }: TopBarProps) {
   return (
     <header
@@ -42,9 +41,6 @@ export function TopBar({ active, onSelect }: TopBarProps) {
           );
         })}
       </nav>
-      <div className="ml-auto flex items-center">
-        <ShowTerminalButton />
-      </div>
     </header>
   );
 }

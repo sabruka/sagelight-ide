@@ -524,20 +524,14 @@ export function refreshedEntries(now: Date, sources: IntakeSnapshot['sources']):
 
 export const seedSettings = (scenario: FakeScenario): AppSettings => ({
   models: { fetch: 'claude-sonnet-5-5', rank: 'claude-opus-5-5' },
-  projectsDir: scenario === 'first-run' ? null : '/Users/you/git',
+  terminalApp: 'herdr',
+  pickUpSkill: '/personal_scripts:pick-up-ticket',
+  repoFolders: scenario === 'first-run' ? ['~/git', '~/src', '~/git_personal'] : ['~/git'],
   workspaceMap:
     scenario === 'first-run'
       ? {}
       : { 'northwind/api': '/Users/you/git/api', PLAT: '/Users/you/git/platform', OPS: '/Users/you/git/ops-runbooks' },
   autoRefresh: { free: 5, claude: null },
-  notifications: true,
-  customCommands:
-    scenario === 'first-run'
-      ? []
-      : [
-          { label: 'lazygit', command: 'lazygit', args: [] },
-          { label: 'htop', command: 'htop', args: ['-d', '20'] },
-        ],
   theme: 'default',
   focus: [],
   collapsedGroups: [],
@@ -547,7 +541,6 @@ export const seedSettings = (scenario: FakeScenario): AppSettings => ({
       ? { channels: ['ask-grownups-growth-squad'], teams: [] }
       : { channels: ['ask-storefront'], teams: ['storefront'] },
   ignoredReviewers: ['wott-pr-approver'],
-  sessionsEnabled: true,
   hasApiKey: false,
 });
 

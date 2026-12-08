@@ -21,27 +21,6 @@ export async function sqliteInMemory(): Promise<string> {
   }
 }
 
-export async function ptyEcho(): Promise<string> {
-  const pty = await import('node-pty');
-  const token = 'sagelight-pty-ok';
-  const [file, args] =
-    process.platform === 'win32' ? ['cmd.exe', ['/c', 'echo', token]] : ['/bin/sh', ['-c', `echo ${token}`]];
-  return new Promise((resolve, reject) => {
-    const proc = pty.spawn(file, args, { cols: 80, rows: 24 });
-    let output = '';
-    const timer = setTimeout(() => {
-      proc.kill();
-      reject(new Error(`pty timed out, output: ${JSON.stringify(output)}`));
-    }, 10_000);
-    proc.onData((data) => (output += data));
-    proc.onExit(({ exitCode }) => {
-      clearTimeout(timer);
-      if (exitCode === 0 && output.includes(token)) resolve(`pty echoed ${token}`);
-      else reject(new Error(`pty exited ${exitCode}, output: ${JSON.stringify(output)}`));
-    });
-  });
-}
-
 export async function agentSdkImport(): Promise<string> {
   const { query } = await import('@anthropic-ai/claude-agent-sdk');
   if (typeof query !== 'function') throw new Error(`query is ${typeof query}`);
@@ -51,7 +30,6 @@ export async function agentSdkImport(): Promise<string> {
 export async function runNativeChecks(): Promise<Record<string, CheckResult>> {
   return {
     sqlite: await check(sqliteInMemory),
-    pty: await check(ptyEcho),
     agentSdk: await check(agentSdkImport),
   };
 }

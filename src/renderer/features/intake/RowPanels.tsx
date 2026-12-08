@@ -1,12 +1,12 @@
 import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import type { HandoffKind, IntakeItem } from '@shared/domain';
+import type { HandoffKind, IntakeItem, LaunchPlan } from '@shared/domain';
 import { Button } from '../../ui/Button';
 import { Icon, type IconName } from '../../ui/Icon';
 import { Kbd } from '../../ui/Kbd';
 import { Menu, type MenuItem } from '../../ui/Menu';
 import { Popover } from '../../ui/Popover';
 import { formatWhen } from '../../ui/time';
-import { availableHandoffs, HANDOFFS } from './item-sessions';
+import { availableHandoffs, HANDOFFS, TERMINAL_APP_LABEL } from './item-launch';
 import { titleWithShortcut } from './keymap';
 import {
   confirmQuestion,
@@ -168,7 +168,7 @@ export function HandoffMenu({ item, open, disabled, onToggle, onClose, onHandoff
         <Button
           variant="ghost"
           icon="send"
-          title="Give it to a Claude session that works on its own"
+          title="Open a Claude session that works on it for you"
           aria-expanded={open}
           disabled={disabled}
           onClick={onToggle}
@@ -292,6 +292,75 @@ export function PullRequestConfirm({ item, action, busy, onConfirm, onCancel }: 
       <Button disabled={busy} onClick={onCancel}>
         Cancel
       </Button>
+    </div>
+  );
+}
+
+export type LaunchChoice = 'yes' | 'select-path' | 'no';
+
+interface LaunchConfirmProps {
+  plan: LaunchPlan;
+  busy: boolean;
+  onChoose: (choice: LaunchChoice) => void;
+}
+
+/**
+ * The folder check after Start or a hand-off, under the row: "Open Claude in ~/git/web?" Yes opens it, Select Path
+ * picks another folder and opens that, No drops it. Enter says yes, Escape says no.
+ */
+export function LaunchConfirm({ plan, busy, onChoose }: LaunchConfirmProps) {
+  const app = TERMINAL_APP_LABEL[plan.app];
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      onChoose('no');
+    } else if (event.key === 'Enter' && event.repeat) {
+      // The Enter that pressed Start, held down, must not say yes too.
+      event.preventDefault();
+    }
+  };
+  const question =
+    plan.folderLabel === null ? `No repo found for ${plan.title}.` : `Open Claude in ${plan.folderLabel}?`;
+
+  return (
+    <div
+      role="group"
+      aria-label="Confirm the folder"
+      onKeyDown={onKeyDown}
+      onClick={(event) => event.stopPropagation()}
+      className="grid gap-0.5 pt-1 pb-1.5 pl-7"
+    >
+      <div className="flex items-center gap-2">
+        <Icon name="folder" size={13} className="shrink-0 text-accent-300" />
+        <span className="selectable min-w-0 truncate text-meta text-fg-strong" title={plan.folder ?? undefined}>
+          {question}
+        </span>
+        {plan.folder !== null && (
+          <Button
+            variant="primary"
+            autoFocus
+            icon={busy ? 'refresh' : 'check'}
+            spinning={busy}
+            title={`Open Claude there in ${app}`}
+            onClick={() => onChoose('yes')}
+          >
+            {busy ? 'Opening…' : 'Yes'}
+          </Button>
+        )}
+        <Button
+          icon="folder"
+          autoFocus={plan.folder === null}
+          disabled={busy}
+          title={`Pick a folder and open Claude there in ${app}`}
+          onClick={() => onChoose('select-path')}
+        >
+          Select Path
+        </Button>
+        <Button disabled={busy} onClick={() => onChoose('no')}>
+          No
+        </Button>
+      </div>
+      <span className="pl-5 text-micro text-fg-faint">{plan.why}</span>
     </div>
   );
 }

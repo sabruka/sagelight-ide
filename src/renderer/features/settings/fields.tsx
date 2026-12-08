@@ -80,16 +80,6 @@ export function TextField({ label, value, onCommit, className = '', ...rest }: T
   );
 }
 
-export function PathValue({ path, empty }: { path: string | null; empty: string }) {
-  return path ? (
-    <code title={path} className="min-w-0 flex-1 truncate font-mono text-micro text-fg">
-      {path}
-    </code>
-  ) : (
-    <span className="min-w-0 flex-1 truncate text-meta text-fg-faint">{empty}</span>
-  );
-}
-
 interface IntervalSelectProps {
   label: string;
   value: number | null;

@@ -1,3 +1,4 @@
+import { accessSync, constants, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
 
@@ -20,4 +21,29 @@ export function withToolFolders(path: string | undefined, platform: NodeJS.Platf
           '/bin',
         ];
   return [...current, ...extra.filter((dir) => !current.includes(dir))].join(delimiter);
+}
+
+export function isExecutable(file: string): boolean {
+  try {
+    accessSync(file, constants.X_OK);
+    return statSync(file).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/** First executable named `name` on PATH, or null. */
+export function findOnPath(
+  name: string,
+  path: string | undefined,
+  platform: NodeJS.Platform,
+  executable: (file: string) => boolean = isExecutable,
+): string | null {
+  const names = platform === 'win32' ? [`${name}.exe`, `${name}.cmd`] : [name];
+  for (const dir of (path ?? '').split(delimiter)) {
+    for (const candidate of names) {
+      if (dir && executable(join(dir, candidate))) return join(dir, candidate);
+    }
+  }
+  return null;
 }

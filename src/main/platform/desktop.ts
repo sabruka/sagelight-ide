@@ -1,11 +1,13 @@
 // Every call that shows OS-level UI goes through here: the app's own windows, browser tabs, Finder windows, folder
-// pickers, notifications. In background mode (SAGELIGHT_BACKGROUND=1: tests, selftests, agents) nothing is shown.
+// pickers, and the terminal apps Start opens Claude in. In background mode (SAGELIGHT_BACKGROUND=1: tests, selftests, agents) nothing is shown.
 // Each call is appended to `<userData>/desktop-calls.jsonl` instead, so tests can assert on it, and pickers resolve
 // from SAGELIGHT_PICK_FOLDER.
 
-import { app, dialog, Notification, shell, type BrowserWindow } from 'electron';
+import { app, dialog, shell, type BrowserWindow } from 'electron';
+import { execFile } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 
 export const isBackground = (): boolean => process.env.SAGELIGHT_BACKGROUND === '1';
 
@@ -14,8 +16,7 @@ export type DesktopCall =
   | { type: 'openExternal'; url: string }
   | { type: 'openPath'; path: string }
   | { type: 'pickFolder'; title: string }
-  | { type: 'notify'; title: string; body: string }
-  | { type: 'badge'; count: number };
+  | { type: 'terminalApp'; file: string; args: readonly string[] };
 
 function record(call: DesktopCall): void {
   appendFileSync(join(app.getPath('userData'), 'desktop-calls.jsonl'), `${JSON.stringify(call)}\n`);
@@ -54,16 +55,21 @@ export const desktop = {
     return result.canceled ? null : (result.filePaths[0] ?? null);
   },
 
-  /** Shows an OS notification; `onClick` runs when the owner clicks it. */
-  notify(title: string, body: string, onClick?: () => void): void {
-    if (isBackground()) return record({ type: 'notify', title, body });
-    const notification = new Notification({ title, body });
-    if (onClick) notification.on('click', onClick);
-    notification.show();
-  },
-
-  setBadgeCount(count: number): void {
-    if (isBackground()) return record({ type: 'badge', count });
-    app.setBadgeCount(count);
+  /**
+   * Runs a command that drives a terminal app: `osascript` for iTerm, `herdr-app` for Herdr. Resolves with its stdout;
+   * rejects with its stderr. In background mode it only records the call and resolves with ''.
+   */
+  async runTerminalApp(file: string, args: readonly string[]): Promise<string> {
+    if (isBackground()) {
+      record({ type: 'terminalApp', file, args });
+      return '';
+    }
+    try {
+      const { stdout } = await promisify(execFile)(file, [...args], { timeout: 30_000 });
+      return stdout;
+    } catch (error) {
+      const detail = (error as { stderr?: string }).stderr?.trim();
+      throw Object.assign(new Error(detail || String(error)), { code: (error as { code?: unknown }).code });
+    }
   },
 };

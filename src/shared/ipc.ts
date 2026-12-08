@@ -4,18 +4,16 @@
 import type {
   AppSettings,
   BumpDirection,
-  HandoffKind,
   IntakeSnapshot,
   IsoDate,
   ItemId,
+  LaunchPlan,
+  LaunchPurpose,
+  LaunchResult,
+  LaunchToken,
   MergeMethod,
   Prerequisite,
   SettingsPatch,
-  TerminalEvent,
-  TerminalId,
-  TerminalProfile,
-  TerminalSession,
-  TerminalWindowState,
 } from './domain';
 
 export type Unsubscribe = () => void;
@@ -51,25 +49,22 @@ export interface PullRequestsApi {
   close(input: { itemId: ItemId }): Promise<void>;
 }
 
-export interface TerminalsApi {
-  spawn(input: { profile: TerminalProfile; cwd?: string; cols: number; rows: number }): Promise<TerminalSession>;
+/**
+ * Opens Claude Code on an Intake item in the owner's terminal app (Settings: iTerm or Herdr). Two steps, so the owner
+ * confirms the folder first: `plan` finds the repo, then `launch` or `launchElsewhere` opens it.
+ */
+export interface LaunchesApi {
   /**
-   * Starts a Claude session that runs the owner's pick-up skill on a Jira ticket, the key passed as one argv element,
-   * and shows it in the terminal window. cwd: workspace map, then `<projectsDir>/<project key>`, then a one-time folder
-   * picker. Null if the owner cancels.
+   * Finds the folder for Start (`pick-up`: Jira and Slack) or a hand-off (Jira), asking Claude which repo fits, and
+   * prepares the prompt. Opens nothing.
    */
-  pickUp(input: { itemId: ItemId; cols: number; rows: number }): Promise<TerminalSession | null>;
-  /** Gives an item to a Claude session that works on its own, in the terminal window. Null if the owner cancels. */
-  handoff(input: { itemId: ItemId; kind: HandoffKind; cols: number; rows: number }): Promise<TerminalSession | null>;
-  list(): Promise<readonly TerminalSession[]>;
-  write(id: TerminalId, data: string): void;
-  resize(id: TerminalId, cols: number, rows: number): void;
-  kill(id: TerminalId): Promise<void>;
-  onEvent(listener: (event: TerminalEvent) => void): Unsubscribe;
-  /** Shows the terminal window, creating it if needed. */
-  showWindow(): Promise<void>;
-  windowState(): Promise<TerminalWindowState>;
-  onWindowState(listener: (state: TerminalWindowState) => void): Unsubscribe;
+  plan(input: { itemId: ItemId; purpose: LaunchPurpose }): Promise<LaunchPlan>;
+  /** Opens Claude in the plan's folder. Rejects when the plan has no folder or the terminal app fails. */
+  launch(token: LaunchToken): Promise<LaunchResult>;
+  /** Asks for a folder, remembers it for the item's project or repo, and opens Claude there. Null if cancelled. */
+  launchElsewhere(token: LaunchToken): Promise<LaunchResult | null>;
+  /** Forgets a plan the owner turned down. */
+  discard(token: LaunchToken): Promise<void>;
 }
 
 export interface SettingsApi {
@@ -86,7 +81,7 @@ export interface SagelightApi {
   feedback: FeedbackApi;
   itemState: ItemStateApi;
   pullRequests: PullRequestsApi;
-  terminals: TerminalsApi;
+  launches: LaunchesApi;
   settings: SettingsApi;
 }
 
@@ -110,18 +105,11 @@ export const IPC = {
     merge: 'pullRequests:merge',
     close: 'pullRequests:close',
   },
-  terminals: {
-    spawn: 'terminals:spawn',
-    pickUp: 'terminals:pickUp',
-    handoff: 'terminals:handoff',
-    list: 'terminals:list',
-    write: 'terminals:write', // fire-and-forget
-    resize: 'terminals:resize', // fire-and-forget
-    kill: 'terminals:kill',
-    event: 'terminals:event', // main -> renderer event
-    showWindow: 'terminals:showWindow',
-    windowState: 'terminals:windowState',
-    window: 'terminals:window', // main -> renderer event
+  launches: {
+    plan: 'launches:plan',
+    launch: 'launches:launch',
+    launchElsewhere: 'launches:launchElsewhere',
+    discard: 'launches:discard',
   },
   settings: {
     get: 'settings:get',

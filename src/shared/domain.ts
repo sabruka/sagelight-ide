@@ -6,7 +6,7 @@ export type Brand<T, B extends string> = T & { readonly [brand]: B };
 
 export type ItemId = Brand<string, 'ItemId'>; // `${kind}:${externalId}`
 export type FeedbackId = Brand<string, 'FeedbackId'>;
-export type TerminalId = Brand<string, 'TerminalId'>;
+export type LaunchToken = Brand<string, 'LaunchToken'>;
 export type IsoDate = Brand<string, 'IsoDate'>;
 
 export const itemId = (kind: ItemKind, externalId: string): ItemId => `${kind}:${externalId}` as ItemId;
@@ -134,76 +134,47 @@ export type AgentFile =
   | { valid: false; fileName: string; path: string; content: string; error: string };
 
 /** Agent names the app itself relies on; each has a file in `resources/agents`. */
-export const CORE_AGENTS = ['prioritizer', 'jira-scout', 'slack-scout', 'alert-scout'] as const;
+export const CORE_AGENTS = ['prioritizer', 'jira-scout', 'slack-scout', 'alert-scout', 'launch-planner'] as const;
 export type CoreAgentName = (typeof CORE_AGENTS)[number];
 
-// ---------- Terminals ----------
+// ---------- Launching Claude ----------
 
-export type TerminalProfile =
-  | { kind: 'shell' }
-  | { kind: 'claude'; prompt?: string; agent?: string; resumeSessionId?: string }
-  | { kind: 'custom'; label: string; command: string; args: readonly string[] };
+/** The terminal apps Start opens Claude in. Each manages its own Claude sessions and their status. */
+export const TERMINAL_APPS = ['iterm', 'herdr'] as const;
+export type TerminalApp = (typeof TERMINAL_APPS)[number];
 
 /** Hand-offs give an item to a Claude session that works on its own. */
 export const HANDOFF_KINDS = ['investigate'] as const;
 export type HandoffKind = (typeof HANDOFF_KINDS)[number];
 
-/** Final status lines a Claude session started by Sagelight is asked to end with (`done: ...`). */
-export const STATUS_LINE_PREFIXES = ['done', 'blocked', 'needs-decision', 'failed', 'quiet'] as const;
-export type StatusLinePrefix = (typeof STATUS_LINE_PREFIXES)[number];
+/** Why Claude starts on an item: the owner picked it up (Start), or handed it off. */
+export type LaunchPurpose = 'pick-up' | HandoffKind;
 
-export type SessionStatus =
-  | { state: 'working' }
-  | { state: 'needs-you'; why: string } // permission prompt or waiting for input
-  | { state: 'stopped'; outcome: StatusLinePrefix | null; line: string | null } // Claude turn ended
-  | { state: 'exited'; exitCode: number };
-
-export interface TerminalSession {
-  id: TerminalId;
+/**
+ * A launch waiting for the owner to confirm the folder. Main keeps the prompt; the renderer only ever sends the
+ * token back, so nothing it sends reaches Claude.
+ */
+export interface LaunchPlan {
+  token: LaunchToken;
+  itemId: ItemId;
+  purpose: LaunchPurpose;
   title: string;
-  profile: TerminalProfile;
-  cwd: string;
-  status: SessionStatus;
-  startedAt: IsoDate;
-  /** The Intake item this session works on, if any. */
-  itemId: ItemId | null;
-  handoff: HandoffKind | null;
-  /** Claude Code's own session id, once known (from hooks); enables resume. */
-  claudeSessionId: string | null;
+  /** The folder Claude would open in; null when none was found. */
+  folder: string | null;
+  /** `folder` with the home folder written as `~`. */
+  folderLabel: string | null;
+  /** Why this folder, or why none: one line. */
+  why: string;
+  app: TerminalApp;
 }
 
-/** A finished Claude session that can be resumed with `claude --resume`. */
-export interface PastSession {
-  claudeSessionId: string;
+export interface LaunchResult {
+  app: TerminalApp;
   title: string;
-  cwd: string;
-  itemId: ItemId | null;
-  handoff: HandoffKind | null;
-  endedAt: IsoDate;
-  lastStatus: SessionStatus;
-}
-
-export type TerminalEvent =
-  | { type: 'created'; session: TerminalSession }
-  | { type: 'data'; id: TerminalId; data: string }
-  | { type: 'status'; id: TerminalId; status: SessionStatus; claudeSessionId: string | null }
-  | { type: 'exit'; id: TerminalId; exitCode: number }
-  | { type: 'closed'; id: TerminalId } // its tab closed: the session is gone
-  | { type: 'focus'; id: TerminalId }; // the owner clicked an alert for this session
-
-/** The terminal window, which holds one tab per session. Closing it only hides it; its sessions keep running. */
-export interface TerminalWindowState {
-  visible: boolean;
-  sessions: number;
+  folder: string;
 }
 
 // ---------- Settings ----------
-
-export interface CustomCommand {
-  label: string;
-  command: string;
-  args: readonly string[];
-}
 
 export const THEME_IDS = ['default', 'fantasy', 'future', 'orchid'] as const;
 export type ThemeId = (typeof THEME_IDS)[number];
@@ -230,18 +201,19 @@ export interface SupportSettings {
 
 export interface AppSettings {
   models: { fetch: string; rank: string };
-  /** Folder holding the owner's clones; `<projectsDir>/<repo>` is tried before asking for a folder. */
-  projectsDir: string | null;
-  /** `owner/repo` or Jira project key -> absolute folder path. */
+  /** Where Start opens Claude. */
+  terminalApp: TerminalApp;
+  /** The skill Start runs on a Jira ticket, with the key after it: `/personal_scripts:pick-up-ticket`. */
+  pickUpSkill: string;
+  /** Folders holding the owner's clones (`~` allowed). Start looks one level down for the repo that fits an item. */
+  repoFolders: readonly string[];
+  /** `owner/repo` or Jira project key -> the folder the owner picked for it. Start passes these to Claude as hints. */
   workspaceMap: Readonly<Record<string, string>>;
   /**
    * Auto-refresh intervals in minutes; null = manual only.
    * `free` covers model-free sources (GitHub via gh). `claude` covers Jira/Slack scouts plus re-ranking, which cost money.
    */
   autoRefresh: { free: number | null; claude: number | null };
-  /** OS notifications and Dock/taskbar badge for sessions that need the owner. */
-  notifications: boolean;
-  customCommands: readonly CustomCommand[];
   theme: ThemeId;
   /** Selected focuses, in FOCUS_IDS order; empty = no focus. */
   focus: readonly FocusId[];
@@ -254,11 +226,6 @@ export interface AppSettings {
    * Matched ignoring case and a `[bot]` suffix.
    */
   ignoredReviewers: readonly string[];
-  /**
-   * Start, Hand off and the terminal window. Hidden for now (owner, 2026-12-07) until a Work tab gives sessions a home;
-   * there is no switch in Settings, so it is off unless settings.json says otherwise.
-   */
-  sessionsEnabled: boolean;
   /** Read-only view: whether an API key is stored in the keychain. */
   hasApiKey: boolean;
 }

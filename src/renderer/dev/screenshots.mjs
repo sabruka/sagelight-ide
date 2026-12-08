@@ -31,24 +31,16 @@ const SHOTS = {
     await page.getByRole('list', { name: 'Hidden items' }).waitFor();
   },
   settings: async (page) => {
-    await page.setViewportSize({ ...VIEWPORT, height: 1600 });
+    await page.setViewportSize({ ...VIEWPORT, height: 2000 });
     await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Settings' }).click();
     await page.getByRole('region', { name: 'Prerequisites' }).getByRole('listitem').first().waitFor();
   },
-  // A session runs in the hidden terminal window, so the top bar offers to show it.
-  'intake-terminal-button': async (page) => {
-    await page.evaluate(() => window.sagelight.terminals.spawn({ profile: { kind: 'shell' }, cols: 80, rows: 24 }));
-    await page.getByRole('banner').getByRole('button', { name: 'Terminal · 1' }).waitFor();
-  },
-  // The terminal window at its opening size, with a shell and the session Start runs on PLAT-482.
-  'terminal-window': async (page) => {
-    await page.setViewportSize({ width: 1100, height: 700 });
-    await page.goto(new URL('?view=terminal', page.url()).href);
-    await page.getByRole('button', { name: 'New terminal' }).click();
-    await page.getByRole('menuitem', { name: 'Shell', exact: true }).click();
-    await page.evaluate(() => window.sagelight.terminals.pickUp({ itemId: 'jira:PLAT-482', cols: 120, rows: 30 }));
-    await page.locator('[aria-label="Terminal tabs"]').getByRole('button', { name: 'PLAT-482', exact: true }).waitFor();
-    await page.evaluate(() => document.fonts.ready);
+  // Start on a Jira ticket: the fake planner found a folder, and the row asks to confirm it.
+  'intake-start-confirm': async (page) => {
+    const row = page.getByRole('listitem', { name: 'Login times out after the SSO redirect on Safari' });
+    await row.click({ position: { x: 12, y: 10 } });
+    await row.getByRole('button', { name: 'Start' }).click();
+    await row.getByRole('group', { name: 'Confirm the folder' }).waitFor();
   },
 };
 

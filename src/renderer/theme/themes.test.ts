@@ -163,9 +163,4 @@ describe('the theme registry', () => {
     };
     for (const [id, source] of Object.entries(css)) expect(source).toContain(`@scope ([data-theme='${id}'])`);
   });
-
-  it.each(THEME_IDS)('gives the %s terminal readable text', (id) => {
-    const { foreground = '#ffffff', background = '' } = THEMES[id].xterm;
-    expect(contrast(parse(foreground, {}), parse(background, {}))).toBeGreaterThanOrEqual(4.5);
-  });
 });

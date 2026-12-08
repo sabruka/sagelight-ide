@@ -2,11 +2,12 @@ import type { AppSettings } from '@shared/domain';
 
 export const DEFAULT_SETTINGS: AppSettings = {
   models: { fetch: 'claude-sonnet-5-5', rank: 'claude-opus-5-5' },
-  projectsDir: null,
+  terminalApp: 'herdr',
+  // The owner's skill, under the folder Claude Code namespaces it by (~/.claude/commands/personal_scripts/).
+  pickUpSkill: '/personal_scripts:pick-up-ticket',
+  repoFolders: ['~/git', '~/src', '~/git_personal'],
   workspaceMap: {},
   autoRefresh: { free: 5, claude: null },
-  notifications: true,
-  customCommands: [],
   theme: 'default',
   focus: [],
   collapsedGroups: [],
@@ -16,6 +17,5 @@ export const DEFAULT_SETTINGS: AppSettings = {
   onCall: { channels: ['ask-grownups-growth-squad'], teams: [] },
   // An org account that approves PRs on its own; the owner wants a person's approval before a PR reads as ready.
   ignoredReviewers: ['wott-pr-approver'],
-  sessionsEnabled: false,
   hasApiKey: false,
 };

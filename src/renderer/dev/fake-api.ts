@@ -9,14 +9,11 @@ import type {
   IsoDate,
   ItemId,
   ItemVisibility,
+  LaunchPlan,
+  LaunchToken,
   PriorityFeedback,
   Ranking,
   SourceId,
-  TerminalEvent,
-  TerminalId,
-  TerminalProfile,
-  TerminalSession,
-  TerminalWindowState,
 } from '@shared/domain';
 import type { SagelightApi, Unsubscribe } from '@shared/ipc';
 import { mergeAvailability, offersClose } from '../features/intake/merge';
@@ -65,17 +62,6 @@ const toRow = (entry: SeedEntry): Row => ({
   changedSincePark: entry.changedSincePark,
 });
 
-function profileTitle(profile: TerminalProfile): string {
-  switch (profile.kind) {
-    case 'shell':
-      return 'zsh';
-    case 'claude':
-      return profile.agent ? `claude: ${profile.agent}` : 'claude';
-    case 'custom':
-      return profile.label;
-  }
-}
-
 export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => new Date()): SagelightApi {
   const initial = seed(clock(), scenario);
   let rows = new Map(initial.entries.map((entry) => [entry.item.id, toRow(entry)]));
@@ -93,20 +79,10 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
   /** Merged and closed PRs stay gone after a refresh, as they do on GitHub. */
   const gone = new Set<ItemId>();
   let settings = seedSettings(scenario);
-  const sessions = new Map<TerminalId, TerminalSession>();
+  const plans = new Map<LaunchToken, LaunchPlan>();
   let sequence = 0;
 
   const snapshots = emitter<IntakeSnapshot>();
-  const terminalEvents = emitter<TerminalEvent>();
-  const terminalWindow = emitter<TerminalWindowState>();
-  /** This page is the only window, so the fake terminal window is only a flag. */
-  let terminalWindowVisible = false;
-  const windowState = (): TerminalWindowState => ({ visible: terminalWindowVisible, sessions: sessions.size });
-  const showTerminalWindow = () => {
-    console.info('[fake api] would show the terminal window');
-    terminalWindowVisible = true;
-    terminalWindow.emit(windowState());
-  };
 
   const row = (id: ItemId): Row => {
     const found = rows.get(id);
@@ -209,34 +185,42 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
     publish();
   }
 
-  function cwdFor(item: IntakeItem): string {
+  /** Pretends Claude picked a repo: the saved folder for the item's key, else `~/git/<repo or project>`. */
+  function folderFor(item: IntakeItem): string | null {
     const mapped = item.workspaceKey ? settings.workspaceMap[item.workspaceKey] : undefined;
-    const repo = item.workspaceKey?.split('/')[1];
-    return mapped ?? (settings.projectsDir && repo ? `${settings.projectsDir}/${repo}` : HOME);
+    if (mapped) return mapped;
+    const name = item.workspaceKey?.split('/').at(-1)?.toLowerCase();
+    return name ? `${HOME}/git/${name}` : null;
   }
 
-  function startSession(
-    profile: TerminalProfile,
-    cwd: string,
-    extra: Partial<Pick<TerminalSession, 'title' | 'itemId' | 'handoff'>> = {},
-  ): TerminalSession {
-    const session: TerminalSession = {
-      id: `fake-term-${++sequence}` as TerminalId,
-      title: extra.title ?? profileTitle(profile),
-      profile,
-      cwd,
-      status: { state: 'working' },
-      startedAt: iso(clock()),
-      itemId: extra.itemId ?? null,
-      handoff: extra.handoff ?? null,
-      claudeSessionId: null,
+  function plan(itemId: ItemId, purpose: LaunchPlan['purpose']): LaunchPlan {
+    const { item } = row(itemId);
+    if (purpose === 'pick-up' ? item.kind !== 'jira' && item.kind !== 'slack' : item.kind !== 'jira') {
+      throw new Error(`Not offered on ${item.kind} items.`);
+    }
+    const folder = folderFor(item);
+    const made: LaunchPlan = {
+      token: `fake-launch-${++sequence}` as LaunchToken,
+      itemId,
+      purpose,
+      title:
+        purpose === 'pick-up' ? (item.kind === 'jira' ? item.externalId : item.title) : `Investigate: ${item.title}`,
+      folder,
+      folderLabel: folder?.replace(HOME, '~') ?? null,
+      why: folder ? 'The fake planner matched the workspace key.' : 'The fake planner found nothing to match.',
+      app: settings.terminalApp,
     };
-    sessions.set(session.id, session);
-    terminalEvents.emit({ type: 'created', session });
-    terminalWindow.emit(windowState());
-    const command = profile.kind === 'claude' && profile.prompt ? `$ claude "${profile.prompt}"\r\n` : '';
-    terminalEvents.emit({ type: 'data', id: session.id, data: `${command}(fake terminal: nothing runs here)\r\n$ ` });
-    return session;
+    plans.set(made.token, made);
+    return made;
+  }
+
+  function opened(token: LaunchToken, folder: string | null) {
+    const found = plans.get(token);
+    if (!found) throw new Error('That launch expired. Press Start again.');
+    if (!folder) throw new Error('No folder to open yet. Use Select Path.');
+    plans.delete(token);
+    console.info(`[fake api] would open Claude in ${settings.terminalApp}`, found.title, folder);
+    return { app: found.app, title: found.title, folder: folder.replace(HOME, '~') };
   }
 
   return {
@@ -296,42 +280,24 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
           removePr(itemId);
         }),
     },
-    terminals: {
-      spawn: ({ profile, cwd }) => reply(startSession(profile, cwd ?? HOME)),
-      pickUp: async ({ itemId }) => {
-        await wait(LATENCY_MS);
-        const { item } = row(itemId);
-        if (item.kind !== 'jira') throw new Error('Start picks up Jira tickets only');
-        const profile: TerminalProfile = {
-          kind: 'claude',
-          prompt: `/personal_scripts:pick-up-ticket ${item.externalId}`,
-        };
-        const session = startSession(profile, cwdFor(item), { title: item.externalId, itemId });
-        showTerminalWindow();
-        return structuredClone(session);
+    launches: {
+      plan: async ({ itemId, purpose }) => {
+        // Claude takes a moment to pick the repo.
+        await wait(LATENCY_MS * 8);
+        return structuredClone(plan(itemId, purpose));
       },
-      handoff: async ({ itemId, kind }) => {
+      launch: async (token) => {
         await wait(LATENCY_MS);
-        const { item } = row(itemId);
-        const title = `${kind}: ${item.externalId}`;
-        const session = startSession({ kind: 'claude' }, cwdFor(item), { title, itemId, handoff: kind });
-        showTerminalWindow();
-        return structuredClone(session);
+        return opened(token, plans.get(token)?.folder ?? null);
       },
-      list: () => reply([...sessions.values()]),
-      write: (id, data) => terminalEvents.emit({ type: 'data', id, data: data === '\r' ? '\r\n$ ' : data }),
-      resize: () => {},
-      kill: (id) =>
+      launchElsewhere: async (token) => {
+        await wait(LATENCY_MS);
+        return opened(token, `${HOME}/git/picked-by-hand`);
+      },
+      discard: (token) =>
         act(() => {
-          if (!sessions.delete(id)) throw new Error(`no session ${id}`);
-          terminalEvents.emit({ type: 'exit', id, exitCode: 0 });
-          terminalEvents.emit({ type: 'closed', id });
-          terminalWindow.emit(windowState());
+          plans.delete(token);
         }),
-      onEvent: terminalEvents.on,
-      showWindow: () => act(showTerminalWindow),
-      windowState: () => reply(windowState()),
-      onWindowState: terminalWindow.on,
     },
     settings: {
       get: () => reply(settings),
