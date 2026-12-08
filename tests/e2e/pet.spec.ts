@@ -34,9 +34,10 @@ test('a pet picked in Settings plays in the top bar, changes what it does when c
   await expect(picker.locator('option', { hasText: 'FLICKER' })).toHaveCount(1);
   await picker.selectOption('flicker');
 
-  const pet = header.getByRole('button', { name: /^FLICKER: / });
+  const pet = header.getByRole('button', { name: /^FLICKER is .+\.$/ });
   await expect(pet).toBeVisible();
   await expect(pet.locator('img')).toHaveAttribute('src', /^data:image\/png;base64,/);
+  await expect(pet).toHaveAttribute('title', /^FLICKER is .+\.$/);
   const before = await pet.getAttribute('aria-label');
   await pet.click();
   await expect.poll(() => pet.getAttribute('aria-label')).not.toBe(before);
@@ -59,5 +60,5 @@ test('a pet the owner drops in their pets folder shows up in the picker, with it
   await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Settings' }).click();
 
   await page.getByRole('combobox', { name: 'Pet' }).selectOption('gizmo');
-  await expect(page.locator('header').getByRole('button', { name: 'GIZMO: coding' })).toBeVisible();
+  await expect(page.locator('header').getByRole('button', { name: 'GIZMO is coding.' })).toBeVisible();
 });

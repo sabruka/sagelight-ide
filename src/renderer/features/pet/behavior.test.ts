@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { nextAction } from './behavior';
+import { nextAction, petCaption } from './behavior';
 
 /** A random source that returns these numbers in turn. */
 const rolls =
   (...values: number[]) =>
   () =>
     values.shift() ?? 0;
+
+describe('petCaption', () => {
+  it('says what the pet is doing: "<PETNAME> is <ACTION>."', () => {
+    expect(petCaption('flicker', 'dance')).toBe('FLICKER is dance.');
+    expect(petCaption('slirdy', 'tech_basic')).toBe('SLIRDY is tech basic.');
+  });
+});
 
 describe('nextAction', () => {
   const actions = ['cheer', 'dance', 'default', 'sleeping'];

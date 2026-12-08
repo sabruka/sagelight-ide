@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { PetFrames } from '@shared/domain';
 import { sagelight } from '../../api';
-import { actionLength, FRAME_MS, nextAction } from './behavior';
+import { actionLength, FRAME_MS, nextAction, petCaption } from './behavior';
 
 interface PetProps {
   id: string;
@@ -48,14 +48,13 @@ export function Pet({ id, size }: PetProps) {
   }, []);
 
   const shown = action === null ? undefined : frames?.[action];
-  if (!shown || shown.length === 0) return null;
-  const name = id.toUpperCase();
-  const label = `${name}: ${action}`;
+  if (action === null || !shown || shown.length === 0) return null;
+  const label = petCaption(id, action);
   return (
     <button
       type="button"
       aria-label={label}
-      title={`${label}. Click to change what it does.`}
+      title={label}
       onClick={() => {
         setAction((now) => nextAction(Object.keys(frames ?? {}), now));
         setFrame(0);

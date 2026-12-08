@@ -17,6 +17,10 @@ export function nextAction(actions: readonly string[], current: string | null, r
   return pool[Math.min(pool.length - 1, Math.floor(random() * pool.length))]!;
 }
 
+/** "FLICKER is dance.": what the pet shows on hover. An action's underscores read as spaces. */
+export const petCaption = (pet: string, action: string): string =>
+  `${pet.toUpperCase()} is ${action.replaceAll('_', ' ')}.`;
+
 /** How long the action just picked lasts. */
 export const actionLength = (random = Math.random): number =>
   ACTION_MS.min + Math.floor(random() * (ACTION_MS.max - ACTION_MS.min));
