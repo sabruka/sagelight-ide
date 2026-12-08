@@ -50,8 +50,8 @@ export interface LaunchServiceDeps {
   /** The repos in the given folders (`settings.repoFolders`). */
   repos: (roots: readonly string[]) => LocalRepo[];
   apps: Readonly<Record<TerminalApp, TerminalAppLauncher>>;
-  /** desktop.pickFolder in production. Null when the owner cancels. */
-  pickFolder: (title: string) => Promise<string | null>;
+  /** desktop.pickFolder in production, opened at `startAt` when given. Null when the owner cancels. */
+  pickFolder: (title: string, startAt: string | null) => Promise<string | null>;
   exists: (path: string) => boolean;
   /** The `claude` the terminal app runs: an absolute path, so the owner's shell aliases do not matter. */
   claudeBinary: string;
@@ -133,7 +133,8 @@ export class LaunchService {
   /** Asks for a folder, saves it for the item's project or repo, and opens Claude there. Null if cancelled. */
   async launchElsewhere(token: LaunchToken): Promise<LaunchResult | null> {
     const pending = this.take(token);
-    const picked = await this.deps.pickFolder(`Choose the folder for ${pending.plan.title}`);
+    // Opens where the plan pointed: the right folder is usually a sibling or a child of the wrong one.
+    const picked = await this.deps.pickFolder(`Choose the folder for ${pending.plan.title}`, pending.plan.folder);
     if (picked === null) return null;
     const key = pending.item.workspaceKey;
     // A multi-repo folder saved under the Jira project would become every ticket's fallback there.

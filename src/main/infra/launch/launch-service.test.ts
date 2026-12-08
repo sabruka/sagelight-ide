@@ -114,7 +114,7 @@ function setup(advise: Advise, settings: SettingsPatch = {}, overrides: Partial<
   const herdr = fakeApp('herdr', opened);
   const iterm = fakeApp('iterm', opened, 'iterm-session-1');
   const records = memoryRecords();
-  const picks: string[] = [];
+  const picks: Array<{ title: string; startAt: string | null }> = [];
   let tokens = 0;
   const repos: LocalRepo[] = [
     { folder: web, name: 'web', origin: 'acme/web' },
@@ -128,8 +128,8 @@ function setup(advise: Advise, settings: SettingsPatch = {}, overrides: Partial<
     advisor,
     repos: () => repos,
     apps: { herdr: herdr.app, iterm: iterm.app },
-    pickFolder: async (title) => {
-      picks.push(title);
+    pickFolder: async (title, startAt) => {
+      picks.push({ title, startAt });
       return api;
     },
     exists: existsSync,
@@ -298,10 +298,19 @@ describe('LaunchService.launchElsewhere', () => {
 
     const result = await service.launchElsewhere(plan.token);
 
-    expect(picks).toEqual(['Choose the folder for PLAT-482']);
+    expect(picks).toEqual([{ title: 'Choose the folder for PLAT-482', startAt: web }]);
     expect(result).toEqual({ app: 'herdr', title: 'PLAT-482', folder: '~/git/api' });
     expect(opened[0]?.launch.folder).toBe(api);
     expect(store.get().workspaceMap).toEqual({ PLAT: api });
+  });
+
+  it('opens the picker in the home folder when the plan has no folder', async () => {
+    const { service, picks } = setup(async () => ({ folders: [], why: 'Nothing fits.', prompt: null }));
+    const plan = await service.plan(ticket.id, 'pick-up');
+
+    await service.launchElsewhere(plan.token);
+
+    expect(picks[0]?.startAt).toBeNull();
   });
 
   it('keeps the plan when the owner cancels the picker, so Yes still works', async () => {

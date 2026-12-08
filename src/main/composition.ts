@@ -180,7 +180,7 @@ export function compose(): Composition {
     advisor: new ClaudeLaunchAdvisor(claude),
     repos: (roots) => discoverRepos(roots),
     apps: { iterm: new ItermApp(runners, join(userData, 'launches')), herdr: new HerdrApp(runners) },
-    pickFolder: (title) => desktop.pickFolder(title),
+    pickFolder: (title, startAt) => desktop.pickFolder(title, undefined, startAt ?? undefined),
     exists: existsSync,
     // Resolved once; Finder-launched apps already have the tool folders on PATH (index.ts).
     claudeBinary: findOnPath('claude', process.env.PATH, process.platform) ?? 'claude',
