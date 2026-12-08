@@ -1,4 +1,13 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -133,7 +142,7 @@ function setup(advise: Advise, settings: SettingsPatch = {}, overrides: Partial<
   return { service, store, requests, opened, picks, records, herdr: herdr.state, iterm: iterm.state };
 }
 
-const pickWeb: Advise = async () => ({ folder: web, why: 'The ticket names the web portal.', prompt: null });
+const pickWeb: Advise = async () => ({ folders: [web], why: 'The ticket names the web portal.', prompt: null });
 
 describe('LaunchService.plan', () => {
   it('asks Claude for the repo of a Jira ticket, with no prompt, and plans the owner skill on the key', async () => {
@@ -150,6 +159,7 @@ describe('LaunchService.plan', () => {
       folderLabel: '~/git/web',
       why: 'The ticket names the web portal.',
       app: 'herdr',
+      project: null,
     });
     expect(requests).toEqual([
       expect.objectContaining({ item: ticket, purpose: 'pick-up', wantsPrompt: false, savedFolders: { PLAT: api } }),
@@ -186,7 +196,7 @@ describe('LaunchService.plan', () => {
 
   it("opens a Slack message with Claude's own prompt, which it asked for", async () => {
     const { service, requests, opened } = setup(async () => ({
-      folder: web,
+      folders: [web],
       why: 'The checkout test lives in web.',
       prompt: 'Ravi asked about the flaky checkout e2e test. Find why it fails one run in five.',
     }));
@@ -233,7 +243,7 @@ describe('LaunchService.plan', () => {
     expect(plan.folder).toBe(api);
     expect(plan.why).toBe("Claude couldn't pick a repo: timed out. Using the folder you picked for PLAT before.");
 
-    const unsure = setup(async () => ({ folder: null, why: 'Nothing mentions a repo.', prompt: null }), {
+    const unsure = setup(async () => ({ folders: [], why: 'Nothing mentions a repo.', prompt: null }), {
       workspaceMap: { PLAT: api },
     });
     expect((await unsure.service.plan(ticket.id, 'pick-up')).folder).toBe(api);
@@ -393,5 +403,118 @@ describe('LaunchService.resume', () => {
       'The Claude session for QA PLAT-482 has closed. Press Start again.',
     );
     expect(herdr.focused).toEqual([]);
+  });
+});
+
+describe('LaunchService multi-repo', () => {
+  const spanning: IntakeItem = {
+    ...ticket,
+    id: 'jira:PLAT-500' as ItemId,
+    externalId: 'PLAT-500',
+    title: 'Order totals',
+  };
+  const prIn = (repo: string, number: number, title: string): IntakeItem => ({
+    ...pr,
+    id: `github-pr:${repo}#${number}` as ItemId,
+    externalId: `${repo}#${number}`,
+    title,
+    workspaceKey: repo,
+  });
+  const webPr = prIn('acme/web', 90, 'PLAT-500: show the order total');
+  const apiPr = prIn('acme/api', 12, 'PLAT-500 expose the order total');
+
+  let root: string;
+  beforeEach(() => {
+    root = join(home, 'git', 'multirepo_projects');
+    mkdirSync(root, { recursive: true });
+    for (const [folder, origin] of [
+      [web, 'acme/web'],
+      [api, 'acme/api'],
+    ] as const) {
+      mkdirSync(join(folder, '.git'), { recursive: true });
+      writeFileSync(join(folder, '.git', 'config'), `[remote "origin"]\n\turl = git@github.com:${origin}.git\n`);
+    }
+  });
+
+  const withItems = (...items: IntakeItem[]): Partial<LaunchServiceDeps> => {
+    const byId = new Map(items.map((item) => [item.id, item]));
+    return { items: { get: (id) => byId.get(id) ?? null }, allItems: () => items };
+  };
+  const multi = (overrides: Partial<LaunchServiceDeps> = {}) =>
+    setup(
+      pickWeb,
+      { multiRepoFolder: '~/git/multirepo_projects' },
+      { ...withItems(spanning, webPr, apiPr), ...overrides },
+    );
+
+  it('opens in the project folder that links every repo the ticket’s PRs are in', async () => {
+    mkdirSync(join(root, 'orders'));
+    symlinkSync(web, join(root, 'orders', 'web'));
+    symlinkSync(api, join(root, 'orders', 'api'));
+    const { service } = multi();
+
+    const plan = await service.plan(spanning.id, 'pick-up');
+
+    expect(plan).toMatchObject({
+      folder: join(root, 'orders'),
+      folderLabel: '~/git/multirepo_projects/orders',
+      project: { needed: ['acme/api', 'acme/web'], canCreate: false },
+    });
+  });
+
+  it('offers to create one when none links them all', async () => {
+    const { service } = multi();
+
+    const plan = await service.plan(spanning.id, 'pick-up');
+
+    expect(plan).toMatchObject({ folder: null, project: { needed: ['acme/api', 'acme/web'], canCreate: true } });
+    expect(plan.why).toBe('No project folder links acme/api and acme/web.');
+  });
+
+  it('creates the named folder, linking each clone, and opens Claude there', async () => {
+    const { service, opened } = multi();
+    const plan = await service.plan(spanning.id, 'pick-up');
+
+    const result = await service.createProject(plan.token, 'orders-2');
+
+    const folder = join(root, 'orders-2');
+    expect(readlinkSync(join(folder, 'web'))).toBe(web);
+    expect(readlinkSync(join(folder, 'api'))).toBe(api);
+    expect(opened[0]?.launch.folder).toBe(folder);
+    expect(result).toEqual({ app: 'herdr', title: 'PLAT-500', folder: '~/git/multirepo_projects/orders-2' });
+  });
+
+  it('refuses to create one when a needed repo has no clone, and makes nothing', async () => {
+    const { service } = multi({ repos: () => [{ folder: web, name: 'web', origin: 'acme/web' }] });
+    const plan = await service.plan(spanning.id, 'pick-up');
+
+    await expect(service.createProject(plan.token, 'orders')).rejects.toThrow("acme/api isn't cloned under ~/git.");
+    expect(existsSync(join(root, 'orders'))).toBe(false);
+  });
+
+  it('counts the repos Claude picks too', async () => {
+    const { service } = setup(
+      async () => ({ folders: [web, api], why: 'Both halves.', prompt: null }),
+      {},
+      withItems(spanning),
+    );
+    expect((await service.plan(spanning.id, 'pick-up')).project).toEqual({
+      needed: ['acme/api', 'acme/web'],
+      canCreate: true,
+    });
+  });
+
+  it('keeps the single-repo plan when only one repo is needed', async () => {
+    const { service } = setup(pickWeb, {}, withItems(spanning, webPr));
+    expect(await service.plan(spanning.id, 'pick-up')).toMatchObject({ folder: web, project: null });
+  });
+
+  it('does not save a folder picked by hand for a multi-repo ticket', async () => {
+    const { service, store } = multi();
+    const plan = await service.plan(spanning.id, 'pick-up');
+
+    await service.launchElsewhere(plan.token);
+
+    expect(store.get().workspaceMap).toEqual({});
   });
 });

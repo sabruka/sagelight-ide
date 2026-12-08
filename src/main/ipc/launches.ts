@@ -12,6 +12,8 @@ const tokenSchema = z
   .string()
   .min(1)
   .transform((token) => token as LaunchToken);
+/** The name is checked again where the folder is made (project-folders.ts); this keeps junk out early. */
+const createProjectSchema = z.object({ token: tokenSchema, name: z.string().trim().min(1).max(100) });
 
 export function registerLaunchesIpc({ launches }: { launches: LaunchService }): void {
   ipcMain.handle(IPC.launches.plan, (_event, input: unknown) => {
@@ -22,6 +24,10 @@ export function registerLaunchesIpc({ launches }: { launches: LaunchService }): 
   ipcMain.handle(IPC.launches.launchElsewhere, (_event, token: unknown) =>
     launches.launchElsewhere(tokenSchema.parse(token)),
   );
+  ipcMain.handle(IPC.launches.createProject, (_event, input: unknown) => {
+    const { token, name } = createProjectSchema.parse(input);
+    return launches.createProject(token, name);
+  });
   ipcMain.handle(IPC.launches.discard, (_event, token: unknown) => launches.discard(tokenSchema.parse(token)));
   ipcMain.handle(IPC.launches.sessions, () => launches.sessions());
   ipcMain.handle(IPC.launches.resume, (_event, input: unknown) => {

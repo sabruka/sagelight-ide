@@ -31,6 +31,7 @@ describe('PersistentSettingsStore', () => {
       pickUpSkill: '/personal_scripts:pick-up-ticket',
       qaPrompt: expect.stringMatching(/^QA <TICKET> using the description/),
       repoFolders: ['~/git', '~/src', '~/git_personal'],
+      multiRepoFolder: '~/git/multirepo_projects',
     });
   });
 
@@ -172,6 +173,7 @@ describe('PersistentSettingsStore', () => {
       qaPrompt: _qa,
       repoFolders: _folders,
       prRequestChannel: _channel,
+      multiRepoFolder: _multi,
       ...older
     } = DEFAULT_SETTINGS;
     const kv = mapStore({ settings: { ...older, workspaceMap: { PLAT: '/tmp/src' } } });
@@ -219,6 +221,7 @@ describe('PersistentSettingsStore', () => {
       ...kept
     } = stored;
     const start = {
+      multiRepoFolder: '~/git/multirepo_projects',
       prRequestChannel: '',
       terminalApp: 'herdr',
       pickUpSkill: '/personal_scripts:pick-up-ticket',

@@ -6,7 +6,9 @@ const SUMMARY_CHARS = 2_000;
 const MAX_PROMPT_CHARS = 4_000;
 
 const outputSchema = z.object({
-  folder: z.string().min(1).nullable().describe("One repo's folder, copied unchanged from the list, or null"),
+  folders: z
+    .array(z.string().min(1))
+    .describe("The repos' folders, copied unchanged from the list: one, several when the work spans repos, or none"),
   why: z.string().min(1).describe('One short sentence naming the deciding fact'),
   prompt: z.string().nullable().describe('The opening prompt when one was asked for, else null'),
 });
@@ -58,11 +60,15 @@ export class ClaudeLaunchAdvisor implements LaunchAdvisor {
       },
       outputSchema,
     );
-    const known = request.repos.some((repo) => repo.folder === output.folder);
+    const listed = new Set(request.repos.map((repo) => repo.folder));
+    const folders = [...new Set(output.folders)].filter((folder) => listed.has(folder));
     const written = output.prompt?.trim() ?? '';
     return {
-      folder: known ? output.folder : null,
-      why: known || output.folder === null ? output.why : `Claude named a folder that isn't in the repo list.`,
+      folders,
+      why:
+        folders.length > 0 || output.folders.length === 0
+          ? output.why
+          : `Claude named a folder that isn't in the repo list.`,
       prompt: request.wantsPrompt && written !== '' ? written.slice(0, MAX_PROMPT_CHARS) : null,
     };
   }

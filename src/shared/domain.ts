@@ -173,6 +173,11 @@ export interface LaunchPlan {
   /** Why this folder, or why none: one line. */
   why: string;
   app: TerminalApp;
+  /**
+   * Set when the item needs 2+ repos (`owner/repo`, sorted): `folder` is the multi-repo project folder linking them
+   * all, or null with `canCreate` when none does yet.
+   */
+  project: { needed: string[]; canCreate: boolean } | null;
 }
 
 export interface LaunchResult {
@@ -222,6 +227,8 @@ export interface AppSettings {
   pickUpSkill: string;
   /** What QA asks Claude on a ticket that is In QA. `<TICKET>` stands for the key. */
   qaPrompt: string;
+  /** Where multi-repo project folders live (`~` allowed): one folder per project, a symlink per repo. */
+  multiRepoFolder: string;
   /** The Slack channel (name or id) Mark Ready for Review posts the PR to; '' posts nothing. */
   prRequestChannel: string;
   /** Folders holding the owner's clones (`~` allowed). Start looks one level down for the repo that fits an item. */
