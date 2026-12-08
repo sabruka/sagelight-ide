@@ -27,7 +27,9 @@ multi-repo Start, Slack certainty with a Pinned group, and the "> " prompt bar.
 - Settings: `prRequestChannel` (label "Primary PR request channel", Settings → GitHub, default `''`);
   `multiRepoFolder` (Settings → Start, default `~/git/multirepo_projects`).
 - Slack post text: `<PR url|PR title>`, title escaped for Slack mrkdwn (`&` → `&amp;`, `<` → `&lt;`, `>` → `&gt;`).
-- Certainty: 0–100; under 50 dropped; 80 or more goes to Pinned.
+- Certainty: 0–100; the scout omits under 25; Intake shows a Slack item only when certainty > `slackCertaintyThreshold`
+  ("Slack confidence threshold", Settings → Slack, default 50; items without certainty always show); 80 or more goes
+  to Pinned.
 - Commit at the end of each task on `main` with a conventional message; no `Co-Authored-By` line; never push unless the
   owner asks.
 - Prose (comments, UI copy, docs) follows the repo's style: short, active, no filler.
@@ -415,12 +417,15 @@ multi-repo Start, Slack certainty with a Pinned group, and the "> " prompt bar.
 
 **Interfaces:**
 - Message schema gains `certainty: z.number().int().min(0).max(100)` and `certaintyReason: z.string().min(1)`;
-  `MIN_CERTAINTY = 50` drops below it before `wanted`; `MAX_TURNS` becomes 80.
+  `MIN_REPORTED_CERTAINTY = 25` drops below it before `wanted`; `MAX_TURNS` becomes 80.
+- Produces: `AppSettings.slackCertaintyThreshold: number` (int 0–100, default 50) in `src/shared/domain.ts`,
+  `defaults.ts` and the settings store schema.
 - The prompt adds threads the owner has posted in and the anchor table from spec §6.5.
 
-- [ ] **Step 1: Write failing tests:** a fake run returning messages at 100, 95, 49 → items for 100 and 95 only, each
+- [ ] **Step 1: Write failing tests:** a fake run returning messages at 100, 95, 24 → items for 100 and 95 only, each
   with `certainty` and `certaintyReason` in metadata; the prompt contains `threads the owner has posted in` and the
-  anchor lines; existing review-channel filter tests still pass.
+  anchor lines; existing review-channel filter tests still pass. Settings: `slackCertaintyThreshold` defaults to 50,
+  persists 70, rejects 101 and 2.5.
 - [ ] **Step 2: Run** `npx vitest run src/main/infra/claude/claude-sources.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run.** Expected: PASS.
@@ -442,10 +447,15 @@ multi-repo Start, Slack certainty with a Pinned group, and the "> " prompt bar.
   `IntakeEntry.addedAt` does not exist until Task 13; read it as `(entry as { addedAt?: IsoDate | null }).addedAt` here
   and type it properly in Task 13.
 - Badge: Slack rows show `95%` (tone good at 80+, neutral below) in a `HoverCard` holding `certaintyReason`.
+- Produces in `focus.ts` (or wherever source filters apply): `belowThreshold(entry, threshold): boolean`, true for a
+  Slack item whose `certainty <= threshold`; such entries leave the list before grouping, sets and counts.
+- Settings → Slack: a number field "Slack confidence threshold", description "Intake shows Slack messages above this
+  confidence (0–100)."
 
 - [ ] **Step 1: Write failing tests:** `focusGroups` with Slack items at 100, 85, 79 and no focus → groups
   `['pinned', 'rest']`, pinned `[100, 85]`; with the Features focus → `['pinned','features','rest']`; e2e: seeded
-  Slack item at 95 sits under a `Pinned` header at the top and shows `95%`.
+  Slack item at 95 sits under a `Pinned` header at the top and shows `95%`; `belowThreshold` at 50 hides 50 and keeps
+  51 and an item with no certainty; e2e: setting the threshold to 96 hides the 95% row without a refresh.
 - [ ] **Step 2: Run** `npx vitest run src/renderer/features/intake/focus.test.ts` and the e2e spec. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** them and the full checks; re-shoot `intake`.
