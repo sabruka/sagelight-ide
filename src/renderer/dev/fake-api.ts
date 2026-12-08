@@ -383,6 +383,10 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
         return { app: settings.terminalApp, title: purpose === 'qa' ? `QA ${item.externalId}` : item.externalId };
       },
     },
+    pets: {
+      list: () => reply({ folder: '~/Library/Application Support/Sagelight/pets', pets: [] }),
+      frames: () => reply({}),
+    },
     settings: {
       get: () => reply(settings),
       update: async (patch) => {

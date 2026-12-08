@@ -10,7 +10,9 @@ import { registerSettingsIpc } from './ipc/settings';
 import { execFileText } from './infra/github/exec';
 import { PersistentSettingsStore } from './infra/settings/persistent-settings-store';
 import { checkPrerequisites } from './infra/settings/prerequisites';
-import { claudeExecutablePath, bundledAgentsDir } from './paths';
+import { claudeExecutablePath, bundledAgentsDir, bundledPetsDir } from './paths';
+import { PetLibrary } from './infra/pets/pet-library';
+import { registerPetsIpc } from './ipc/pets';
 import { FsAgentCatalog } from './infra/agents/fs-agent-catalog';
 import { join } from 'node:path';
 import { IPC } from '@shared/ipc';
@@ -39,7 +41,7 @@ import { ClaudeIntakeAssistant } from './infra/claude/claude-intake-assistant';
 import { registerAssistantIpc } from './ipc/assistant';
 import { AssistantDesk } from './ipc/assistant-desk';
 import { randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { SLACK_SHOWN, type LaunchToken } from '@shared/domain';
 import { ClaudeLaunchAdvisor } from './infra/claude/claude-launch-advisor';
@@ -66,6 +68,12 @@ export function compose(): Composition {
     settings,
     checkPrerequisites: () => checkPrerequisites({ exec: execFileText, bundledClaude: claudeExecutablePath }),
   });
+
+  // ======================================================================== pets
+  // The owner's own folder, made up front so they can find it: pets and actions dropped in there show up as they land.
+  const petsFolder = join(app.getPath('userData'), 'pets');
+  mkdirSync(petsFolder, { recursive: true });
+  registerPetsIpc({ library: new PetLibrary([bundledPetsDir(), petsFolder]), folder: petsFolder });
 
   // ======================================================================== agents
   const agentCatalog: AgentCatalog = new FsAgentCatalog(bundledAgentsDir());

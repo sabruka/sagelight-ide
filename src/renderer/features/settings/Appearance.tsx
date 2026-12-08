@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { THEME_IDS, type AppSettings, type ItemKind, type ThemeId } from '@shared/domain';
+import { useEffect, useState } from 'react';
+import { THEME_IDS, type AppSettings, type ItemKind, type PetSummary, type ThemeId } from '@shared/domain';
 import { sagelight } from '../../api';
 import { useCurrentTheme } from '../../theme/current-theme';
 import { THEMES } from '../../theme/themes';
@@ -7,16 +7,17 @@ import { Icon } from '../../ui/Icon';
 import { errorMessage } from '../../ui/remote';
 import { TONE_BADGE, type Tone } from '../../ui/tone';
 import { KIND_PRESENTATION } from '../intake/presentation';
-import { Section } from './fields';
+import { useCurrentPet } from '../pet/current-pet';
+import { Field, inputClass, Section } from './fields';
 
 /** A card per theme. Picking one saves it, and the app switches when the save succeeds. */
 export function Appearance({ onSaved }: { onSaved: (settings: AppSettings) => void }) {
   const current = useCurrentTheme();
   const [error, setError] = useState<string | null>(null);
 
-  const choose = async (theme: ThemeId) => {
+  const save = async (patch: { theme: ThemeId } | { pet: string | null }) => {
     try {
-      onSaved(await sagelight.settings.update({ theme }));
+      onSaved(await sagelight.settings.update(patch));
       setError(null);
     } catch (failure) {
       setError(errorMessage(failure));
@@ -35,7 +36,7 @@ export function Appearance({ onSaved }: { onSaved: (settings: AppSettings) => vo
               role="radio"
               aria-checked={checked}
               aria-label={THEMES[id].label}
-              onClick={() => void choose(id)}
+              onClick={() => void save({ theme: id })}
               className={`grid gap-1.5 rounded-md p-2 text-left ring-inset transition-colors ${
                 checked ? 'bg-raised ring-2 ring-accent-500' : 'ring-1 ring-line-soft hover:bg-hover'
               }`}
@@ -50,7 +51,43 @@ export function Appearance({ onSaved }: { onSaved: (settings: AppSettings) => vo
           );
         })}
       </div>
+      <PetPicker onPick={(pet) => void save({ pet })} />
     </Section>
+  );
+}
+
+/** Every VPet found, read when Settings opens; picking one shows it in the top bar. */
+function PetPicker({ onPick }: { onPick: (pet: string | null) => void }) {
+  const current = useCurrentPet();
+  const [found, setFound] = useState<{ folder: string; pets: PetSummary[] } | null>(null);
+  useEffect(() => {
+    sagelight.pets.list().then(setFound, () => setFound({ folder: '', pets: [] }));
+  }, []);
+  const known = found?.pets.some((pet) => pet.id === current) ?? true;
+  return (
+    <Field
+      label="Pet"
+      description={
+        found?.folder
+          ? `A VPet in the top bar, doing something new every few seconds. Add your own pets and actions as <VPET>_<ACTION>_<FRAME>.png files in ${found.folder}.`
+          : 'A VPet in the top bar, doing something new every few seconds.'
+      }
+    >
+      <select
+        aria-label="Pet"
+        value={current ?? ''}
+        onChange={(event) => onPick(event.target.value === '' ? null : event.target.value)}
+        className={`${inputClass} w-64 pr-1`}
+      >
+        <option value="">None</option>
+        {found?.pets.map((pet) => (
+          <option key={pet.id} value={pet.id}>
+            {pet.name}
+          </option>
+        ))}
+        {!known && current && <option value={current}>{current.toUpperCase()} (missing)</option>}
+      </select>
+    </Field>
   );
 }
 

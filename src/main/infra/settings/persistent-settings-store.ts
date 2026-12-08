@@ -81,6 +81,13 @@ const fields = {
   support: z.object({ channels: names }),
   onCall: z.object({ channels: names, teams: names }),
   ignoredReviewers: names,
+  /** A pet's id: the `<VPET>` of its frame files, which has no `_`. */
+  pet: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[^_\s/\\]{1,64}$/, 'A pet id has no spaces, slashes or underscores.')
+    .nullable(),
 };
 
 /** What the renderer may send to `settings.update`. */
@@ -107,6 +114,7 @@ const storedSchema = z.object({
   support: fields.support.catch({ channels: [...DEFAULT_SETTINGS.support.channels] }),
   onCall: fields.onCall.catch({ channels: [...DEFAULT_SETTINGS.onCall.channels], teams: [] }),
   ignoredReviewers: fields.ignoredReviewers.catch([...DEFAULT_SETTINGS.ignoredReviewers]),
+  pet: fields.pet.catch(DEFAULT_SETTINGS.pet),
 });
 
 type StoredSettings = Omit<AppSettings, 'hasApiKey'>;
