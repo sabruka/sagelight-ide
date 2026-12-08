@@ -62,6 +62,40 @@ describe('SdkClaudeRunner', () => {
     expect(sdk.calls[0]?.strictMcpConfig).toBeUndefined();
   });
 
+  it('without a gate, registers no hooks', async () => {
+    const sdk = fakeQuery(success);
+    await new SdkClaudeRunner({ settings: noKey, query: sdk }).runStructured(query());
+    expect(sdk.calls[0]?.hooks).toBeUndefined();
+  });
+
+  it('with a gate, denies before any permission rule an unlisted tool or a call the gate refuses', async () => {
+    const sdk = fakeQuery(success);
+    const gate = (_tool: string, input: Record<string, unknown>) => input.text === 'ok';
+    await new SdkClaudeRunner({ settings: noKey, query: sdk }).runStructured(
+      query({ allowedTools: ['mcp__x__send'], canUseTool: gate }),
+    );
+
+    const options = sdk.calls[0]!;
+    expect(options).toMatchObject({ permissionMode: 'dontAsk', allowedTools: ['mcp__x__send'] });
+    const [matcher] = options.hooks?.PreToolUse ?? [];
+    expect(matcher?.onFailure).toBe('block');
+    const decide = async (tool_name: string, tool_input: unknown) => {
+      const output = await matcher!.hooks[0]!(
+        { hook_event_name: 'PreToolUse', tool_name, tool_input, tool_use_id: 't1' } as never,
+        't1',
+        { signal: new AbortController().signal },
+      );
+      return 'hookSpecificOutput' in output ? output.hookSpecificOutput : undefined;
+    };
+    expect(await decide('mcp__x__send', { text: 'ok' })).toBeUndefined();
+    expect(await decide('mcp__x__send', { text: 'something else' })).toEqual({
+      hookEventName: 'PreToolUse',
+      permissionDecision: 'deny',
+      permissionDecisionReason: 'Not allowed by Sagelight.',
+    });
+    expect(await decide('mcp__x__other', { text: 'ok' })).toMatchObject({ permissionDecision: 'deny' });
+  });
+
   it('loads no MCP servers when the query allows no tools', async () => {
     const sdk = fakeQuery(success);
 

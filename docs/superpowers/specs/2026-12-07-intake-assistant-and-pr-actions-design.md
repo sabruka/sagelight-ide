@@ -91,8 +91,7 @@ PR rows get the primary split button tickets have: the label with its icon after
 - **Close** keeps today's rule: only the owner's own PRs (main refuses others).
 - **Mark Ready for Review** opens an inline confirm: "Mark acme/web#88 ready for review and post it to
   #pr-requests?" Confirm runs `gh pr ready <url>`, then posts to the **Primary PR request channel**
-  (`settings.prRequestChannel`, a channel name or id, Settings → GitHub). The post is the PR title as a Slack link to the
-  PR: `<https://github.com/acme/web/pull/88|Debounce the search box>` (owner).
+  (`settings.prRequestChannel`, a channel name or id, Settings → GitHub). The post is the PR title as a link to the PR (owner). The Slack connector's send tool takes standard markdown, so the text is `[Debounce the search box](https://github.com/acme/web/pull/88)` (builder's call, found 2026-12-07 from the tool's own description; Slack's `<url|title>` would likely post as raw text).
   - The post goes through a new `pr-announcer` agent whose only tools are channel lookup and send-message; main builds
     the exact text and the agent must send it verbatim. Main validates the channel setting and the PR URL first.
   - With no channel set, the confirm reads "Mark acme/web#88 ready for review? (No PR request channel set, so nothing
@@ -100,8 +99,7 @@ PR rows get the primary split button tickets have: the label with its icon after
   - When `gh pr ready` succeeds and the post fails, the row says "Marked ready, but couldn't post to #pr-requests: …"
     with **Retry post** (builder's call).
   - A free GitHub refresh follows, as after a merge.
-  - No live test of the post for now (owner): nothing yet confirms the connector keeps `<url|title>` as a link rather
-    than escaping it. The first real Mark Ready is that check; the decision log records the result.
+  - No live test of the post for now (owner): nothing yet confirms the connector turns the markdown link into a Slack link. The first real Mark Ready is that check; the decision log records the result.
 - Ticket rows keep Merge PR for an approved, mergeable linked PR (§6.8 of the main design).
 
 ### 6.3 Related sets

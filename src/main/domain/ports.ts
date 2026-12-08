@@ -143,6 +143,11 @@ export interface StructuredQuery {
   /** JSON Schema the final answer must satisfy. */
   schema: Record<string, unknown>;
   subagents?: readonly AgentDefinition[];
+  /**
+   * When set, every tool call must also pass this check, or it is denied before any permission rule (the owner's own
+   * allow rules included) can let it through. For runs that write, such as posting to Slack.
+   */
+  canUseTool?: (toolName: string, input: Record<string, unknown>) => boolean;
   maxTurns: number;
   signal: AbortSignal;
 }

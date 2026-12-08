@@ -32,6 +32,7 @@ import { SqliteItemStateStore } from './infra/sqlite/sqlite-item-state-store';
 import { registerFeedbackIpc } from './ipc/feedback';
 import { registerItemStateIpc } from './ipc/itemState';
 import { registerPullRequestsIpc } from './ipc/pullRequests';
+import { ClaudePrAnnouncer } from './infra/claude/claude-pr-announcer';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -124,10 +125,7 @@ export function compose(): Composition {
   registerPullRequestsIpc({
     items: itemLookup,
     actions: new GhPullRequestActions(),
-    // Replaced by the Slack connector's announcer in Task 4 of the 2026-12-07 plan.
-    announcer: {
-      announce: () => Promise.reject(new Error('Posting to Slack is not set up yet.')),
-    },
+    announcer: new ClaudePrAnnouncer(claude),
     channel: () => settings.get().prRequestChannel,
     changed: () => {
       intake

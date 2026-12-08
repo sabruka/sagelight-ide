@@ -48,11 +48,14 @@ export function announceablePullRequest(item: IntakeItem): PullRequest {
   return pr;
 }
 
-/** Slack mrkdwn: these three must be escaped in text; nothing else is special inside a link label. */
-const escapeSlack = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+/** Backslashes and brackets, escaped so a title cannot end its markdown link early. */
+const escapeLinkText = (text: string): string => text.replace(/[\\[\]]/g, (char) => `\\${char}`);
 
-/** The Slack post for a ready PR: its title as a link to it, `<url|title>`. */
-export const prAnnouncement = (pr: PullRequest): string => `<${pr.url}|${escapeSlack(pr.title)}>`;
+/**
+ * The Slack post for a ready PR: its title as a link to it. The Slack connector's send tool takes standard markdown,
+ * so the link is `[title](url)`, not Slack's own `<url|title>`.
+ */
+export const prAnnouncement = (pr: PullRequest): string => `[${escapeLinkText(pr.title)}](${pr.url})`;
 
 /** A Slack channel name (lowercase, as Slack stores it) or a channel id. */
 export const CHANNEL = /^(#?[a-z0-9][a-z0-9._-]{0,79}|[CG][A-Z0-9]{6,})$/;

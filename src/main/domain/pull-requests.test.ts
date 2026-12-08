@@ -51,10 +51,15 @@ const draft = makeItem('github-pr', 'acme/web#88', {
 });
 
 describe('prAnnouncement', () => {
-  it('links the PR title to the PR, escaped for Slack', () => {
+  it('links the PR title to the PR in markdown, which the Slack connector posts as a link', () => {
     expect(prAnnouncement(readyablePullRequest(draft))).toBe(
-      '<https://github.com/acme/web/pull/88|Fix &lt;b&gt; &amp; "quotes">',
+      '[Fix <b> & "quotes"](https://github.com/acme/web/pull/88)',
     );
+  });
+
+  it('escapes brackets and backslashes in the title so it cannot end the link early', () => {
+    const tricky = readyablePullRequest({ ...draft, title: 'Fix [x](y) \\ z' });
+    expect(prAnnouncement(tricky)).toBe('[Fix \\[x\\](y) \\\\ z](https://github.com/acme/web/pull/88)');
   });
 });
 
