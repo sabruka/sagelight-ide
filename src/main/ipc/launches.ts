@@ -1,13 +1,13 @@
 import { ipcMain } from 'electron';
 import { z } from 'zod';
-import { HANDOFF_KINDS, type LaunchToken } from '@shared/domain';
+import { LAUNCH_PURPOSES, type LaunchToken } from '@shared/domain';
 import { IPC } from '@shared/ipc';
 import { itemIdSchema } from '../domain/schemas';
 import type { LaunchService } from '../infra/launch/launch-service';
 
 // The renderer is a trust boundary: it names an item and a purpose, or hands back a token. Nothing it sends reaches
 // Claude's prompt.
-const planSchema = z.object({ itemId: itemIdSchema, purpose: z.enum(['pick-up', ...HANDOFF_KINDS]) });
+const planSchema = z.object({ itemId: itemIdSchema, purpose: z.enum(LAUNCH_PURPOSES) });
 const tokenSchema = z
   .string()
   .min(1)
@@ -23,4 +23,9 @@ export function registerLaunchesIpc({ launches }: { launches: LaunchService }): 
     launches.launchElsewhere(tokenSchema.parse(token)),
   );
   ipcMain.handle(IPC.launches.discard, (_event, token: unknown) => launches.discard(tokenSchema.parse(token)));
+  ipcMain.handle(IPC.launches.sessions, () => launches.sessions());
+  ipcMain.handle(IPC.launches.resume, (_event, input: unknown) => {
+    const { itemId, purpose } = planSchema.parse(input);
+    return launches.resume(itemId, purpose);
+  });
 }

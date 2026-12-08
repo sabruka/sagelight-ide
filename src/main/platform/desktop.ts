@@ -64,12 +64,26 @@ export const desktop = {
       record({ type: 'terminalApp', file, args });
       return '';
     }
-    try {
-      const { stdout } = await promisify(execFile)(file, [...args], { timeout: 30_000 });
-      return stdout;
-    } catch (error) {
-      const detail = (error as { stderr?: string }).stderr?.trim();
-      throw Object.assign(new Error(detail || String(error)), { code: (error as { code?: unknown }).code });
-    }
+    return runCommand(file, args);
+  },
+
+  /**
+   * Runs a read-only query of a terminal app: `herdr-app ls`, `ps`, or `osascript` listing iTerm's sessions. Background
+   * mode runs it too, so tests can answer it with a fake on PATH, except osascript, which answers ''.
+   */
+  async queryTerminalApp(file: string, args: readonly string[]): Promise<string> {
+    if (isBackground() && file === 'osascript') return '';
+    return runCommand(file, args);
   },
 };
+
+/** Resolves with stdout; rejects with stderr as the message and the spawn error code. */
+async function runCommand(file: string, args: readonly string[]): Promise<string> {
+  try {
+    const { stdout } = await promisify(execFile)(file, [...args], { timeout: 30_000 });
+    return stdout;
+  } catch (error) {
+    const detail = (error as { stderr?: string }).stderr?.trim();
+    throw Object.assign(new Error(detail || String(error)), { code: (error as { code?: unknown }).code });
+  }
+}

@@ -1,29 +1,42 @@
-// Start and the hand-offs: find the repo for an item, let the owner confirm it, then open Claude in their terminal app.
-// The terminal app owns the session from there on.
+// Start and QA: find the repo for an item, let the owner confirm it, then open Claude in their worker app. The worker
+// app owns the session from there on; Sagelight only asks whether it is still open, for Resume.
 
-import type {
-  IntakeItem,
-  ItemId,
-  LaunchPlan,
-  LaunchPurpose,
-  LaunchResult,
-  LaunchToken,
-  TerminalApp,
+import {
+  LAUNCH_PURPOSES,
+  type IntakeItem,
+  type ItemId,
+  type LaunchPlan,
+  type LaunchPurpose,
+  type LaunchResult,
+  type LaunchToken,
+  type OpenSessions,
+  type ResumeResult,
+  type TerminalApp,
 } from '@shared/domain';
 import { JIRA_KEY } from '../../domain/metadata';
 import type { ItemLookup, LaunchAdvice, LaunchAdvisor, LocalRepo, SettingsStore } from '../../domain/ports';
-import { briefPrompt, purposeLabel, renderBrief, writeBrief } from './briefs';
+import { briefPrompt, renderBrief, writeBrief } from './briefs';
 import { CLAUDE_FLAGS } from './claude-flags';
+import type { LaunchRecords } from './launch-records';
 import { tildify } from './repos';
-import type { TerminalAppLauncher } from './terminal-apps';
+import type { SessionProbe, TerminalAppLauncher } from './terminal-apps';
 
-/** Start covers Jira tickets (the owner's skill) and Slack messages (Claude's prompt); Investigate covers Jira. */
+/** Start covers Jira tickets (the owner's skill) and Slack messages (Claude's prompt); QA covers Jira. */
 export function offersLaunch(item: Pick<IntakeItem, 'kind'>, purpose: LaunchPurpose): boolean {
   return purpose === 'pick-up' ? item.kind === 'jira' || item.kind === 'slack' : item.kind === 'jira';
 }
 
+const PURPOSE_LABEL: Record<LaunchPurpose, string> = { 'pick-up': 'Start', qa: 'QA' };
+
+/** Where QA's prompt names the ticket. */
+export const TICKET_PLACEHOLDER = '<TICKET>';
+
 export interface LaunchServiceDeps {
   items: ItemLookup;
+  /** Every item in Intake: the ones Resume looks for sessions of. */
+  allItems: () => readonly IntakeItem[];
+  /** The handles worker apps returned at launch. */
+  records: LaunchRecords;
   settings: Pick<SettingsStore, 'get' | 'update'>;
   advisor: LaunchAdvisor;
   /** The repos in the given folders (`settings.repoFolders`). */
@@ -53,10 +66,13 @@ const ADVICE_TIMEOUT_MS = 90_000;
 
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-function launchTitle(item: IntakeItem, purpose: LaunchPurpose): string {
-  if (purpose !== 'pick-up') return `${purposeLabel(purpose)}: ${item.title}`;
+/** The tab or Space name. Herdr finds the session again by it, so it stays the same for an item and purpose. */
+export function launchTitle(item: IntakeItem, purpose: LaunchPurpose): string {
+  if (purpose === 'qa') return `QA ${item.externalId}`;
   return item.kind === 'jira' ? item.externalId : item.title;
 }
+
+const probeKey = (itemId: ItemId, purpose: LaunchPurpose): string => `${purpose} ${itemId}`;
 
 export class LaunchService {
   private readonly pending = new Map<LaunchToken, Pending>();
@@ -67,17 +83,20 @@ export class LaunchService {
   async plan(itemId: ItemId, purpose: LaunchPurpose): Promise<LaunchPlan> {
     const item = this.deps.items.get(itemId);
     if (!item) throw new Error(`That item is no longer in Intake.`);
-    if (!offersLaunch(item, purpose)) throw new Error(`${purposeLabel(purpose)} doesn't work on ${item.kind} items.`);
-    const skill = purpose === 'pick-up' && item.kind === 'jira';
+    if (!offersLaunch(item, purpose)) throw new Error(`${PURPOSE_LABEL[purpose]} doesn't work on ${item.kind} items.`);
+    const ticket = item.kind === 'jira';
     // The key lands in Claude's prompt, so it must be a bare Jira key and nothing more.
-    if (skill && !JIRA_KEY.test(item.externalId)) throw new Error(`not a Jira key: ${item.externalId}`);
+    if (ticket && !JIRA_KEY.test(item.externalId)) throw new Error(`not a Jira key: ${item.externalId}`);
 
     const settings = this.deps.settings.get();
     const token = this.deps.newToken();
-    const advice = await this.advise(item, purpose, !skill);
-    const prompt = skill
-      ? `${settings.pickUpSkill} ${item.externalId}`
-      : (advice.prompt ?? briefPrompt(writeBrief(this.deps.briefsDir, token, renderBrief(item, purpose))));
+    const advice = await this.advise(item, purpose, !ticket);
+    const prompt =
+      purpose === 'qa'
+        ? settings.qaPrompt.replaceAll(TICKET_PLACEHOLDER, item.externalId)
+        : ticket
+          ? `${settings.pickUpSkill} ${item.externalId}`
+          : (advice.prompt ?? briefPrompt(writeBrief(this.deps.briefsDir, token, renderBrief(item))));
     const plan: LaunchPlan = {
       token,
       itemId,
@@ -116,6 +135,42 @@ export class LaunchService {
     this.pending.delete(token);
   }
 
+  /** The Claude sessions still open in the worker app, for every item and purpose Sagelight could have opened. */
+  async sessions(): Promise<OpenSessions> {
+    const app = this.deps.settings.get().terminalApp;
+    const wanted = this.deps.allItems().flatMap((item) =>
+      LAUNCH_PURPOSES.filter((purpose) => offersLaunch(item, purpose)).map((purpose) => ({
+        itemId: item.id,
+        purpose,
+        probe: this.probe(app, item, purpose),
+      })),
+    );
+    const found = await this.deps.apps[app].findSessions(wanted.map(({ probe }) => probe));
+    const open: Record<ItemId, LaunchPurpose[]> = {};
+    for (const { itemId, purpose, probe } of wanted) if (found.has(probe.key)) (open[itemId] ??= []).push(purpose);
+    return open;
+  }
+
+  /** Brings the worker app to the front on the item's open session. */
+  async resume(itemId: ItemId, purpose: LaunchPurpose): Promise<ResumeResult> {
+    const item = this.deps.items.get(itemId);
+    if (!item) throw new Error(`That item is no longer in Intake.`);
+    const app = this.deps.settings.get().terminalApp;
+    const probe = this.probe(app, item, purpose);
+    const handle = (await this.deps.apps[app].findSessions([probe])).get(probe.key);
+    if (handle === undefined) throw new Error(`The Claude session for ${probe.title} has closed. Press Start again.`);
+    await this.deps.apps[app].focus(handle);
+    return { app, title: probe.title };
+  }
+
+  private probe(app: TerminalApp, item: IntakeItem, purpose: LaunchPurpose): SessionProbe {
+    const handles = this.deps.records
+      .all()
+      .filter((record) => record.app === app && record.itemId === item.id && record.purpose === purpose)
+      .map((record) => record.handle);
+    return { key: probeKey(item.id, purpose), title: launchTitle(item, purpose), handles };
+  }
+
   /**
    * Claude picks among the owner's repos, with the folders they picked before as hints. When it cannot run, or finds
    * nothing, the folder saved for the item's project or repo stands in.
@@ -148,8 +203,11 @@ export class LaunchService {
   private async open({ plan, prompt }: Pending, folder: string): Promise<LaunchResult> {
     if (!this.deps.exists(folder)) throw new Error(`${tildify(folder, this.deps.home)} doesn't exist.`);
     const argv = [this.deps.claudeBinary, ...CLAUDE_FLAGS[plan.purpose], '--', prompt];
-    await this.deps.apps[plan.app].open({ token: plan.token, title: plan.title, folder, argv });
+    const handle = await this.deps.apps[plan.app].open({ token: plan.token, title: plan.title, folder, argv });
     this.pending.delete(plan.token);
+    if (handle !== null) {
+      this.deps.records.add({ itemId: plan.itemId, purpose: plan.purpose, app: plan.app, handle });
+    }
     return { app: plan.app, title: plan.title, folder: tildify(folder, this.deps.home) };
   }
 

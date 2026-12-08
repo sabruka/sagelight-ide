@@ -80,6 +80,40 @@ export function TextField({ label, value, onCommit, className = '', ...rest }: T
   );
 }
 
+/** The Claude models Settings offers, newest family first. */
+export const CLAUDE_MODELS = [
+  { id: 'claude-fable-5-2', label: 'Fable 5.2' },
+  { id: 'claude-opus-5-5', label: 'Opus 5.5' },
+  { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' },
+  { id: 'claude-haiku-5-5', label: 'Haiku 5.5' },
+] as const;
+
+interface ModelSelectProps {
+  label: string;
+  value: string;
+  onChange: (model: string) => void;
+}
+
+/** A Claude model picker. A saved model not in the list stays selectable, so picking never loses it silently. */
+export function ModelSelect({ label, value, onChange }: ModelSelectProps) {
+  const known = CLAUDE_MODELS.some((model) => model.id === value);
+  return (
+    <select
+      aria-label={label}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      className={`${inputClass} w-64 pr-1`}
+    >
+      {CLAUDE_MODELS.map((model) => (
+        <option key={model.id} value={model.id}>
+          {model.label} ({model.id})
+        </option>
+      ))}
+      {!known && <option value={value}>{value}</option>}
+    </select>
+  );
+}
+
 interface IntervalSelectProps {
   label: string;
   value: number | null;

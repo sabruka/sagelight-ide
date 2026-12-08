@@ -53,6 +53,11 @@ const fields = {
     .string()
     .trim()
     .regex(SKILL, 'A skill is a slash command with no spaces, such as /personal_scripts:pick-up-ticket.'),
+  qaPrompt: z
+    .string()
+    .trim()
+    .min(1, 'Write what QA should ask Claude.')
+    .max(4000, 'Keep the QA prompt under 4,000 characters.'),
   repoFolders: folders,
   workspaceMap: z.record(z.string().min(1), z.string().min(1)),
   autoRefresh: z.object({ free: minutes.nullable(), claude: minutes.nullable() }),
@@ -78,6 +83,7 @@ const storedSchema = z.object({
   models: fields.models.catch(DEFAULT_SETTINGS.models),
   terminalApp: fields.terminalApp.catch(DEFAULT_SETTINGS.terminalApp),
   pickUpSkill: fields.pickUpSkill.catch(DEFAULT_SETTINGS.pickUpSkill),
+  qaPrompt: fields.qaPrompt.catch(DEFAULT_SETTINGS.qaPrompt),
   repoFolders: fields.repoFolders.catch([...DEFAULT_SETTINGS.repoFolders]),
   workspaceMap: fields.workspaceMap.catch(DEFAULT_SETTINGS.workspaceMap),
   autoRefresh: fields.autoRefresh.catch(DEFAULT_SETTINGS.autoRefresh),

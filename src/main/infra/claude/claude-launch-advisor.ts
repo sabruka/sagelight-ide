@@ -22,8 +22,8 @@ function prompt({ item, purpose, repos, savedFolders, wantsPrompt }: LaunchAdvic
     ...item.metadata,
   };
   const task =
-    purpose === 'investigate'
-      ? 'The session will investigate the item, read-only, and report back.'
+    purpose === 'qa'
+      ? 'The session will QA the ticket: check its change does what the description asks.'
       : 'The session will start work on the item with the owner.';
   return `${task}
 

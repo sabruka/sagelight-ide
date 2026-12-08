@@ -235,11 +235,24 @@ function seedEntries(now: Date): SeedEntry[] {
         mergeState: 'clean',
         mergeMethods: 'squash',
         baseRef: 'main',
+        branch: 'web-301-debounce-search',
       },
       updatedAgo: 90 * MINUTE,
       horizon: 'short',
       score: 73,
       rationale: 'Your PR is approved with green CI; merging it is a one-click win.',
+    }),
+    entry(now, {
+      kind: 'jira',
+      externalId: 'WEB-301',
+      title: 'Orders search fires a request on every keystroke',
+      summary: 'Typing a 12-character order number sends 12 searches. Debounce the box.',
+      workspaceKey: 'WEB',
+      metadata: { status: 'In Review', priority: 'Medium', sprint: 'Sprint 48' },
+      updatedAgo: 120 * MINUTE,
+      horizon: 'short',
+      score: 72,
+      rationale: 'In review; its PR is approved and ready to merge.',
     }),
     entry(now, {
       kind: 'alert',
@@ -366,7 +379,7 @@ function seedEntries(now: Date): SeedEntry[] {
       title: 'Rotate the staging database credentials',
       summary: 'Quarterly rotation. Runbook in the ops wiki; needs a 10 minute maintenance window.',
       workspaceKey: 'OPS',
-      metadata: { status: 'To Do', priority: 'Medium', due: day(now, 9) },
+      metadata: { status: 'In QA', priority: 'Medium', due: day(now, 9) },
       updatedAgo: 8 * DAY,
       horizon: 'long',
       score: 44,
@@ -526,6 +539,8 @@ export const seedSettings = (scenario: FakeScenario): AppSettings => ({
   models: { fetch: 'claude-sonnet-5-5', rank: 'claude-opus-5-5' },
   terminalApp: 'herdr',
   pickUpSkill: '/personal_scripts:pick-up-ticket',
+  qaPrompt:
+    'QA <TICKET> using the description as a guide on what needs to be satisfied. Prioritize production if possible. Let me know if you need credentials.',
   repoFolders: scenario === 'first-run' ? ['~/git', '~/src', '~/git_personal'] : ['~/git'],
   workspaceMap:
     scenario === 'first-run'

@@ -54,7 +54,7 @@ describe('Intake keyboard map', () => {
 
   it('names the shortcut in button titles', () => {
     expect(titleWithShortcut('park')).toBe('Park (p)');
-    expect(titleWithShortcut('start')).toBe('Start in Claude (↵)');
+    expect(titleWithShortcut('start')).toBe('Primary action (↵)');
     expect(titleWithShortcut('merge')).toBe('Merge (m)');
   });
 });

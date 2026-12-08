@@ -14,7 +14,7 @@ export const INTAKE_BINDINGS = {
   park: { keys: ['p'], label: 'Park' },
   snooze: { keys: ['s'], label: 'Snooze' },
   merge: { keys: ['m'], label: 'Merge' },
-  start: { keys: ['Enter'], label: 'Start in Claude' },
+  start: { keys: ['Enter'], label: 'Primary action' },
   open: { keys: ['o'], label: 'Open link' },
   refresh: { keys: ['r'], label: 'Refresh' },
 } as const satisfies Record<string, Binding>;

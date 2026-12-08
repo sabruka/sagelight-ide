@@ -6,8 +6,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { IntakeItem, IsoDate, ItemId, LaunchToken, SettingsPatch } from '@shared/domain';
 import type { LaunchAdvice, LaunchAdviceRequest, LaunchAdvisor, LocalRepo } from '../../domain/ports';
 import { InMemorySettingsStore } from '../settings/in-memory-settings-store';
+import type { LaunchRecord, LaunchRecords } from './launch-records';
 import { LaunchService, type LaunchServiceDeps } from './launch-service';
-import type { TerminalLaunch } from './terminal-apps';
+import type { SessionProbe, TerminalAppLauncher, TerminalLaunch } from './terminal-apps';
 
 let home: string;
 let web: string;
@@ -54,6 +55,42 @@ const pr: IntakeItem = { ...ticket, id: 'github-pr:acme/web#7' as ItemId, kind: 
 
 type Advise = (request: LaunchAdviceRequest) => Promise<LaunchAdvice>;
 
+/**
+ * A worker app that records what it opens and focuses. `open` returns `handle`; a probe counts as open when its title
+ * is in `openTitles` or one of its handles is in `openHandles`.
+ */
+function fakeApp(name: string, opened: Array<{ app: string; launch: TerminalLaunch }>, handle: string | null = null) {
+  const state = {
+    openTitles: new Set<string>(),
+    openHandles: new Set<string>(),
+    probes: [] as SessionProbe[][],
+    focused: [] as string[],
+  };
+  const app: TerminalAppLauncher = {
+    open: async (launch) => {
+      opened.push({ app: name, launch });
+      return handle;
+    },
+    findSessions: async (probes) => {
+      state.probes.push([...probes]);
+      const found = new Map<string, string>();
+      for (const probe of probes) {
+        const live = probe.handles.find((candidate) => state.openHandles.has(candidate));
+        if (live !== undefined) found.set(probe.key, live);
+        else if (state.openTitles.has(probe.title)) found.set(probe.key, `title:${probe.title}`);
+      }
+      return found;
+    },
+    focus: async (focused) => void state.focused.push(focused),
+  };
+  return { app, state };
+}
+
+function memoryRecords(initial: LaunchRecord[] = []): LaunchRecords & { list: LaunchRecord[] } {
+  const list = [...initial];
+  return { list, all: () => list, add: (record) => void list.push(record) };
+}
+
 function setup(advise: Advise, settings: SettingsPatch = {}, overrides: Partial<LaunchServiceDeps> = {}) {
   const items = new Map([ticket, message, pr].map((item) => [item.id, item]));
   const store = new InMemorySettingsStore({ terminalApp: 'herdr', repoFolders: ['~/git'], ...settings });
@@ -65,6 +102,9 @@ function setup(advise: Advise, settings: SettingsPatch = {}, overrides: Partial<
     },
   };
   const opened: Array<{ app: string; launch: TerminalLaunch }> = [];
+  const herdr = fakeApp('herdr', opened);
+  const iterm = fakeApp('iterm', opened, 'iterm-session-1');
+  const records = memoryRecords();
   const picks: string[] = [];
   let tokens = 0;
   const repos: LocalRepo[] = [
@@ -73,13 +113,12 @@ function setup(advise: Advise, settings: SettingsPatch = {}, overrides: Partial<
   ];
   const service = new LaunchService({
     items: { get: (id) => items.get(id) ?? null },
+    allItems: () => [...items.values()],
+    records,
     settings: store,
     advisor,
     repos: () => repos,
-    apps: {
-      herdr: { open: async (launch) => void opened.push({ app: 'herdr', launch }) },
-      iterm: { open: async (launch) => void opened.push({ app: 'iterm', launch }) },
-    },
+    apps: { herdr: herdr.app, iterm: iterm.app },
     pickFolder: async (title) => {
       picks.push(title);
       return api;
@@ -91,7 +130,7 @@ function setup(advise: Advise, settings: SettingsPatch = {}, overrides: Partial<
     home,
     ...overrides,
   });
-  return { service, store, requests, opened, picks };
+  return { service, store, requests, opened, picks, records, herdr: herdr.state, iterm: iterm.state };
 }
 
 const pickWeb: Advise = async () => ({ folder: web, why: 'The ticket names the web portal.', prompt: null });
@@ -210,16 +249,17 @@ describe('LaunchService.plan', () => {
     expect(plan.why).toBe('No git repos in ~/nowhere.');
   });
 
-  it('plans Investigate on a Jira ticket with the read-only flags and a brief', async () => {
-    const { service, opened } = setup(pickWeb);
+  it('plans QA on a Jira ticket with the QA prompt, the key in place of <TICKET>', async () => {
+    const { service, opened, requests } = setup(pickWeb, { qaPrompt: 'QA <TICKET> on prod. <TICKET> only.' });
 
-    const plan = await service.plan(ticket.id, 'investigate');
+    const plan = await service.plan(ticket.id, 'qa');
     await service.launch(plan.token);
 
-    expect(plan.title).toBe('Investigate: Fix the login timeout');
+    expect(plan).toMatchObject({ purpose: 'qa', title: 'QA PLAT-482', folder: web });
+    expect(requests[0]).toMatchObject({ purpose: 'qa', wantsPrompt: false });
     const argv = opened[0]?.launch.argv ?? [];
-    expect(argv[1]).toMatch(/^--disallowedTools=Edit,Write,NotebookEdit,Bash\(git commit:\*\)/);
-    expect(argv.at(-1)).toMatch(/^Read the brief in .*tok-1\.md and follow it\.$/);
+    expect(argv[1]).toMatch(/^--disallowedTools=Bash\(git commit:\*\),Bash\(git push:\*\)/);
+    expect(argv.slice(2)).toEqual(['--', 'QA PLAT-482 on prod. PLAT-482 only.']);
   });
 
   it('opens in iTerm when Settings says so', async () => {
@@ -233,7 +273,7 @@ describe('LaunchService.plan', () => {
 
   it.each([
     ['Start on a PR', pr.id, 'pick-up' as const],
-    ['Investigate on a Slack message', message.id, 'investigate' as const],
+    ['QA on a Slack message', message.id, 'qa' as const],
   ])('refuses %s', async (_label, itemId, purpose) => {
     const { service, requests } = setup(pickWeb);
     await expect(service.plan(itemId, purpose)).rejects.toThrow("doesn't work on");
@@ -288,11 +328,13 @@ describe('LaunchService.discard', () => {
       {
         apps: {
           herdr: {
+            ...fakeApp('herdr', []).app,
             open: async () => {
               if (fail) throw new Error("Herdr isn't open. Open Herdr, then try again.");
+              return null;
             },
           },
-          iterm: { open: async () => {} },
+          iterm: fakeApp('iterm', []).app,
         },
       },
     );
@@ -301,5 +343,55 @@ describe('LaunchService.discard', () => {
     await expect(service.launch(plan.token)).rejects.toThrow("Herdr isn't open.");
     fail = false;
     expect(await service.launch(plan.token)).toMatchObject({ app: 'herdr' });
+  });
+});
+
+describe('LaunchService.sessions', () => {
+  it('asks the worker app about every item and purpose it could have opened, by launch title', async () => {
+    const { service, herdr } = setup(pickWeb);
+    herdr.openTitles.add('QA PLAT-482');
+    herdr.openTitles.add(message.title);
+
+    expect(await service.sessions()).toEqual({ [ticket.id]: ['qa'], [message.id]: ['pick-up'] });
+    expect(herdr.probes[0]?.map((probe) => [probe.key, probe.title])).toEqual([
+      [`pick-up ${ticket.id}`, 'PLAT-482'],
+      [`qa ${ticket.id}`, 'QA PLAT-482'],
+      [`pick-up ${message.id}`, message.title],
+    ]);
+  });
+
+  it('records the handle an app returns at launch and looks for that session by it', async () => {
+    const { service, records, iterm } = setup(pickWeb, { terminalApp: 'iterm' });
+    await service.launch((await service.plan(ticket.id, 'pick-up')).token);
+
+    expect(records.list).toEqual([{ itemId: ticket.id, purpose: 'pick-up', app: 'iterm', handle: 'iterm-session-1' }]);
+    expect(await service.sessions()).toEqual({});
+    iterm.openHandles.add('iterm-session-1');
+    expect(await service.sessions()).toEqual({ [ticket.id]: ['pick-up'] });
+  });
+
+  it('records nothing for an app that finds sessions by name', async () => {
+    const { service, records } = setup(pickWeb);
+    await service.launch((await service.plan(ticket.id, 'pick-up')).token);
+    expect(records.list).toEqual([]);
+  });
+});
+
+describe('LaunchService.resume', () => {
+  it('focuses the open session and names it', async () => {
+    const { service, herdr } = setup(pickWeb);
+    herdr.openTitles.add('PLAT-482');
+
+    expect(await service.resume(ticket.id, 'pick-up')).toEqual({ app: 'herdr', title: 'PLAT-482' });
+    expect(herdr.focused).toEqual(['title:PLAT-482']);
+  });
+
+  it('says the session closed when it is gone, and focuses nothing', async () => {
+    const { service, herdr } = setup(pickWeb);
+
+    await expect(service.resume(ticket.id, 'qa')).rejects.toThrow(
+      'The Claude session for QA PLAT-482 has closed. Press Start again.',
+    );
+    expect(herdr.focused).toEqual([]);
   });
 });

@@ -5,12 +5,17 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { LaunchToken } from '@shared/domain';
 import {
+  claudeTerminals,
   HerdrApp,
+  ITERM_FOCUS_SCRIPT,
   ITERM_SCRIPT,
+  ITERM_SESSIONS_SCRIPT,
   ItermApp,
   itermCommand,
   launchScript,
   type RunApp,
+  type SessionProbe,
+  type TerminalAppRunners,
   type TerminalLaunch,
 } from './terminal-apps';
 
@@ -24,17 +29,45 @@ const launch = (overrides: Partial<TerminalLaunch> = {}): TerminalLaunch => ({
   ...overrides,
 });
 
-/** Records each call; answers with the scripted result for its file and first argument. */
-function recorder(fail: Record<string, Error> = {}) {
-  const calls: Array<{ file: string; args: readonly string[] }> = [];
-  const run: RunApp = async (file, args) => {
-    calls.push({ file, args });
-    const failure = fail[`${file} ${args[0]}`];
-    if (failure) throw failure;
+/**
+ * Records each command, `run` and `query` alike; answers with the scripted result for its file and first two
+ * arguments, or its file and first argument, else ''.
+ */
+function recorder(fail: Record<string, Error> = {}, answers: Record<string, string> = {}) {
+  const calls: Array<{ file: string; args: readonly string[]; query?: true }> = [];
+  const answer = (file: string, args: readonly string[]) => {
+    for (const key of [`${file} ${args[0]} ${args[1]}`, `${file} ${args[0]}`]) {
+      const failure = fail[key];
+      if (failure) throw failure;
+      if (key in answers) return answers[key]!;
+    }
     return '';
   };
-  return { calls, run };
+  const run: RunApp = async (file, args) => {
+    calls.push({ file, args });
+    return answer(file, args);
+  };
+  const query: RunApp = async (file, args) => {
+    calls.push({ file, args, query: true });
+    return answer(file, args);
+  };
+  const runners: TerminalAppRunners = { run, query };
+  return { calls, run: runners };
 }
+
+const probe = (key: string, title: string, handles: string[] = []): SessionProbe => ({ key, title, handles });
+
+/** `herdr-app ls` with one Space per [name, app of its terminal]. */
+const herdrListing = (...spaces: Array<[string, string | null]>) =>
+  JSON.stringify({
+    spaces: spaces.map(([name, app], index) => ({
+      id: `sp${index}`,
+      name,
+      folder: '/x',
+      active: false,
+      tabs: [{ id: `tb${index}`, name: '1', terminals: [{ terminal: `t${index}`, pane: 'p', status: 'idle', app }] }],
+    })),
+  });
 
 let dir: string;
 beforeEach(() => {
@@ -64,7 +97,7 @@ describe('HerdrApp', () => {
 
   it('still counts the launch when raising the window fails, and skips it off macOS', async () => {
     const failing = recorder({ 'open -b': new Error('LSOpenURLsWithRole() failed') });
-    await expect(new HerdrApp(failing.run, 'darwin').open(launch())).resolves.toBeUndefined();
+    await expect(new HerdrApp(failing.run, 'darwin').open(launch())).resolves.toBeNull();
 
     const linux = recorder();
     await new HerdrApp(linux.run, 'linux').open(launch());
@@ -73,7 +106,7 @@ describe('HerdrApp', () => {
 
   it('shortens a long title for the Space name', async () => {
     const { calls, run } = recorder();
-    await new HerdrApp(run).open(launch({ title: 'Investigate: '.padEnd(80, 'x') }));
+    await new HerdrApp(run).open(launch({ title: 'Slack: '.padEnd(80, 'x') }));
 
     const { name } = JSON.parse(calls[1]?.args[2] ?? '') as { name: string };
     expect(name).toHaveLength(48);
@@ -93,12 +126,57 @@ describe('HerdrApp', () => {
 
     await expect(new HerdrApp(run).open(launch())).rejects.toThrow("herdr-app isn't on PATH");
   });
+
+  it('finds a session by the Space name, only while Claude Code runs in it', async () => {
+    const listing = herdrListing(['PLAT-482', 'claude-code'], ['QA PLAT-482', null], ['web', 'claude-code']);
+    const { calls, run } = recorder({}, { 'herdr-app ls': listing });
+
+    const found = await new HerdrApp(run).findSessions([
+      probe('a', 'PLAT-482'),
+      probe('b', 'QA PLAT-482'),
+      probe('c', 'PLAT-999'),
+    ]);
+
+    expect([...found]).toEqual([['a', JSON.stringify({ space: 'sp0', terminal: 't0' })]]);
+    expect(calls).toEqual([{ file: 'herdr-app', args: ['ls'], query: true }]);
+  });
+
+  it('matches a long title by its shortened Space name', async () => {
+    const title = 'Can someone look at the flaky checkout test on the orders page?';
+    const short = 'Can someone look at the flaky checkout test on…';
+    const { run } = recorder({}, { 'herdr-app ls': herdrListing([short, 'claude-code']) });
+
+    expect((await new HerdrApp(run).findSessions([probe('a', title)])).has('a')).toBe(true);
+  });
+
+  it('finds nothing when Herdr is closed or answers something else, and asks nothing for no probes', async () => {
+    const closed = recorder({ 'herdr-app ls': new Error('no window answered') });
+    expect((await new HerdrApp(closed.run).findSessions([probe('a', 'PLAT-482')])).size).toBe(0);
+
+    const odd = recorder({}, { 'herdr-app ls': 'not json' });
+    expect((await new HerdrApp(odd.run).findSessions([probe('a', 'PLAT-482')])).size).toBe(0);
+
+    const none = recorder();
+    expect((await new HerdrApp(none.run).findSessions([])).size).toBe(0);
+    expect(none.calls).toEqual([]);
+  });
+
+  it('focuses a session: shows its Space and agent, then brings Herdr forward', async () => {
+    const { calls, run } = recorder({ 'herdr-app do agent.focus': new Error('no such agent') });
+    await new HerdrApp(run, 'darwin').focus(JSON.stringify({ space: 'sp7', terminal: 't1h' }));
+
+    expect(calls).toEqual([
+      { file: 'herdr-app', args: ['do', 'space.select', '{"id":"sp7"}'] },
+      { file: 'herdr-app', args: ['do', 'agent.focus', '{"terminal":"t1h"}'] },
+      { file: 'open', args: ['-b', 'dev.herdr.app'] },
+    ]);
+  });
 });
 
 describe('ItermApp', () => {
-  it('writes a launch script and asks osascript to type the cd and the script into a new tab', async () => {
-    const { calls, run } = recorder();
-    await new ItermApp(run, join(dir, 'launches')).open(launch());
+  it('writes a launch script, asks osascript to type the cd and the script into a new tab, and returns its id', async () => {
+    const { calls, run } = recorder({}, { 'osascript -e': 'w0t1p0:ABC\n' });
+    await expect(new ItermApp(run, join(dir, 'launches')).open(launch())).resolves.toBe('w0t1p0:ABC');
 
     const script = join(dir, 'launches', 'tok-1.sh');
     expect(calls).toEqual([
@@ -130,5 +208,61 @@ describe('ItermApp', () => {
 
   it('quotes the folder and script for the shell iTerm types into', () => {
     expect(itermCommand('/a b/c', '/s.sh')).toBe(`cd '/a b/c' && /bin/sh '/s.sh'`);
+  });
+
+  const sessions = 'id-1\t/dev/ttys004\nid-2\t/dev/ttys005\nid-3\t/dev/ttys006\n';
+  const ps = [
+    'ttys004  claude',
+    '??       /usr/libexec/logd',
+    'ttys005  -zsh',
+    'ttys006  /Users/me/.local/bin/claude',
+    '',
+  ].join('\n');
+
+  it('finds a recorded session while its tty still runs claude', async () => {
+    const { calls, run } = recorder({}, { 'osascript -e': sessions, 'ps -A': ps });
+
+    const found = await new ItermApp(run, dir).findSessions([
+      probe('a', 'PLAT-482', ['id-1']),
+      probe('b', 'QA PLAT-482', ['id-2']),
+      probe('c', 'PLAT-9', ['gone', 'id-3']),
+      probe('d', 'PLAT-10'),
+    ]);
+
+    expect([...found]).toEqual([
+      ['a', 'id-1'],
+      ['c', 'id-3'],
+    ]);
+    expect(calls).toEqual([
+      { file: 'osascript', args: ['-e', ITERM_SESSIONS_SCRIPT], query: true },
+      { file: 'ps', args: ['-A', '-o', 'tty=,comm='], query: true },
+    ]);
+  });
+
+  it('asks iTerm nothing when Sagelight opened no session there, and finds nothing when it is closed', async () => {
+    const none = recorder();
+    expect((await new ItermApp(none.run, dir).findSessions([probe('a', 'PLAT-482')])).size).toBe(0);
+    expect(none.calls).toEqual([]);
+
+    const closed = recorder();
+    expect((await new ItermApp(closed.run, dir).findSessions([probe('a', 'PLAT-482', ['id-1'])])).size).toBe(0);
+    expect(closed.calls.map((call) => call.file)).toEqual(['osascript']);
+  });
+
+  it('focuses a session by its id, and says so when the tab has closed', async () => {
+    const shown = recorder({}, { 'osascript -e': 'ok\n' });
+    await new ItermApp(shown.run, dir).focus('id-1');
+    expect(shown.calls).toEqual([{ file: 'osascript', args: ['-e', ITERM_FOCUS_SCRIPT, 'id-1'] }]);
+
+    const gone = recorder();
+    await expect(new ItermApp(gone.run, dir).focus('id-1')).rejects.toThrow('That iTerm tab has closed.');
+  });
+});
+
+describe('claudeTerminals', () => {
+  it('reads the ttys whose command is claude', () => {
+    expect(
+      claudeTerminals('ttys001  claude\nttys002  /bin/zsh\n??  claude\nttys003  /opt/claude/bin/claude\n'),
+    ).toEqual(new Set(['ttys001', 'ttys003']));
   });
 });
