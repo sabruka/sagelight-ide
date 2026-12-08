@@ -167,7 +167,7 @@ describe('LaunchService.plan', () => {
     expect(opened).toEqual([]);
   });
 
-  it('opens Claude in the planned folder on yes, running the configured skill with the external-writes block', async () => {
+  it('opens Claude in the planned folder on yes, running the configured skill with no tool block', async () => {
     const { service, opened } = setup(pickWeb, { pickUpSkill: '/start-ticket' });
     const plan = await service.plan(ticket.id, 'pick-up');
 
@@ -181,12 +181,7 @@ describe('LaunchService.plan', () => {
           token: 'tok-1',
           title: 'PLAT-482',
           folder: web,
-          argv: [
-            '/usr/local/bin/claude',
-            expect.stringMatching(/^--disallowedTools=Bash\(git commit:\*\),Bash\(git push:\*\),/),
-            '--',
-            '/start-ticket PLAT-482',
-          ],
+          argv: ['/usr/local/bin/claude', '--', '/start-ticket PLAT-482'],
         },
       },
     ]);
@@ -268,8 +263,7 @@ describe('LaunchService.plan', () => {
     expect(plan).toMatchObject({ purpose: 'qa', title: 'QA PLAT-482', folder: web });
     expect(requests[0]).toMatchObject({ purpose: 'qa', wantsPrompt: false });
     const argv = opened[0]?.launch.argv ?? [];
-    expect(argv[1]).toMatch(/^--disallowedTools=Bash\(git commit:\*\),Bash\(git push:\*\)/);
-    expect(argv.slice(2)).toEqual(['--', 'QA PLAT-482 on prod. PLAT-482 only.']);
+    expect(argv.slice(1)).toEqual(['--', 'QA PLAT-482 on prod. PLAT-482 only.']);
   });
 
   it('opens in iTerm when Settings says so', async () => {

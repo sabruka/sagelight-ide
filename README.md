@@ -65,7 +65,7 @@ the app comes to the front on the new tab or Space.
    by default. QA runs the **QA prompt**, with `<TICKET>` replaced by the key. Start on a Slack message runs a prompt
    Claude writes from the message; when Claude can't, the message goes to Claude in a brief file instead.
 
-Sessions Sagelight opens cannot commit, push, or comment on, merge or close PRs.
+Sagelight blocks no tools in the sessions it opens: your own Claude settings decide what a session may run.
 
 **Resume** shows while the session is open, and switches to it. Intake checks every 10 seconds and whenever its window
 comes back to the front. In Herdr, a session is a Space with the name Sagelight gave it (`PLAT-482`, `QA PLAT-482`)

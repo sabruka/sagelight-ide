@@ -16,7 +16,6 @@ import {
 import { JIRA_KEY } from '../../domain/metadata';
 import type { ItemLookup, LaunchAdvice, LaunchAdvisor, LocalRepo, SettingsStore } from '../../domain/ports';
 import { briefPrompt, renderBrief, writeBrief } from './briefs';
-import { CLAUDE_FLAGS } from './claude-flags';
 import type { LaunchRecords } from './launch-records';
 import { jiraKeysOf, projectsOf } from '@shared/jira-keys';
 import { createProjectFolder, findProjectFolders, nodeProjectFs, type ProjectFs } from './project-folders';
@@ -261,7 +260,7 @@ export class LaunchService {
 
   private async open({ plan, prompt }: Pending, folder: string): Promise<LaunchResult> {
     if (!this.deps.exists(folder)) throw new Error(`${tildify(folder, this.deps.home)} doesn't exist.`);
-    const argv = [this.deps.claudeBinary, ...CLAUDE_FLAGS[plan.purpose], '--', prompt];
+    const argv = [this.deps.claudeBinary, '--', prompt];
     const handle = await this.deps.apps[plan.app].open({ token: plan.token, title: plan.title, folder, argv });
     this.pending.delete(plan.token);
     if (handle !== null) {
