@@ -8,12 +8,14 @@ const MAX_PROMPT_CHARS = 4_000;
 const outputSchema = z.object({
   folders: z
     .array(z.string().min(1))
-    .describe("The repos' folders, copied unchanged from the list: one, several when the work spans repos, or none"),
+    .describe(
+      'Folders copied unchanged from the repo or project lists: one, several when the work spans repos, or none',
+    ),
   why: z.string().min(1).describe('One short sentence naming the deciding fact'),
   prompt: z.string().nullable().describe('The opening prompt when one was asked for, else null'),
 });
 
-function prompt({ item, purpose, repos, savedFolders, wantsPrompt }: LaunchAdviceRequest): string {
+function prompt({ item, purpose, repos, projects, savedFolders, wantsPrompt }: LaunchAdviceRequest): string {
   const itemJson = {
     kind: item.kind,
     key: item.externalId,
@@ -34,6 +36,9 @@ ${JSON.stringify(itemJson, null, 1)}
 
 Repos on the owner's machine (JSON):
 ${JSON.stringify(repos, null, 1)}
+
+Multi-repo project folders, each with the repos it links (JSON). The owner prefers working in one of these when it fits:
+${JSON.stringify(projects, null, 1)}
 
 Folders the owner picked by hand before, by GitHub repo or Jira project (JSON):
 ${JSON.stringify(savedFolders, null, 1)}
@@ -60,15 +65,18 @@ export class ClaudeLaunchAdvisor implements LaunchAdvisor {
       },
       outputSchema,
     );
-    const listed = new Set(request.repos.map((repo) => repo.folder));
-    const folders = [...new Set(output.folders)].filter((folder) => listed.has(folder));
+    const projects = new Set(request.projects.map((project) => project.folder));
+    const listed = new Set([...request.repos.map((repo) => repo.folder), ...projects]);
+    const picked = [...new Set(output.folders)].filter((folder) => listed.has(folder));
+    // The owner would rather work in a project folder: one Claude picked goes first, wherever it listed it.
+    const folders = [...picked.filter((folder) => projects.has(folder)), ...picked.filter((f) => !projects.has(f))];
     const written = output.prompt?.trim() ?? '';
     return {
       folders,
       why:
         folders.length > 0 || output.folders.length === 0
           ? output.why
-          : `Claude named a folder that isn't in the repo list.`,
+          : `Claude named a folder that isn't in the repo or project lists.`,
       prompt: request.wantsPrompt && written !== '' ? written.slice(0, MAX_PROMPT_CHARS) : null,
     };
   }

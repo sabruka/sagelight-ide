@@ -456,6 +456,42 @@ describe('LaunchService multi-repo', () => {
     });
   });
 
+  it('offers Claude every multi-repo project folder, with the repos it links', async () => {
+    mkdirSync(join(root, 'orders'));
+    symlinkSync(web, join(root, 'orders', 'web'));
+    symlinkSync(api, join(root, 'orders', 'api'));
+    mkdirSync(join(root, 'notes-only'));
+    writeFileSync(join(root, 'notes-only', 'RFC.md'), '# RFC');
+    const { service, requests } = multi();
+
+    await service.plan(spanning.id, 'pick-up');
+
+    expect(requests[0]?.projects).toEqual([
+      { folder: join(root, 'notes-only'), name: 'notes-only', repos: [] },
+      { folder: join(root, 'orders'), name: 'orders', repos: ['acme/api', 'acme/web'] },
+    ]);
+  });
+
+  it('opens in a project folder Claude picks, ahead of a plain repo it lists first', async () => {
+    mkdirSync(join(root, 'checkout'));
+    symlinkSync(web, join(root, 'checkout', 'web'));
+    const picked = join(root, 'checkout');
+    const { service } = setup(
+      async () => ({ folders: [web, picked], why: 'The checkout project holds web.', prompt: null }),
+      { multiRepoFolder: '~/git/multirepo_projects' },
+      withItems(ticket),
+    );
+
+    const plan = await service.plan(ticket.id, 'pick-up');
+
+    expect(plan).toMatchObject({
+      folder: picked,
+      folderLabel: '~/git/multirepo_projects/checkout',
+      why: 'The checkout project holds web.',
+      project: null,
+    });
+  });
+
   it('offers to create one when none links them all', async () => {
     const { service } = multi();
 

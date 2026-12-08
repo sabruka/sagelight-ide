@@ -25,6 +25,7 @@ const request = (overrides: Partial<LaunchAdviceRequest> = {}): LaunchAdviceRequ
     { folder: '/Users/me/git/web', name: 'web', origin: 'acme/web' },
     { folder: '/Users/me/git/api', name: 'api', origin: 'acme/api' },
   ],
+  projects: [],
   savedFolders: { PLAT: '/Users/me/git/platform' },
   wantsPrompt: true,
   ...overrides,
@@ -64,7 +65,11 @@ describe('ClaudeLaunchAdvisor', () => {
 
     const advice = await new ClaudeLaunchAdvisor(deps(runner)).advise(request({ wantsPrompt: false }), signal);
 
-    expect(advice).toEqual({ folders: [], why: "Claude named a folder that isn't in the repo list.", prompt: null });
+    expect(advice).toEqual({
+      folders: [],
+      why: "Claude named a folder that isn't in the repo or project lists.",
+      prompt: null,
+    });
     expect(runner.queries[0]?.prompt).toContain('No prompt is needed');
   });
 
@@ -89,5 +94,20 @@ describe('ClaudeLaunchAdvisor', () => {
 
     expect(advice.folders).toEqual(['/Users/me/git/web', '/Users/me/git/api']);
     expect(advice.why).toBe('Both.');
+  });
+
+  it('offers the multi-repo project folders, and puts a project folder it picks ahead of plain repos', async () => {
+    const orders = '/Users/me/git/multirepo_projects/orders';
+    const runner = fakeRunner({ folders: ['/Users/me/git/web', orders], why: 'Orders work.', prompt: null });
+    const projects = [{ folder: orders, name: 'orders', repos: ['acme/api', 'acme/web'] }];
+
+    const advice = await new ClaudeLaunchAdvisor(deps(runner)).advise(
+      request({ wantsPrompt: false, projects }),
+      signal,
+    );
+
+    expect(advice.folders).toEqual([orders, '/Users/me/git/web']);
+    expect(runner.queries[0]?.prompt).toContain('Multi-repo project folders');
+    expect(runner.queries[0]?.prompt).toContain(orders);
   });
 });

@@ -112,6 +112,10 @@ When no folder links them yet, it reads **No project folder links acme/api and a
 press **Create** (or Enter) to make the folder, link each repo's local clone in it, and open Claude there. Sagelight
 writes nothing else into the folder, and never saves it to Saved folders.
 
+**Project folders come first.** Claude also sees every project folder under **Multi-repo folder**, with the repos each
+links, and picks one when it's about the item (its name matches the work, or it links the item's repo). A project folder
+it picks always wins over a plain repo, even for work in one repo.
+
 Sagelight blocks no tools in the sessions it opens: your own Claude settings decide what a session may run.
 
 **Resume** shows while the session is open, and switches to it. Intake checks every 10 seconds and whenever its window
