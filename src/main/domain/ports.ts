@@ -21,6 +21,7 @@ import type {
   SourceStatus,
 } from '../../shared/domain';
 import type { PullRequest } from './pull-requests';
+import type { Ticket } from './tickets';
 
 // ---------- Sources ----------
 
@@ -61,6 +62,14 @@ export interface Prioritizer {
 /** Read access to the items in Intake, for areas that act on items (Start, hand-offs, PR merges). */
 export interface ItemLookup {
   get(itemId: ItemId): IntakeItem | null;
+}
+
+// ---------- Jira tickets ----------
+
+/** Sagelight's writes to Jira, each run only after the owner confirms. Callers check the ticket with `closableTicket`. */
+export interface TicketActions {
+  /** Posts `comment` on the ticket, then moves it to Won't Do. Rejects with Jira's error. */
+  closeWontDo(ticket: Ticket, comment: string, signal: AbortSignal): Promise<void>;
 }
 
 // ---------- Pull requests ----------

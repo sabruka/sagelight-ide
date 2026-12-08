@@ -35,5 +35,6 @@ test('renders the top bar and exposes every API area', async () => {
     'pets',
     'pullRequests',
     'settings',
+    'tickets',
   ]);
 });

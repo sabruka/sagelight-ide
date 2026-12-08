@@ -166,6 +166,14 @@ const MORE_ACTION_ITEM = (action: MoreAction): Omit<MenuItem, 'onSelect'> => {
         icon: 'x',
         danger: true,
       };
+    case 'close-wont-do':
+      return {
+        id: 'close-wont-do',
+        label: "Close Ticket as Won't Do",
+        hint: 'Posts your comment on it in Jira, then closes it',
+        icon: 'x',
+        danger: true,
+      };
     case 'remove':
       return {
         id: 'remove',
@@ -383,6 +391,69 @@ function CloseConfirm({ question, busy, onConfirm, onCancel }: CloseConfirmProps
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+interface WontDoConfirmProps {
+  ticket: IntakeItem;
+  busy: boolean;
+  onConfirm: (comment: string) => void;
+  onCancel: () => void;
+}
+
+/**
+ * Close Ticket as Won't Do: asks for the comment Jira posts on the ticket before closing it. The comment is required;
+ * Cmd/Ctrl+Enter sends it, Escape cancels.
+ */
+export function WontDoConfirm({ ticket, busy, onConfirm, onCancel }: WontDoConfirmProps) {
+  const [comment, setComment] = useState('');
+  const ready = comment.trim() !== '' && !busy;
+  const send = () => ready && onConfirm(comment.trim());
+
+  return (
+    <div
+      role="group"
+      aria-label="Close Ticket as Won't Do"
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        onCancel();
+      }}
+      onClick={(event) => event.stopPropagation()}
+      className="grid gap-1.5 pt-1 pb-1.5 pl-7"
+    >
+      <div className="flex items-center gap-2">
+        <Icon name="x" size={13} className="text-bad" />
+        <span className="min-w-0 truncate text-meta text-fg-strong">{`Close ${ticket.externalId} as Won't Do?`}</span>
+      </div>
+      <textarea
+        autoFocus
+        rows={3}
+        value={comment}
+        onChange={(event) => setComment(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+            event.preventDefault();
+            send();
+          }
+        }}
+        aria-label="Comment for Jira"
+        placeholder="Why it won't be done. Posted on the ticket before it closes."
+        className="min-w-0 resize-y rounded bg-canvas px-2 py-1 text-meta text-fg-strong ring-1 ring-line outline-none placeholder:text-fg-faint focus:ring-accent-500"
+      />
+      <div className="flex items-center gap-2">
+        <Button variant="danger" disabled={!ready} icon={busy ? 'refresh' : 'check'} spinning={busy} onClick={send}>
+          {busy ? 'Closing…' : "Close as Won't Do"}
+        </Button>
+        <Button disabled={busy} onClick={onCancel}>
+          Cancel
+        </Button>
+        <span className="flex items-center gap-1 text-micro text-fg-faint">
+          <Kbd>⌘</Kbd>
+          <Kbd>↵</Kbd> closes
+        </span>
+      </div>
     </div>
   );
 }

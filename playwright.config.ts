@@ -68,6 +68,8 @@ if (!process.env.SAGELIGHT_REAL_PATH) {
   process.env.SAGELIGHT_CLAUDE ??= 'off';
   // Copy Review Request Message and Mark Ready copy to this file, never to the owner's clipboard.
   process.env.SAGELIGHT_FAKE_CLIPBOARD ??= join(sandbox, 'clipboard.json');
+  // Close Ticket as Won't Do records here instead of writing to Jira.
+  process.env.SAGELIGHT_FAKE_JIRA_WRITES ??= join(sandbox, 'jira-writes.jsonl');
   for (const key of Object.keys(process.env)) if (/^(CLAUDECODE|CLAUDE_CODE_.*)$/.test(key)) delete process.env[key];
 }
 

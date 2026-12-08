@@ -150,9 +150,15 @@ describe('moreActions', () => {
     ]);
   });
 
+  it("offers Close Ticket as Won't Do on every Jira ticket, and nothing on a Slack message", () => {
+    expect(moreActions(ticket, { kind: 'launch', purpose: 'pick-up' }, null)).toEqual([{ type: 'close-wont-do' }]);
+    expect(moreActions(testItem('slack', 'C1:1'), { kind: 'launch', purpose: 'pick-up' }, null)).toEqual([]);
+  });
+
   it('offers Remove on an item the owner added', () => {
-    expect(moreActions(ticket, null, '2026-12-07T09:00:00.000Z' as IsoDate)).toEqual([{ type: 'remove' }]);
-    expect(moreActions(ticket, null, null)).toEqual([]);
+    const added = '2026-12-07T09:00:00.000Z' as IsoDate;
+    expect(moreActions(testItem('slack', 'C1:1'), null, added)).toEqual([{ type: 'remove' }]);
+    expect(moreActions(ticket, null, added)).toEqual([{ type: 'close-wont-do' }, { type: 'remove' }]);
   });
 });
 

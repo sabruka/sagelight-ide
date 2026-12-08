@@ -133,6 +133,16 @@ export interface SagelightApi {
   launches: LaunchesApi;
   settings: SettingsApi;
   pets: PetsApi;
+  tickets: TicketsApi;
+}
+
+/** Sagelight's writes to Jira, each sent only after the owner confirms. Each rejects with Jira's error. */
+export interface TicketsApi {
+  /**
+   * Posts `comment` on a Jira ticket in Intake, then moves it to Won't Do, through Claude and the owner's Atlassian
+   * connector. The ticket leaves Intake.
+   */
+  closeWontDo(input: { itemId: ItemId; comment: string }): Promise<void>;
 }
 
 /** The VPets in the bundled pets and the owner's own pets folder, read afresh on each call. */
@@ -189,5 +199,8 @@ export const IPC = {
   pets: {
     list: 'pets:list',
     frames: 'pets:frames',
+  },
+  tickets: {
+    closeWontDo: 'tickets:closeWontDo',
   },
 } as const;

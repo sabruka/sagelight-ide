@@ -145,6 +145,14 @@ ranks like one with changes requested. Merge stays available.
 Close without merging asks first: **Close PR** closes it, **Close PR with Comment** opens a box for a comment that GitHub
 posts on the PR as it closes (`gh pr close --comment`; ⌘↵ sends it), and **Cancel** closes nothing.
 
+### Ticket rows
+
+A Jira ticket's **+** offers **Close Ticket as Won't Do**. It opens a box for a comment, which is required; **Close as
+Won't Do** (or ⌘↵) has Claude, through your Atlassian connector, post the comment on the ticket word for word and then
+move it to the Won't Do status. That run may do nothing else: no other ticket, no edit, no other status. The ticket
+leaves Intake once Jira confirms. **Select Path** in Start's folder confirm opens the folder picker at the folder Claude
+suggested.
+
 ## Pets
 
 Pick a VPet in **Settings → Appearance → Pet** and it plays in the top bar's right corner, switching to a new action every

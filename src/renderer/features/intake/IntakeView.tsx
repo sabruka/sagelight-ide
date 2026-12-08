@@ -303,6 +303,15 @@ function Intake({ snapshot, focus, collapsed, slack, navigate }: IntakeProps) {
         const { channel } = await sagelight.pullRequests.markReady({ itemId: pr.id });
         return `Marked ${pr.externalId} ready and copied a review request message. ${pasteIn(channel)}`;
       }),
+    closeWontDo: (entry, comment) =>
+      void run(
+        entry,
+        async () => {
+          await sagelight.tickets.closeWontDo({ itemId: entry.item.id, comment });
+          return null;
+        },
+        neighbourOf(entry),
+      ),
     copyReviewRequest: (entry, pr) =>
       void run(entry, async () => {
         const { channel } = await sagelight.pullRequests.copyReviewRequest({ itemId: pr.id });
