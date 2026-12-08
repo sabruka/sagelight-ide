@@ -40,7 +40,7 @@ import { AssistantDesk } from './ipc/assistant-desk';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
-import type { LaunchToken } from '@shared/domain';
+import { SLACK_SHOWN, type LaunchToken } from '@shared/domain';
 import { ClaudeLaunchAdvisor } from './infra/claude/claude-launch-advisor';
 import { JsonLaunchRecords } from './infra/launch/launch-records';
 import { LaunchService } from './infra/launch/launch-service';
@@ -90,7 +90,7 @@ export function compose(): Composition {
     sources: [
       { source: new GhSource({ ignoredReviewers: () => settings.get().ignoredReviewers }), cost: 'free' },
       { source: new ClaudeJiraSource(claude), cost: 'claude' },
-      { source: new ClaudeSlackSource(claude), cost: 'claude' },
+      ...(SLACK_SHOWN ? [{ source: new ClaudeSlackSource(claude), cost: 'claude' as const }] : []),
       { source: new ClaudeAlertSource(claude), cost: 'claude' },
     ],
     prioritizer: new ClaudePrioritizer(claude),

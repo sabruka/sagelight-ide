@@ -72,3 +72,26 @@ export function gatherGroups<G extends { id: string; entries: readonly IntakeEnt
     })
     .filter((group) => group.entries.length > 0);
 }
+
+/** Where a row sits in its run of set members, so one outline wraps the run: null for a row in no set. */
+export type SetEdge = 'only' | 'first' | 'middle' | 'last';
+
+/** The edge of `entries[index]` in the run of neighbouring rows from the same set. */
+export function setEdge(
+  entries: readonly IntakeEntry[],
+  index: number,
+  sets: ReadonlyMap<ItemId, number>,
+): SetEdge | null {
+  const setOf = (at: number) => {
+    const entry = entries[at];
+    return entry === undefined ? undefined : sets.get(entry.item.id);
+  };
+  const set = setOf(index);
+  if (set === undefined) return null;
+  const joinsAbove = setOf(index - 1) === set;
+  const joinsBelow = setOf(index + 1) === set;
+  if (joinsAbove && joinsBelow) return 'middle';
+  if (joinsAbove) return 'last';
+  if (joinsBelow) return 'first';
+  return 'only';
+}

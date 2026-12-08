@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { projectsOf } from '@shared/jira-keys';
-import type {
-  IntakeEntry,
-  IntakeSnapshot,
-  ItemId,
-  LaunchPlan,
-  LaunchPurpose,
-  LaunchResult,
-  ResumeResult,
+import {
+  SLACK_SHOWN,
+  type IntakeEntry,
+  type IntakeSnapshot,
+  type ItemId,
+  type LaunchPlan,
+  type LaunchPurpose,
+  type LaunchResult,
+  type ResumeResult,
 } from '@shared/domain';
 import { sagelight } from '../../api';
 import type { ViewProps } from '../../shell/navigation';
@@ -19,12 +20,20 @@ import { errorMessage } from '../../ui/remote';
 import { isInside, isStrayPointer } from '../../ui/pointer';
 import { useNow } from '../../ui/useNow';
 import { FilterBar } from './FilterBar';
-import { belowThreshold, focusGroups, shownEntries, shownGroups, showsGroupHeaders, type ShownGroup } from './focus';
+import {
+  focusGroups,
+  shownEntries,
+  shownGroups,
+  showsGroupHeaders,
+  slackHidden,
+  type ShownGroup,
+  type SlackView,
+} from './focus';
 import { FocusBar } from './FocusBar';
 import { IntakeHeader } from './IntakeHeader';
 import { IntakeRow, type RowActions, type RowNotice, type RowPanel } from './IntakeRow';
 import { primaryAction, TERMINAL_APP_LABEL, type PrimaryAction } from './item-launch';
-import { gatherGroups, relatedSets } from './related';
+import { gatherGroups, relatedSets, setEdge } from './related';
 import { KeyHints } from './KeyHints';
 import { PromptBar } from './PromptBar';
 import { commandForKey, type IntakeCommand } from './keymap';
@@ -78,7 +87,7 @@ export function IntakeView({ navigate }: ViewProps) {
       snapshot={state.value}
       focus={{ ...focus, value: focus.value }}
       collapsed={{ ...collapsed, value: collapsed.value }}
-      threshold={threshold}
+      slack={{ show: SLACK_SHOWN, threshold }}
       navigate={navigate}
     />
   );
@@ -92,10 +101,10 @@ interface IntakeProps extends ViewProps {
   focus: Loaded<ReturnType<typeof useFocus>>;
   collapsed: Loaded<ReturnType<typeof useCollapsedGroups>>;
   /** Settings → Slack: Slack messages at or under this certainty stay out of the list. */
-  threshold: number;
+  slack: SlackView;
 }
 
-function Intake({ snapshot, focus, collapsed, threshold, navigate }: IntakeProps) {
+function Intake({ snapshot, focus, collapsed, slack, navigate }: IntakeProps) {
   const now = useNow();
   const [filters, setFilters] = useState<IntakeFilters>(DEFAULT_FILTERS);
   const [selectedId, setSelectedId] = useState<ItemId | null>(null);
@@ -112,7 +121,7 @@ function Intake({ snapshot, focus, collapsed, threshold, navigate }: IntakeProps
   const primaryOf = (entry: IntakeEntry): PrimaryAction | null =>
     isHidden(entry) ? null : primaryAction(entry.item, items, sessions);
 
-  const visible = selectVisibleEntries(snapshot, filters).filter((entry) => !belowThreshold(entry, threshold));
+  const visible = selectVisibleEntries(snapshot, filters).filter((entry) => !slackHidden(entry, slack));
   // Sets count only the rows the filters show; their keys count only for Jira projects Intake knows.
   const sets = relatedSets(visible, projectsOf(items));
   // Pinned keeps its own order: its rows neither move to their set nor pull the set up.
@@ -383,7 +392,7 @@ function Intake({ snapshot, focus, collapsed, threshold, navigate }: IntakeProps
     <div className="flex min-h-0 flex-1 flex-col">
       <IntakeHeader
         snapshot={snapshot}
-        activeCount={snapshot.entries.length - hiddenCount}
+        activeCount={snapshot.entries.filter((entry) => !isHidden(entry) && !slackHidden(entry, slack)).length}
         now={now}
         refreshError={refreshError}
         onRefresh={refresh}
@@ -426,7 +435,7 @@ function Intake({ snapshot, focus, collapsed, threshold, navigate }: IntakeProps
                 onToggle={() => collapsed.toggle(group.id)}
                 onHover={() => setHoveredId(null)}
               >
-                {group.entries.map((entry) => {
+                {group.entries.map((entry, index) => {
                   const id = entry.item.id;
                   return (
                     <IntakeRow
@@ -441,6 +450,7 @@ function Intake({ snapshot, focus, collapsed, threshold, navigate }: IntakeProps
                       now={now}
                       planning={planningId === id}
                       outline={sets.get(id) ?? null}
+                      outlineEdge={setEdge(group.entries, index, sets)}
                       primary={primaryOf(entry)}
                       actions={actions}
                     />

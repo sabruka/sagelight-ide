@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { FocusId, IntakeEntry, IsoDate } from '@shared/domain';
 import {
-  belowThreshold,
   focusCount,
   focusGroups,
   isPinned,
+  slackHidden,
   PINNED_CERTAINTY,
   shownEntries,
   shownGroups,
@@ -236,14 +236,16 @@ describe('the Pinned group', () => {
   });
 });
 
-describe('belowThreshold', () => {
+describe('slackHidden', () => {
+  const on = { show: true, threshold: 50 };
+
   it('hides a Slack message at or under the threshold, and keeps one above it or stored without a certainty', () => {
     const at = (certainty: number) => testEntry('slack', `C1/${certainty}`, { metadata: { certainty } });
 
-    expect(belowThreshold(at(50), 50)).toBe(true);
-    expect(belowThreshold(at(51), 50)).toBe(false);
-    expect(belowThreshold(dm, 50)).toBe(false);
-    expect(belowThreshold(testEntry('jira', 'PLAT-9', { metadata: { certainty: 10 } }), 50)).toBe(false);
+    expect(slackHidden(at(50), on)).toBe(true);
+    expect(slackHidden(at(51), on)).toBe(false);
+    expect(slackHidden(dm, on)).toBe(false);
+    expect(slackHidden(testEntry('jira', 'PLAT-9', { metadata: { certainty: 10 } }), on)).toBe(false);
   });
 
   it('never hides a Slack message the owner added, whatever the scout later scores it', () => {
@@ -252,6 +254,15 @@ describe('belowThreshold', () => {
       addedAt: '2026-12-07T09:00:00.000Z' as IsoDate,
     };
 
-    expect(belowThreshold(added, 50)).toBe(false);
+    expect(slackHidden(added, on)).toBe(false);
+    expect(slackHidden(added, { show: false, threshold: 50 })).toBe(false);
+  });
+
+  it('hides every Slack message the owner did not add while Slack is off, and nothing else', () => {
+    const off = { show: false, threshold: 0 };
+
+    expect(slackHidden(testEntry('slack', 'C1/99', { metadata: { certainty: 99 } }), off)).toBe(true);
+    expect(slackHidden(dm, off)).toBe(true);
+    expect(slackHidden(testEntry('jira', 'PLAT-9'), off)).toBe(false);
   });
 });

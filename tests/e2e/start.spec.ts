@@ -16,7 +16,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { item, seedIntake } from './seed';
+import { item, seedAdded, seedIntake } from './seed';
 
 const root = join(import.meta.dirname, '..', '..');
 const TICKET = 'Fix the login timeout on the parent portal';
@@ -39,7 +39,7 @@ let page: Page;
 
 /**
  * One stored refresh: a ticket, a PR, a Slack message, an alert, a ticket In QA, and a ticket In Review whose approved
- * PR GitHub would merge, ranked in that order.
+ * PR GitHub would merge, ranked in that order. Slack is off (SLACK_SHOWN), so the Slack message is one the owner added.
  */
 function seedStartIntake(dbFile: string): void {
   const items = [
@@ -68,6 +68,10 @@ function seedStartIntake(dbFile: string): void {
     item('github-pr', 'acme/api#41', 'PLAT-510: order history endpoint', 'acme/api', { repo: 'acme/api', number: 41 }),
   ];
   seedIntake(dbFile, items);
+  seedAdded(
+    dbFile,
+    items.filter((entry) => entry.kind === 'slack'),
+  );
 }
 
 interface TerminalAppCall {

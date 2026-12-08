@@ -51,6 +51,13 @@ test('a ticket and its PRs share an outline and sit together', async () => {
   for (const title of [FIRST_PR, TICKET, SECOND_PR]) {
     await expect(page.getByRole('listitem', { name: title })).toHaveAttribute('data-set', '0');
   }
+  // One outline around the three: the first draws its top, the last its bottom.
+  const edges = await Promise.all(
+    [FIRST_PR, TICKET, SECOND_PR].map((title) =>
+      page.getByRole('listitem', { name: title }).getAttribute('data-set-edge'),
+    ),
+  );
+  expect(edges).toEqual(['first', 'middle', 'last']);
   await expect(page.getByRole('listitem', { name: 'Rate-limit the bulk export endpoint' })).not.toHaveAttribute(
     'data-set',
     /.*/,
