@@ -45,7 +45,8 @@ menu. **Stop** ends a question that runs long; one question runs at a time.
 
 ## Slack certainty and Pinned
 
-**Slack review requests once ranked above all other work.** `SLACK_SHOWN` in `src/shared/domain.ts` turns Slack off
+**Slack is off for now.** Its review requests ranked above all other work, and the fixes below did not fix it in
+practice. `SLACK_SHOWN` in `src/shared/domain.ts` turns Slack off
 (no Slack scan; Slack messages, the Slack chip and the Slack filter hidden; messages you add still show). The causes,
 and their fixes:
 
