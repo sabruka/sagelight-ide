@@ -332,6 +332,83 @@ describe('snapshot', () => {
   });
 });
 
+describe('added items', () => {
+  const asked = makeItem('jira', 'PLAT-77', { title: 'Invented: the export times out' });
+  const thread = makeItem('slack', 'C9/1700000000.000900', { title: 'Invented: can you look at this?' });
+  const added = (items: IntakeItem[], at = T1): IntakeEvent => ({ type: 'items-added', items, at });
+  const removed = (item: IntakeItem, at = T2): IntakeEvent => ({ type: 'added-removed', itemId: item.id, at });
+
+  it('puts added items in the list with when they were added', () => {
+    const state = run(ranked(), added([asked, thread]));
+
+    expect(entry(state, asked)?.addedAt).toBe(T1);
+    expect(entry(state, thread)?.addedAt).toBe(T1);
+    expect(entry(state, ticket)?.addedAt).toBeNull();
+  });
+
+  it('keeps an added item when its source refreshes without it', () => {
+    const state = run(ranked(), added([asked]), ok('jira', [ticket], T2));
+
+    expect(entry(state, asked)?.addedAt).toBe(T1);
+  });
+
+  it('takes the fresh copy when the source returns it, keeps it added, and leaves one row', () => {
+    const fresh = { ...asked, title: 'Invented: the export times out on big orgs' };
+    const state = run(ranked(), added([asked]), ok('jira', [ticket, fresh], T2));
+
+    const rows = toSnapshot(state, T2).entries.filter((e) => e.item.id === asked.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ item: { title: fresh.title }, addedAt: T1 });
+  });
+
+  it('keeps its first addedAt when added again, with the new copy', () => {
+    const again = { ...asked, title: 'Invented: renamed' };
+    const state = run(ranked(), added([asked]), added([again], T2));
+
+    expect(entry(state, asked)).toMatchObject({ item: { title: again.title }, addedAt: T1 });
+  });
+
+  it('drops a removed item no source returns', () => {
+    const state = run(ranked(), added([asked]), removed(asked));
+
+    expect(entry(state, asked)).toBeUndefined();
+  });
+
+  it('only unpins a removed item its source still returns', () => {
+    const state = run(ranked(), added([asked]), ok('jira', [ticket, asked], T2), removed(asked));
+
+    expect(entry(state, asked)?.addedAt).toBeNull();
+  });
+
+  it('keeps items added while their source is refreshing', () => {
+    const state = run(
+      ranked(),
+      { type: 'refresh-started', kind: 'full', sourceIds: ['jira'], at: T1 },
+      added([asked], T1),
+      ok('jira', [ticket], T2),
+    );
+
+    expect(entry(state, asked)?.addedAt).toBe(T1);
+  });
+
+  it('round-trips: items only the owner added load back from the added store, not the stored refresh', () => {
+    const state = run(ranked(), added([asked]), ok('jira', [ticket], T2));
+    const stored = toStoredRefresh(state, T2);
+
+    expect(stored.items.map((item) => item.id)).not.toContain(asked.id);
+    const reloaded = initialState({
+      refresh: stored,
+      displayOrder: null,
+      visibility: new Map(),
+      feedback: [],
+      autoRefresh: { free: 5, claude: null },
+      added: [{ item: asked, addedAt: T1 }],
+    });
+    expect(entry(reloaded, asked)?.addedAt).toBe(T1);
+    expect(entry(run(reloaded, removed(asked)), asked)).toBeUndefined();
+  });
+});
+
 describe('settings', () => {
   it('records the new auto-refresh intervals', () => {
     const state = run(empty(), { type: 'settings-changed', autoRefresh: { free: null, claude: 60 }, at: T0 });

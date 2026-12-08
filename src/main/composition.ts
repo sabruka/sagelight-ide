@@ -28,6 +28,7 @@ import { GhSource } from './infra/github/gh-source';
 import { openDatabase } from './infra/sqlite/database';
 import { SqliteFeedbackStore } from './infra/sqlite/sqlite-feedback-store';
 import { SqliteIntakeRepository } from './infra/sqlite/sqlite-intake-repository';
+import { SqliteAddedItemStore } from './infra/sqlite/sqlite-added-item-store';
 import { SqliteItemStateStore } from './infra/sqlite/sqlite-item-state-store';
 import { registerFeedbackIpc } from './ipc/feedback';
 import { registerItemStateIpc } from './ipc/itemState';
@@ -94,6 +95,7 @@ export function compose(): Composition {
     repository: new SqliteIntakeRepository(db),
     feedbackStore: new SqliteFeedbackStore(db),
     itemStateStore: new SqliteItemStateStore(db),
+    addedItemStore: new SqliteAddedItemStore(db),
     clock,
     publish: (snapshot) => broadcast(IPC.intake.snapshot, snapshot),
     autoRefresh: settings.get().autoRefresh,

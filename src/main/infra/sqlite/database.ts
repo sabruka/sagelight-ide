@@ -49,6 +49,13 @@ const MIGRATIONS: readonly string[] = [
     )
   );
   `,
+  `
+  CREATE TABLE added_items (
+    id TEXT PRIMARY KEY,
+    data TEXT NOT NULL,
+    added_at TEXT NOT NULL
+  );
+  `,
 ];
 
 /** Opens (creating if needed) the app database and brings its schema up to date. Safe to call on every start. */

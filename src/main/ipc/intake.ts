@@ -5,7 +5,7 @@ import { itemIdSchema } from '../domain/schemas';
 import { desktop } from '../platform/desktop';
 
 export interface IntakeIpcDeps {
-  intake: Pick<IntakeService, 'snapshot' | 'refresh' | 'get'>;
+  intake: Pick<IntakeService, 'snapshot' | 'refresh' | 'get' | 'removeAdded'>;
 }
 
 export function registerIntakeIpc({ intake }: IntakeIpcDeps): void {
@@ -18,4 +18,7 @@ export function registerIntakeIpc({ intake }: IntakeIpcDeps): void {
     if (protocol !== 'https:' && protocol !== 'http:') throw new Error(`Refusing to open a ${protocol} link`);
     await desktop.openExternal(item.url);
   });
+  ipcMain.handle(IPC.intake.removeAdded, (_event, rawItemId: unknown) =>
+    intake.removeAdded(itemIdSchema.parse(rawItemId)),
+  );
 }

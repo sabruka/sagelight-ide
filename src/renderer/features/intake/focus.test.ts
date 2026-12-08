@@ -222,7 +222,10 @@ describe('the Pinned group', () => {
   });
 
   it('puts what the owner added first, newest first, above the surest Slack message', () => {
-    const added = (id: string, addedAt: string) => ({ ...testEntry('jira', id), addedAt: addedAt as IsoDate });
+    const added = (id: string, addedAt: string): IntakeEntry => ({
+      ...testEntry('jira', id),
+      addedAt: addedAt as IsoDate,
+    });
     const older = added('PLAT-20', '2026-12-01T10:00:00.000Z');
     const newer = added('PLAT-21', '2026-12-02T10:00:00.000Z');
 

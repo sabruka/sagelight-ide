@@ -121,6 +121,15 @@ export interface ItemStateStore {
   clear(itemId: ItemId): void;
 }
 
+/** Items the owner added through the prompt bar, kept until removed. */
+export interface AddedItemStore {
+  /** Oldest first. */
+  all(): { item: IntakeItem; addedAt: IsoDate }[];
+  /** An item already added takes the new copy and keeps when it was first added. */
+  add(items: readonly IntakeItem[], at: IsoDate): void;
+  remove(itemId: ItemId): void;
+}
+
 // ---------- Agents ----------
 
 /** The agent files the app runs: the ones in `resources/agents`. */

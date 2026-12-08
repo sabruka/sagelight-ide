@@ -6,6 +6,7 @@ import type { FeedbackId, ItemId, PriorityFeedback, Ranking } from '@shared/doma
 import type { StoredRefresh } from '../../domain/ports';
 import { iso, makeItem } from '../../domain/testing/items';
 import { openDatabase, type Db } from './database';
+import { SqliteAddedItemStore } from './sqlite-added-item-store';
 import { SqliteFeedbackStore } from './sqlite-feedback-store';
 import { SqliteIntakeRepository } from './sqlite-intake-repository';
 import { SqliteItemStateStore } from './sqlite-item-state-store';
@@ -56,7 +57,7 @@ describe('database', () => {
 
     const reopened = db();
 
-    expect(reopened.pragma('user_version', { simple: true })).toBe(1);
+    expect(reopened.pragma('user_version', { simple: true })).toBe(2);
     expect(new SqliteIntakeRepository(reopened).loadLatestRefresh()?.items).toHaveLength(2);
   });
 });
@@ -193,5 +194,37 @@ describe('SqliteItemStateStore', () => {
 
     store.clear(pr.id);
     expect(store.get(pr.id)).toEqual({ state: 'active' });
+  });
+});
+
+describe('SqliteAddedItemStore', () => {
+  const at = iso('2026-12-07T09:00:00Z');
+  const later = iso('2026-12-07T10:00:00Z');
+
+  it('adds, lists oldest first, and survives reopen', () => {
+    new SqliteAddedItemStore(db()).add([ticket, pr], at);
+
+    expect(new SqliteAddedItemStore(db()).all()).toEqual([
+      { item: ticket, addedAt: at },
+      { item: pr, addedAt: at },
+    ]);
+  });
+
+  it('takes the new copy of an item added again, keeping when it was first added', () => {
+    const store = new SqliteAddedItemStore(db());
+    store.add([ticket], at);
+    const renamed = { ...ticket, title: 'Invented: renamed' };
+    store.add([renamed], later);
+
+    expect(store.all()).toEqual([{ item: renamed, addedAt: at }]);
+  });
+
+  it('removes an item, and ignores one it never had', () => {
+    const store = new SqliteAddedItemStore(db());
+    store.add([ticket, pr], at);
+    store.remove(ticket.id);
+    store.remove('jira:NOPE-1' as ItemId);
+
+    expect(store.all()).toEqual([{ item: pr, addedAt: at }]);
   });
 });
