@@ -196,7 +196,7 @@ export function IntakeRow(props: IntakeRowProps) {
           {isReadyToPickUp(item.metadata) && <Badge tone="good">Ready to pick up</Badge>}
           <CertaintyBadge item={item} />
           {highlights.map((highlight) =>
-            highlight.tone === 'neutral' ? (
+            highlight.tone === 'neutral' && !highlight.badge ? (
               <span key={highlight.key} className="text-micro whitespace-nowrap text-fg-muted">
                 {highlight.text}
               </span>
