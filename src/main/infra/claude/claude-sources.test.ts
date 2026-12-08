@@ -68,6 +68,20 @@ describe('ClaudeJiraSource', () => {
     );
   });
 
+  it('leaves out Icebox tickets, whatever the case, before counting the 10 ready ones', async () => {
+    const iced = [
+      { ...assignedIssue, key: 'PLAT-900', status: 'Icebox' },
+      ...Array.from({ length: 3 }, (_, n) => ({ ...readyIssue, key: `OPS-${90 + n}`, status: ' ICEBOX ' })),
+    ];
+    const ready = Array.from({ length: 10 }, (_, n) => ({ ...readyIssue, key: `OPS-${n + 1}` }));
+    const runner = fakeRunner({ issues: [...iced, assignedIssue, ...ready], sprintKeys: [] });
+
+    const items = await new ClaudeJiraSource(deps(runner)).fetch(signal);
+
+    expect(items.map((i) => i.externalId)).toEqual(['PLAT-101', ...ready.map((issue) => issue.key)]);
+    expect(runner.queries[0]?.prompt).toContain('status != Icebox');
+  });
+
   it('asks with the jira-scout prompt, its tools, the fetch model and today’s date', async () => {
     const runner = fakeRunner({ issues: [], sprintKeys: [] });
 
