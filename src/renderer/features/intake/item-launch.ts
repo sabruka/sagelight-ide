@@ -2,6 +2,7 @@
 // checks the same launch rules (launch-service.ts) before it plans anything, and GitHub's own checks before it merges.
 
 import type { IntakeItem, IsoDate, LaunchPurpose, MergeMethod, OpenSessions, TerminalApp } from '@shared/domain';
+import { jiraKeysOf, projectsOf } from '@shared/jira-keys';
 import type { IconName } from '../../ui/Icon';
 import { mergeAvailability, offersClose } from './merge';
 
@@ -22,17 +23,12 @@ export function launchPurpose(item: IntakeItem): LaunchPurpose | null {
   return hasStatus(item, 'in qa') ? 'qa' : 'pick-up';
 }
 
-const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
 /** The PRs in Intake whose title or branch names the ticket's key: `PLAT-482 Fix login`, `plat-482-fix-login`. */
 export function linkedPullRequests(ticket: IntakeItem, items: readonly IntakeItem[]): IntakeItem[] {
   if (ticket.kind !== 'jira') return [];
-  const key = new RegExp(`(^|[^A-Za-z0-9])${escapeRegExp(ticket.externalId)}(?![0-9])`, 'i');
-  return items.filter((item) => {
-    if (item.kind !== 'github-pr') return false;
-    const branch = typeof item.metadata.branch === 'string' ? item.metadata.branch : '';
-    return key.test(item.title) || key.test(branch);
-  });
+  const [key] = jiraKeysOf(ticket, new Set());
+  const projects = projectsOf([ticket]);
+  return items.filter((item) => item.kind === 'github-pr' && jiraKeysOf(item, projects).includes(key!));
 }
 
 const humanApprovals = (pr: IntakeItem): number =>
