@@ -154,7 +154,15 @@ export class LaunchService {
     });
     const root = expandHome(multiRepoFolder, this.deps.home);
     const folder = createProjectFolder(root, name.trim(), linked, this.deps.projectFs ?? nodeProjectFs);
-    return this.open(pending, folder);
+    try {
+      return await this.open(pending, folder);
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error);
+      throw new Error(
+        `Created ${tildify(folder, this.deps.home)}, but couldn't open Claude: ${why} Start again to open it there.`,
+        { cause: error },
+      );
+    }
   }
 
   discard(token: LaunchToken): void {

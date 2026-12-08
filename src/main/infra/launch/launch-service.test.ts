@@ -478,6 +478,23 @@ describe('LaunchService multi-repo', () => {
     expect(result).toEqual({ app: 'herdr', title: 'PLAT-500', folder: '~/git/multirepo_projects/orders-2' });
   });
 
+  it('names the folder it made when Claude fails to open, and finds it on the next Start', async () => {
+    const closed: TerminalAppLauncher = {
+      open: async () => {
+        throw new Error("Herdr isn't open.");
+      },
+      findSessions: async () => new Map(),
+      focus: async () => undefined,
+    };
+    const { service } = multi({ apps: { herdr: closed, iterm: closed } });
+    const plan = await service.plan(spanning.id, 'pick-up');
+
+    await expect(service.createProject(plan.token, 'orders-3')).rejects.toThrow(
+      "Created ~/git/multirepo_projects/orders-3, but couldn't open Claude: Herdr isn't open. Start again to open it there.",
+    );
+    expect((await service.plan(spanning.id, 'pick-up')).folder).toBe(join(root, 'orders-3'));
+  });
+
   it('refuses to create one when a needed repo has no clone, and makes nothing', async () => {
     const { service } = multi({ repos: () => [{ folder: web, name: 'web', origin: 'acme/web' }] });
     const plan = await service.plan(spanning.id, 'pick-up');
