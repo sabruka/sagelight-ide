@@ -148,6 +148,7 @@ export const CORE_AGENTS = [
   'alert-scout',
   'launch-planner',
   'intake-assistant',
+  'ticket-closer',
 ] as const;
 export type CoreAgentName = (typeof CORE_AGENTS)[number];
 

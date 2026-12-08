@@ -11,7 +11,8 @@ import { launches } from './launches';
 import { pullRequests } from './pullRequests';
 import { pets } from './pets';
 import { settings } from './settings';
+import { tickets } from './tickets';
 
-const api: SagelightApi = { intake, assistant, feedback, itemState, pullRequests, launches, settings, pets };
+const api: SagelightApi = { intake, assistant, feedback, itemState, pullRequests, launches, settings, pets, tickets };
 
 contextBridge.exposeInMainWorld('sagelight', api);

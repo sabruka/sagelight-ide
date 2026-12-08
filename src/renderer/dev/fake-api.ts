@@ -383,6 +383,15 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
         return { app: settings.terminalApp, title: purpose === 'qa' ? `QA ${item.externalId}` : item.externalId };
       },
     },
+    tickets: {
+      closeWontDo: ({ itemId, comment }) =>
+        act(() => {
+          const { item } = row(itemId);
+          if (item.kind !== 'jira') throw new Error(`${item.externalId} is not a Jira ticket.`);
+          console.info('[fake api] would comment and close as Won’t Do', item.externalId, comment);
+          removePr(itemId);
+        }),
+    },
     pets: {
       list: () => reply({ folder: '~/Library/Application Support/Sagelight/pets', pets: [] }),
       frames: () => reply({}),

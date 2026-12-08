@@ -20,6 +20,7 @@ import {
   PARK_HINTS,
   PullRequestConfirm,
   ReadyConfirm,
+  WontDoConfirm,
   ReasonInput,
   SnoozeMenu,
   type LaunchChoice,
@@ -37,6 +38,8 @@ export type RowPanel =
   | { kind: 'pr-confirm'; action: PullRequestAction; pr?: IntakeItem }
   /** Mark Ready for Review on the owner's draft. */
   | { kind: 'ready-confirm'; pr: IntakeItem }
+  /** Close Ticket as Won't Do: asks for the comment first. */
+  | { kind: 'wont-do' }
   /** Start or QA found a folder: the owner confirms it before Claude opens. */
   | { kind: 'launch'; plan: LaunchPlan };
 
@@ -68,6 +71,8 @@ export interface RowActions {
   pullRequest: (entry: IntakeEntry, action: PullRequestAction, pr?: IntakeItem) => void;
   /** Marks the owner's draft ready and copies a review request message, once the owner has confirmed. */
   markReady: (entry: IntakeEntry, pr: IntakeItem) => void;
+  /** Posts the owner's comment on the ticket, then closes it as Won't Do. */
+  closeWontDo: (entry: IntakeEntry, comment: string) => void;
   /** Copy Review Request Message: copies the PR title linked to the PR, to paste in Slack. */
   copyReviewRequest: (entry: IntakeEntry, pr: IntakeItem) => void;
   openLink: (entry: IntakeEntry) => void;
@@ -131,6 +136,7 @@ export function IntakeRow(props: IntakeRowProps) {
   const pickMore = (action: MoreAction) => {
     if (action.type === 'remove') actions.removeAdded(entry);
     else if (action.type === 'copy-review-request') actions.copyReviewRequest(entry, item);
+    else if (action.type === 'close-wont-do') actions.openPanel(item.id, { kind: 'wont-do' });
     else actions.openPanel(item.id, { kind: 'pr-confirm', action });
   };
 
@@ -338,6 +344,15 @@ export function IntakeRow(props: IntakeRowProps) {
               panel.pr,
             )
           }
+          onCancel={actions.closePanel}
+        />
+      )}
+
+      {panel?.kind === 'wont-do' && (
+        <WontDoConfirm
+          ticket={item}
+          busy={busy}
+          onConfirm={(comment) => actions.closeWontDo(entry, comment)}
           onCancel={actions.closePanel}
         />
       )}

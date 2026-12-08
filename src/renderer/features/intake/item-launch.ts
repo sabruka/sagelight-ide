@@ -90,11 +90,16 @@ export function primaryAction(
 
 /** What the + next to the primary offers. */
 export type MoreAction =
-  { type: 'merge'; method: MergeMethod } | { type: 'copy-review-request' } | { type: 'close' } | { type: 'remove' };
+  | { type: 'merge'; method: MergeMethod }
+  | { type: 'copy-review-request' }
+  | { type: 'close' }
+  | { type: 'close-wont-do' }
+  | { type: 'remove' };
 
 /**
  * The +'s actions: on a PR row, the repo's merge methods the primary doesn't use (none while GitHub would refuse), then
- * Copy Review Request Message on every PR, then Close on the owner's own PR; Remove on an item the owner added (`addedAt`).
+ * Copy Review Request Message on every PR, then Close on the owner's own PR; Close Ticket as Won't Do on every Jira
+ * ticket; Remove on an item the owner added (`addedAt`).
  */
 export function moreActions(item: IntakeItem, primary: PrimaryAction | null, addedAt: IsoDate | null): MoreAction[] {
   const actions: MoreAction[] = [];
@@ -106,6 +111,7 @@ export function moreActions(item: IntakeItem, primary: PrimaryAction | null, add
     actions.push({ type: 'copy-review-request' });
     if (offersClose(item)) actions.push({ type: 'close' });
   }
+  if (item.kind === 'jira') actions.push({ type: 'close-wont-do' });
   if (addedAt !== null) actions.push({ type: 'remove' });
   return actions;
 }

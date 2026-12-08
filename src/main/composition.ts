@@ -36,6 +36,9 @@ import { SqliteItemStateStore } from './infra/sqlite/sqlite-item-state-store';
 import { registerFeedbackIpc } from './ipc/feedback';
 import { registerItemStateIpc } from './ipc/itemState';
 import { registerPullRequestsIpc } from './ipc/pullRequests';
+import { registerTicketsIpc } from './ipc/tickets';
+import { RecordingTicketActions } from './infra/jira/recording-ticket-actions';
+import { ClaudeTicketCloser } from './infra/claude/claude-ticket-closer';
 import { FileClipboard } from './infra/clipboard/file-clipboard';
 import { ClaudeIntakeAssistant } from './infra/claude/claude-intake-assistant';
 import { registerAssistantIpc } from './ipc/assistant';
@@ -164,6 +167,16 @@ export function compose(): Composition {
         .refresh('free')
         .catch((error: unknown) => console.error('[intake] refresh after a PR action failed', error));
     },
+  });
+
+  // ======================================================================== tickets
+  registerTicketsIpc({
+    items: itemLookup,
+    // e2e runs record the write instead; Claude is off there anyway.
+    actions: process.env.SAGELIGHT_FAKE_JIRA_WRITES
+      ? new RecordingTicketActions(process.env.SAGELIGHT_FAKE_JIRA_WRITES)
+      : new ClaudeTicketCloser(claude),
+    closed: (itemId) => intake.park(itemId, null),
   });
 
   // ======================================================================== launches
