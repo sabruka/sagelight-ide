@@ -49,7 +49,7 @@ describe('gatherGroups', () => {
     expect(ids(rest!.entries)).toEqual(['web#1', 'PLAT-1', 'PLAT-7', 'dd:2', 'dd:3']);
   });
 
-  it('moves a set into its first member’s group, leaving rows of groups that stay put', () => {
+  it('pulls a whole set into Pinned when one member is pinned, under that member', () => {
     const lone = testEntry('alert', 'dd:9');
     const groups = [
       { id: 'pinned' as const, entries: [c] },
@@ -58,11 +58,11 @@ describe('gatherGroups', () => {
     ];
     const sets = relatedSets([c, t1, lone, alert, a], PROJECTS);
 
-    const gathered = gatherGroups(groups, sets, (group) => group.id === 'pinned');
+    const gathered = gatherGroups(groups, sets);
 
     expect(gathered.map((group) => [group.id, ids(group.entries)])).toEqual([
-      ['pinned', ['api#3']],
-      ['features', ['PLAT-1', 'web#1', 'dd:9']],
+      ['pinned', ['api#3', 'PLAT-1', 'web#1']],
+      ['features', ['dd:9']],
       ['rest', ['dd:1']],
     ]);
   });

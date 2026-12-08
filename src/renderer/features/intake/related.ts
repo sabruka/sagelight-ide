@@ -42,23 +42,20 @@ export function relatedSets(entries: readonly IntakeEntry[], projects: ReadonlyS
 
 /**
  * `groups` with each set gathered at its first member, inside that member's group: members in later groups move up to
- * sit after it. Rows of groups that `staysPut` (Pinned) neither move nor anchor a set. Groups the move empties go.
+ * sit after it, so a set with a pinned member shows under Pinned. Groups the move empties go.
  */
 export function gatherGroups<G extends { id: string; entries: readonly IntakeEntry[] }>(
   groups: readonly G[],
   sets: ReadonlyMap<ItemId, number>,
-  staysPut: (group: G) => boolean = () => false,
 ): G[] {
-  const movable = groups.filter((group) => !staysPut(group)).flatMap((group) => group.entries);
   const members = new Map<number, IntakeEntry[]>();
-  for (const entry of movable) {
+  for (const entry of groups.flatMap((group) => group.entries)) {
     const set = sets.get(entry.item.id);
     if (set !== undefined) members.set(set, [...(members.get(set) ?? []), entry]);
   }
   const placed = new Set<number>();
   return groups
     .map((group) => {
-      if (staysPut(group)) return group;
       const entries: IntakeEntry[] = [];
       for (const entry of group.entries) {
         const set = sets.get(entry.item.id);
