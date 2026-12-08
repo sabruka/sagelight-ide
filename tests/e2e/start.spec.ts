@@ -175,6 +175,8 @@ test('Enter, then Yes, opens a Herdr Space in the folder that runs the pick-up s
   expect(terminalAppCalls().map((call) => [call.file, call.args[0]])).toEqual([
     ['herdr-app', 'status'],
     ['herdr-app', 'do'],
+    // Herdr comes to the front, so the owner lands on the new Space.
+    ['open', '-b'],
   ]);
   const space = lastSpace();
   expect(space).toMatchObject({ name: 'PLAT-482', folder: platform, focus: true });
