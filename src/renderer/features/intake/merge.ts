@@ -53,7 +53,7 @@ function needsRealApproval(metadata: IntakeItem['metadata']): string | null {
   return `Needs an approval from someone other than ${ignored.join(', ')}`;
 }
 
-/** "2 unanswered comments from wongbsn, emmafattori14": comments still waiting on the author, so not ready yet. */
+/** "2 unanswered comments from wongbsn, emmafattori14": comments still waiting on the author. */
 export function unansweredComments(metadata: IntakeItem['metadata']): string | null {
   const { count, from } = readUnanswered(metadata);
   if (count === 0) return null;
@@ -67,17 +67,18 @@ export function mergeAvailability(item: IntakeItem): MergeAvailability {
   const blocked =
     item.metadata.draft === true
       ? 'Draft'
-      : (needsRealApproval(item.metadata) ??
-        unansweredComments(item.metadata) ??
-        blockedReason(item.metadata.mergeState, baseOf(item)));
+      : (needsRealApproval(item.metadata) ?? blockedReason(item.metadata.mergeState, baseOf(item)));
   if (blocked) return { blocked };
   const methods = allowedMergeMethods(item.metadata.mergeMethods);
   return methods.length > 0 ? { methods } : { blocked: UNKNOWN };
 }
 
-/** "Squash and merge acme/web#88 into main?" */
-export const mergeQuestion = (item: IntakeItem, method: MergeMethod): string =>
-  `${MERGE_METHOD_PRESENTATION[method].verb} ${item.externalId} into ${baseOf(item)}?`;
+/** "Squash and merge acme/web#88 into main?", after any unanswered comments: they never block it, only show. */
+export function mergeQuestion(item: IntakeItem, method: MergeMethod): string {
+  const question = `${MERGE_METHOD_PRESENTATION[method].verb} ${item.externalId} into ${baseOf(item)}?`;
+  const waiting = unansweredComments(item.metadata);
+  return waiting ? `${waiting}. ${question}` : question;
+}
 
 /** What the Merge menu leads to: merging with one of the repo's methods, or closing without merging. */
 /** `comment`: what the owner closes the PR with, posted on it; absent for a plain close. */

@@ -132,11 +132,11 @@ title, linked to the PR, on your clipboard, and the row says where to paste it: 
 refuse the merge, Merge is disabled and hovering it says why. Your own draft leads with **Mark Ready for Review**
 instead: after you confirm, Sagelight runs `gh pr ready` and copies the same review request message.
 
-An approved PR is not ready while comments still wait on its author. Sagelight reads its unresolved review threads,
-reviews with something to say (more than "LGTM") and conversation comments; one counts until the author reacts to it,
-replies after it, or, for a thread, resolves it. Bots and reviewers you ignore in Settings → GitHub don't count. The row
-shows **N unanswered**, its details name who left them, Merge stays disabled until they're answered, and your own PR
-ranks like one with changes requested.
+Sagelight also tells you when an approved PR has comments still waiting on its author. It reads the PR's unresolved
+review threads, reviews with something to say (more than "LGTM") and conversation comments; one counts until the author
+reacts to it, replies after it, or, for a thread, resolves it. Bots and reviewers you ignore in Settings → GitHub don't
+count. The row shows **N unanswered**, its details name who left them, the merge confirm repeats it, and your own PR
+ranks like one with changes requested. Merge stays available.
 
 Close without merging asks first: **Close PR** closes it, **Close PR with Comment** opens a box for a comment that GitHub
 posts on the PR as it closes (`gh pr close --comment`; ⌘↵ sends it), and **Cancel** closes nothing.
