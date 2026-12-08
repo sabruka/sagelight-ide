@@ -56,6 +56,12 @@ import { JsonLaunchRecords } from './infra/launch/launch-records';
 import { LaunchService } from './infra/launch/launch-service';
 import { discoverRepos } from './infra/launch/repos';
 import { HerdrApp, ItermApp } from './infra/launch/terminal-apps';
+import { HookEventTail } from './infra/workspace/hook-events';
+import { NativeWorkspaceApp } from './infra/workspace/native-app';
+import { nodePtySpawn } from './infra/workspace/node-pty-spawn';
+import { terminalEnv } from './infra/workspace/terminal-env';
+import { JsonSpaceStore, Workspace } from './infra/workspace/workspace';
+import { registerWorkspaceIpc } from './ipc/workspace';
 import { registerLaunchesIpc } from './ipc/launches';
 import { desktop } from './platform/desktop';
 import { findOnPath } from './platform/search-path';
@@ -202,6 +208,30 @@ export function compose(): Composition {
     run: (file: string, args: readonly string[]) => desktop.runTerminalApp(file, args),
     query: (file: string, args: readonly string[]) => desktop.queryTerminalApp(file, args),
   };
+  const claudeBinary = findOnPath('claude', process.env.PATH, process.platform) ?? 'claude';
+  const workspaceDir = join(userData, 'workspace');
+  mkdirSync(join(workspaceDir, 'events'), { recursive: true });
+  const workspace = new Workspace({
+    spawn: nodePtySpawn,
+    store: new JsonSpaceStore(join(workspaceDir, 'spaces.json')),
+    eventsDir: join(workspaceDir, 'events'),
+    newId: () => randomUUID(),
+    env: () => terminalEnv(),
+    shell: process.env.SHELL || '/bin/zsh',
+    claudeBinary,
+    changed: (snapshot) => broadcast(IPC.workspace.changed, snapshot),
+    output: (terminalId, data) => broadcast(IPC.workspace.data, { terminalId, data }),
+  });
+  const hookEvents = new HookEventTail(join(workspaceDir, 'events'), (terminalId, payload) =>
+    workspace.hookEvent(terminalId, payload),
+  );
+  hookEvents.start();
+  disposers.push(() => {
+    hookEvents.dispose();
+    workspace.dispose();
+  });
+  registerWorkspaceIpc({ workspace });
+
   const launches = new LaunchService({
     items: itemLookup,
     allItems: () => intake.snapshot().entries.map((entry) => entry.item),
@@ -209,11 +239,15 @@ export function compose(): Composition {
     settings,
     advisor: new ClaudeLaunchAdvisor(claude),
     repos: (roots) => discoverRepos(roots),
-    apps: { iterm: new ItermApp(runners, join(userData, 'launches')), herdr: new HerdrApp(runners) },
+    apps: {
+      iterm: new ItermApp(runners, join(userData, 'launches')),
+      herdr: new HerdrApp(runners),
+      native: new NativeWorkspaceApp(workspace, (spaceId) => broadcast(IPC.workspace.reveal, spaceId)),
+    },
     pickFolder: (title, startAt) => desktop.pickFolder(title, undefined, startAt ?? undefined),
     exists: existsSync,
     // Resolved once; Finder-launched apps already have the tool folders on PATH (index.ts).
-    claudeBinary: findOnPath('claude', process.env.PATH, process.platform) ?? 'claude',
+    claudeBinary,
     briefsDir: join(userData, 'briefs'),
     newToken: () => randomUUID() as LaunchToken,
     home: homedir(),

@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest';
+import type { LaunchToken } from '@shared/domain';
+import { NativeWorkspaceApp, type WorkspaceControl } from './native-app';
+
+function fakeWorkspace(known: string[]) {
+  const calls: string[] = [];
+  const workspace: WorkspaceControl = {
+    openClaude: ({ title, folder, argv }) => {
+      calls.push(`open ${title} ${folder} ${argv.join(' ')}`);
+      return 'space-1';
+    },
+    has: (id) => known.includes(id),
+    resume: (id) => calls.push(`resume ${id}`),
+  };
+  return { workspace, calls };
+}
+
+describe('NativeWorkspaceApp', () => {
+  it('opens Claude in a new Space and shows it, returning the Space as the handle', async () => {
+    const { workspace, calls } = fakeWorkspace([]);
+    const revealed: string[] = [];
+    const app = new NativeWorkspaceApp(workspace, (id) => revealed.push(id));
+
+    const handle = await app.open({
+      token: 't' as LaunchToken,
+      title: 'PLAT-482',
+      folder: '/git/web',
+      argv: ['/bin/claude', '--', 'Fix it'],
+    });
+
+    expect(handle).toBe('space-1');
+    expect(calls).toEqual(['open PLAT-482 /git/web /bin/claude -- Fix it']);
+    expect(revealed).toEqual(['space-1']);
+  });
+
+  it('finds a session while its Space is remembered, running or not', async () => {
+    const app = new NativeWorkspaceApp(fakeWorkspace(['space-1']).workspace, () => {});
+    const found = await app.findSessions([
+      { key: 'a', title: 'A', handles: ['space-0', 'space-1'] },
+      { key: 'b', title: 'B', handles: ['space-9'] },
+    ]);
+    expect([...found]).toEqual([['a', 'space-1']]);
+  });
+
+  it('focuses by reopening Claude when it has ended, then showing the Space', async () => {
+    const { workspace, calls } = fakeWorkspace(['space-1']);
+    const revealed: string[] = [];
+    await new NativeWorkspaceApp(workspace, (id) => revealed.push(id)).focus('space-1');
+    expect(calls).toEqual(['resume space-1']);
+    expect(revealed).toEqual(['space-1']);
+  });
+});

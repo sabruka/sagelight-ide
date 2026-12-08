@@ -9,7 +9,7 @@ import { mergeAvailability, offersClose } from './merge';
 /** Start runs the owner's pick-up skill on a Jira ticket, or Claude's own prompt on a Slack message. */
 export const offersStart = (item: Pick<IntakeItem, 'kind'>): boolean => item.kind === 'jira' || item.kind === 'slack';
 
-export const TERMINAL_APP_LABEL: Record<TerminalApp, string> = { iterm: 'iTerm', herdr: 'Herdr' };
+export const TERMINAL_APP_LABEL: Record<TerminalApp, string> = { iterm: 'iTerm', herdr: 'Herdr', native: 'Workspace' };
 
 /** Whether a Jira ticket's status reads `status`, ignoring case and spacing. */
 function hasStatus(item: IntakeItem, status: string): boolean {

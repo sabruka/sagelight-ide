@@ -19,6 +19,7 @@ import type {
   DockerReport,
   TempReport,
   WorktreeReport,
+  WorkspaceSnapshot,
   Prerequisite,
   ResumeResult,
   SettingsPatch,
@@ -139,6 +140,31 @@ export interface SagelightApi {
   pets: PetsApi;
   tickets: TicketsApi;
   maintenance: MaintenanceApi;
+  workspace: WorkspaceApi;
+}
+
+/**
+ * The native Workspace: one Space per Start, Claude first, plus shells the owner opens beside it. Terminals live in
+ * main as long as the app; the renderer draws them.
+ */
+export interface WorkspaceApi {
+  snapshot(): Promise<WorkspaceSnapshot>;
+  /** What the terminal printed so far, to redraw it. */
+  attach(terminalId: string): Promise<string>;
+  /** Opens the owner's shell in the Space's folder. Resolves with the new terminal's id. */
+  addShell(spaceId: string): Promise<string>;
+  /** Reopens the Space's Claude on its conversation with `claude --resume`. */
+  resume(spaceId: string): Promise<void>;
+  closeTab(terminalId: string): Promise<void>;
+  /** Ends the Space's terminals and forgets it. */
+  closeSpace(spaceId: string): Promise<void>;
+  /** Keystrokes for a terminal. */
+  write(terminalId: string, data: string): void;
+  resize(terminalId: string, cols: number, rows: number): void;
+  onChanged(listener: (snapshot: WorkspaceSnapshot) => void): Unsubscribe;
+  onData(listener: (chunk: { terminalId: string; data: string }) => void): Unsubscribe;
+  /** Start opened a Space: the app shows it. */
+  onReveal(listener: (spaceId: string) => void): Unsubscribe;
 }
 
 /** Workspace Maintenance: Claude's leftovers on disk, and clearing them. Each list is read afresh. */
@@ -231,5 +257,18 @@ export const IPC = {
     clearTempFiles: 'maintenance:clearTempFiles',
     docker: 'maintenance:docker',
     pruneDockerImages: 'maintenance:pruneDockerImages',
+  },
+  workspace: {
+    snapshot: 'workspace:snapshot',
+    attach: 'workspace:attach',
+    addShell: 'workspace:addShell',
+    resume: 'workspace:resume',
+    closeTab: 'workspace:closeTab',
+    closeSpace: 'workspace:closeSpace',
+    write: 'workspace:write',
+    resize: 'workspace:resize',
+    changed: 'workspace:changed', // main -> renderer event
+    data: 'workspace:data', // main -> renderer event
+    reveal: 'workspace:reveal', // main -> renderer event
   },
 } as const;

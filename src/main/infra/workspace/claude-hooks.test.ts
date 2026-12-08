@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+import { agentStateFor, claudeArgv, hookSettings } from './claude-hooks';
+
+describe('hookSettings', () => {
+  it('sends each state-changing hook event to the events file, the path quoted for the shell', () => {
+    const settings = JSON.parse(hookSettings("/Users/me/Library/Application Support/Sagelight/it's/t1.jsonl")) as {
+      hooks: Record<string, { hooks: { type: string; command: string }[] }[]>;
+    };
+    expect(Object.keys(settings.hooks)).toEqual([
+      'SessionStart',
+      'UserPromptSubmit',
+      'PreToolUse',
+      'Notification',
+      'Stop',
+    ]);
+    const command = settings.hooks.Stop![0]!.hooks[0]!;
+    expect(command.type).toBe('command');
+    expect(command.command).toBe(
+      `{ cat; echo; } >> '/Users/me/Library/Application Support/Sagelight/it'\\''s/t1.jsonl'`,
+    );
+  });
+});
+
+describe('agentStateFor', () => {
+  it.each([
+    ['SessionStart', 'idle'],
+    ['UserPromptSubmit', 'working'],
+    ['PreToolUse', 'working'],
+    ['Notification', 'waiting'],
+    ['Stop', 'done'],
+    ['SubagentStop', null],
+  ])('%s → %s', (event, state) => expect(agentStateFor(event)).toBe(state));
+});
+
+describe('claudeArgv', () => {
+  const settings = '{"hooks":{}}';
+
+  it('starts a new session with its id and the hooks, keeping the prompt after --', () => {
+    expect(claudeArgv(['/bin/claude', '--', 'Fix it'], { start: 'abc' }, settings)).toEqual([
+      '/bin/claude',
+      '--session-id',
+      'abc',
+      '--settings',
+      settings,
+      '--',
+      'Fix it',
+    ]);
+  });
+
+  it('resumes a session by id, without the old prompt', () => {
+    expect(claudeArgv(['/bin/claude', '--', 'Fix it'], { resume: 'abc' }, settings)).toEqual([
+      '/bin/claude',
+      '--resume',
+      'abc',
+      '--settings',
+      settings,
+    ]);
+  });
+});

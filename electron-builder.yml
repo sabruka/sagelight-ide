@@ -5,8 +5,9 @@ directories:
 files:
   - out/**/*
 asarUnpack:
-  # Native addons load from disk, and the Agent SDK spawns its bundled Claude Code binary.
+  # Native addons (and node-pty's spawn-helper) load from disk, and the Agent SDK spawns its bundled Claude Code binary.
   - node_modules/better-sqlite3/**
+  - node_modules/node-pty/**
   - node_modules/@anthropic-ai/claude-agent-sdk/**
   - node_modules/@anthropic-ai/claude-agent-sdk-*/**
 extraResources:

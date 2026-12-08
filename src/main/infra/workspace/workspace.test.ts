@@ -1,0 +1,153 @@
+import { describe, expect, it } from 'vitest';
+import type { WorkspaceSnapshot } from '@shared/domain';
+import { InMemorySpaceStore, Workspace, type Pty, type PtySpawn } from './workspace';
+
+/** A pty that records what it was asked and lets the test print, exit, and see input. */
+class FakePty implements Pty {
+  written = '';
+  size: [number, number] = [80, 24];
+  killed = false;
+  private data: ((data: string) => void)[] = [];
+  private exit: ((code: number) => void)[] = [];
+  constructor(readonly options: Parameters<PtySpawn>[0]) {}
+  onData(listener: (data: string) => void) {
+    this.data.push(listener);
+  }
+  onExit(listener: (code: number) => void) {
+    this.exit.push(listener);
+  }
+  write(data: string) {
+    this.written += data;
+  }
+  resize(cols: number, rows: number) {
+    this.size = [cols, rows];
+  }
+  kill() {
+    this.killed = true;
+    this.end(0);
+  }
+  print(data: string) {
+    for (const listener of this.data) listener(data);
+  }
+  end(code: number) {
+    for (const listener of this.exit) listener(code);
+  }
+}
+
+function setup(store = new InMemorySpaceStore()) {
+  const ptys: FakePty[] = [];
+  const snapshots: WorkspaceSnapshot[] = [];
+  const output: [string, string][] = [];
+  let ids = 0;
+  const workspace = new Workspace({
+    spawn: (options) => {
+      const pty = new FakePty(options);
+      ptys.push(pty);
+      return pty;
+    },
+    store,
+    eventsDir: '/events',
+    newId: () => `id${++ids}`,
+    env: () => ({ PATH: '/usr/bin' }),
+    shell: '/bin/zsh',
+    changed: (snapshot) => snapshots.push(snapshot),
+    output: (terminalId, data) => output.push([terminalId, data]),
+  });
+  return { workspace, ptys, snapshots, output, store };
+}
+
+const launch = { title: 'PLAT-482', folder: '/Users/me/git/web', argv: ['/bin/claude', '--', 'Fix it'] };
+
+describe('Workspace', () => {
+  it('opens Claude in a new Space, in the folder, with a session id and the hooks, and calls it working', () => {
+    const { workspace, ptys } = setup();
+    const spaceId = workspace.openClaude(launch);
+
+    expect(ptys[0]!.options).toMatchObject({ cwd: '/Users/me/git/web', env: { PATH: '/usr/bin' } });
+    expect(ptys[0]!.options.argv.slice(0, 3)).toEqual(['/bin/claude', '--session-id', 'id2']);
+    expect(ptys[0]!.options.argv.slice(-2)).toEqual(['--', 'Fix it']);
+    expect(workspace.snapshot().spaces).toEqual([
+      {
+        id: spaceId,
+        name: 'PLAT-482',
+        folder: '/Users/me/git/web',
+        agent: 'working',
+        resumable: true,
+        tabs: [{ id: 'id3', kind: 'claude', title: 'Claude', alive: true }],
+      },
+    ]);
+  });
+
+  it('adds a shell tab in the Space folder, and forwards input, resizes and output', () => {
+    const { workspace, ptys, output } = setup();
+    const spaceId = workspace.openClaude(launch);
+    const shell = workspace.addShell(spaceId);
+
+    expect(ptys[1]!.options).toMatchObject({ argv: ['/bin/zsh'], cwd: '/Users/me/git/web' });
+    workspace.write(shell, 'ls\r');
+    workspace.resize(shell, 120, 40);
+    ptys[1]!.print('README.md\r\n');
+    expect(ptys[1]!.written).toBe('ls\r');
+    expect(ptys[1]!.size).toEqual([120, 40]);
+    expect(output).toEqual([[shell, 'README.md\r\n']]);
+    expect(workspace.attach(shell)).toBe('README.md\r\n');
+    expect(workspace.snapshot().spaces[0]!.tabs.map((tab) => tab.title)).toEqual(['Claude', 'Terminal 1']);
+  });
+
+  it('marks the agent ended when Claude exits, and resumes the same session in the same folder', () => {
+    const { workspace, ptys } = setup();
+    const spaceId = workspace.openClaude(launch);
+    ptys[0]!.end(0);
+    expect(workspace.snapshot().spaces[0]).toMatchObject({ agent: 'ended', tabs: [{ alive: false }] });
+    expect(workspace.isRunning(spaceId)).toBe(false);
+
+    workspace.resume(spaceId);
+
+    expect(ptys[1]!.options.argv.slice(0, 3)).toEqual(['/bin/claude', '--resume', 'id2']);
+    expect(ptys[1]!.options.cwd).toBe('/Users/me/git/web');
+    expect(workspace.isRunning(spaceId)).toBe(true);
+    expect(workspace.snapshot().spaces[0]).toMatchObject({ agent: 'idle', tabs: [{ kind: 'claude', alive: true }] });
+  });
+
+  it('follows Claude through its hook events', () => {
+    const { workspace } = setup();
+    const spaceId = workspace.openClaude(launch);
+    const claude = workspace.snapshot().spaces[0]!.tabs[0]!.id;
+
+    workspace.hookEvent(claude, { hook_event_name: 'Notification' });
+    expect(workspace.snapshot().spaces[0]!.agent).toBe('waiting');
+    workspace.hookEvent(claude, { hook_event_name: 'Stop' });
+    expect(workspace.snapshot().spaces[0]!.agent).toBe('done');
+    workspace.hookEvent('unknown-terminal', { hook_event_name: 'UserPromptSubmit' });
+    expect(workspace.snapshot().spaces[0]!.agent).toBe('done');
+    expect(spaceId).toBeTruthy();
+  });
+
+  it('remembers where each Space was, so after a restart it is listed as ended and resumable', () => {
+    const store = new InMemorySpaceStore();
+    const first = setup(store);
+    const spaceId = first.workspace.openClaude(launch);
+    first.workspace.dispose();
+    expect(first.ptys[0]!.killed).toBe(true);
+
+    const { workspace } = setup(store);
+    expect(workspace.snapshot().spaces).toEqual([
+      { id: spaceId, name: 'PLAT-482', folder: '/Users/me/git/web', agent: 'ended', resumable: true, tabs: [] },
+    ]);
+    expect(workspace.has(spaceId)).toBe(true);
+  });
+
+  it('closes a tab, and a whole Space, killing what runs there and forgetting the Space', () => {
+    const { workspace, ptys, store } = setup();
+    const spaceId = workspace.openClaude(launch);
+    const shell = workspace.addShell(spaceId);
+    workspace.closeTab(shell);
+    expect(ptys[1]!.killed).toBe(true);
+    expect(workspace.snapshot().spaces[0]!.tabs.map((tab) => tab.kind)).toEqual(['claude']);
+
+    workspace.closeSpace(spaceId);
+    expect(ptys[0]!.killed).toBe(true);
+    expect(workspace.snapshot().spaces).toEqual([]);
+    expect(store.load()).toEqual([]);
+  });
+});

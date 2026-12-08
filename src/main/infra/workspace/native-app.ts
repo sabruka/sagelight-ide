@@ -1,0 +1,36 @@
+import type { SessionProbe, TerminalAppLauncher, TerminalLaunch } from '../launch/terminal-apps';
+import type { Workspace } from './workspace';
+
+export type WorkspaceControl = Pick<Workspace, 'openClaude' | 'has' | 'resume'>;
+
+/**
+ * Sagelight's own Workspace as a worker app. A Space stays findable after its Claude ends, even across restarts:
+ * Resume reopens the conversation there with `claude --resume`.
+ */
+export class NativeWorkspaceApp implements TerminalAppLauncher {
+  constructor(
+    private readonly workspace: WorkspaceControl,
+    /** Switches the window to the Workspace tab on that Space. */
+    private readonly reveal: (spaceId: string) => void,
+  ) {}
+
+  async open({ title, folder, argv }: TerminalLaunch): Promise<string> {
+    const spaceId = this.workspace.openClaude({ title, folder, argv });
+    this.reveal(spaceId);
+    return spaceId;
+  }
+
+  async findSessions(probes: readonly SessionProbe[]): Promise<Map<string, string>> {
+    const found = new Map<string, string>();
+    for (const probe of probes) {
+      const handle = probe.handles.findLast((candidate) => this.workspace.has(candidate));
+      if (handle !== undefined) found.set(probe.key, handle);
+    }
+    return found;
+  }
+
+  async focus(handle: string): Promise<void> {
+    this.workspace.resume(handle);
+    this.reveal(handle);
+  }
+}
