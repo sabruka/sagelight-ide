@@ -33,24 +33,26 @@ make run
 
 `make run` installs dependencies on first use, then starts Sagelight in development mode.
 
-## Terminal window
+## Start: open Claude on an item
 
-**Hidden for now.** Start, Hand off and the terminal window stay out of sight until a Work tab gives them a home. To
-switch them back on, quit Sagelight, set `"sessionsEnabled": true` inside `settings` in
-`~/Library/Application Support/Sagelight/settings.json`, and start it again.
+Start opens Claude Code in your own terminal app. Pick it in **Settings → Start**: a new tab in **iTerm**, or a new
+Space in **Herdr** (the app, driven through `herdr-app`, which must be open). The app manages the session and its status
+from then on; Sagelight tracks nothing after the launch.
 
-Shells and Claude sessions run in a separate **Sagelight Terminal** window, not in the main window.
+1. In Intake, select a Jira ticket or a Slack message and press **Start** (or Enter).
+2. Sagelight asks Claude which repo fits the item, from the git repos one level down in **Repo folders** (default
+   `~/git`, `~/src`, `~/git_personal`). Folders you picked before (**Saved folders**) are hints, and the fallback when
+   Claude can't run.
+3. The row asks **Open Claude in ~/git/web?** **Yes** opens it. **Select Path** picks another folder, saves it for the
+   ticket's project, and opens Claude there. **No** drops it.
+4. A Jira ticket runs the **Pick-up skill** with the key: `claude "/personal_scripts:pick-up-ticket PLAT-482"` by
+   default. A Slack message runs a prompt Claude writes from the message; when Claude can't, the message goes to Claude
+   in a brief file instead.
 
-1. In Intake, select a Jira ticket and press **Start** (or Enter). Sagelight opens the terminal window and runs
-   `claude "/personal_scripts:pick-up-ticket <KEY>"` in a new tab named for the ticket, in the repo the workspace map
-   (Settings) gives for its project. The skill comes from your Claude Code commands
-   (`~/.claude/commands/personal_scripts/pick-up-ticket.md`).
-2. **Hand off → Investigate it** on a Jira ticket starts a read-only Claude session in the same window.
-3. Close the window to hide it. Sessions keep running, and **Terminal · N** in the top bar brings it back. A tab's ×
-   ends its session; quitting Sagelight ends them all.
+**Hand off → Investigate it** on a Jira ticket opens a read-only Claude session the same way. Sessions Sagelight opens
+cannot commit, push, or comment on, merge or close PRs.
 
-Only Jira tickets offer Start and Hand off. Sessions Sagelight starts cannot commit, push, or comment on, merge or close
-PRs.
+On macOS, the first iTerm launch asks you to let Sagelight control iTerm.
 
 ## Version History
 

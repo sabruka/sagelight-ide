@@ -37,11 +37,7 @@ export default defineConfig(
         },
         {
           selector: "NewExpression[callee.name='Notification']",
-          message: 'Use desktop.notify from src/main/platform/desktop.ts.',
-        },
-        {
-          selector: "MemberExpression[object.name!='desktop'][property.name='setBadgeCount']",
-          message: 'Use desktop.setBadgeCount from src/main/platform/desktop.ts.',
+          message: "OS notifications take the owner's focus; Sagelight shows none.",
         },
         {
           selector: 'CallExpression[arguments.length=0][callee.property.name=/^(show|showInactive|focus|moveTop)$/]',

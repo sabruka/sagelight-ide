@@ -1,5 +1,4 @@
 import { useState, type FormEvent } from 'react';
-import type { CustomCommand } from '@shared/domain';
 import { Button } from '../../ui/Button';
 import { StatusDot } from '../../ui/StatusDot';
 import { inputClass } from './fields';
@@ -108,79 +107,6 @@ export function WorkspaceMapEditor({ map, onSave, pickFolder }: WorkspaceMapEdit
           onClick={() => void pickFolder().then((picked) => picked && setPath(picked))}
         />
         <Button type="submit" icon="plus" disabled={key.trim() === '' || path.trim() === ''}>
-          Add
-        </Button>
-      </form>
-    </div>
-  );
-}
-
-interface CustomCommandsEditorProps {
-  commands: readonly CustomCommand[];
-  onSave: Save<readonly CustomCommand[]>;
-}
-
-export function CustomCommandsEditor({ commands, onSave }: CustomCommandsEditorProps) {
-  const [label, setLabel] = useState('');
-  const [command, setCommand] = useState('');
-  const [args, setArgs] = useState('');
-
-  const add = async (event: FormEvent) => {
-    event.preventDefault();
-    const next = { label: label.trim(), command: command.trim(), args: args.split(/\s+/).filter(Boolean) };
-    if (await onSave([...commands, next])) {
-      setLabel('');
-      setCommand('');
-      setArgs('');
-    }
-  };
-
-  return (
-    <div className="grid w-full gap-1">
-      {commands.length === 0 && <span className="text-meta text-fg-faint">No custom commands yet.</span>}
-      {commands.length > 0 && (
-        <ul aria-label="Custom commands" className="grid gap-px">
-          {commands.map((entry, index) => (
-            <li key={`${entry.label}-${index}`} className="group flex h-6 items-center gap-2 text-micro">
-              <span className="w-36 shrink-0 truncate text-fg-strong">{entry.label}</span>
-              <code className="min-w-0 flex-1 truncate font-mono text-fg">
-                {[entry.command, ...entry.args].join(' ')}
-              </code>
-              <Button
-                variant="ghost"
-                icon="x"
-                aria-label={`Remove ${entry.label}`}
-                title={`Remove ${entry.label}`}
-                onClick={() => void onSave(commands.filter((_, at) => at !== index))}
-                className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-              />
-            </li>
-          ))}
-        </ul>
-      )}
-      <form onSubmit={(event) => void add(event)} className="mt-1 flex items-center gap-1.5">
-        <input
-          aria-label="Command label"
-          placeholder="Label"
-          value={label}
-          onChange={(event) => setLabel(event.target.value)}
-          className={`${inputClass} w-36`}
-        />
-        <input
-          aria-label="Command"
-          placeholder="command"
-          value={command}
-          onChange={(event) => setCommand(event.target.value)}
-          className={`${inputClass} w-32 font-mono`}
-        />
-        <input
-          aria-label="Arguments"
-          placeholder="args, split on spaces"
-          value={args}
-          onChange={(event) => setArgs(event.target.value)}
-          className={`${inputClass} flex-1 font-mono`}
-        />
-        <Button type="submit" icon="plus" disabled={label.trim() === '' || command.trim() === ''}>
           Add
         </Button>
       </form>

@@ -3,32 +3,37 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { HandoffKind, IntakeItem, TerminalId } from '@shared/domain';
+import type { IntakeItem, LaunchPurpose, LaunchToken } from '@shared/domain';
 
 const NO_EXTERNAL_WRITES = 'Do not commit, push, or post anything (no PR comments, reviews or messages).';
 
-const TASKS: Record<HandoffKind, { label: string; task: string }> = {
+const TASKS: Record<LaunchPurpose, { label: string; task: string }> = {
+  // A Jira pick-up runs the owner's skill instead; this brief is for the other kinds, when Claude wrote no prompt.
+  'pick-up': {
+    label: 'Pick up',
+    task: `Work out what this item asks of the owner and how to start on it in the current folder, then tell the owner your plan before changing anything. ${NO_EXTERNAL_WRITES}`,
+  },
   investigate: {
     label: 'Investigate',
     task: `Investigate this item in the current folder and report your findings: what is going on, where in the code, and what you would do next. Editing tools are disabled; do not change files. ${NO_EXTERNAL_WRITES}`,
   },
 };
 
-export const handoffLabel = (kind: HandoffKind): string => TASKS[kind].label;
+export const purposeLabel = (purpose: LaunchPurpose): string => TASKS[purpose].label;
 
-export function renderBrief(item: IntakeItem, kind: HandoffKind): string {
+export function renderBrief(item: IntakeItem, purpose: LaunchPurpose): string {
   const details = Object.entries(item.metadata)
     .filter(([, value]) => value !== null && value !== '')
     .map(([key, value]) => `- ${key}: ${String(value)}`);
   return [
-    `# ${TASKS[kind].label}: ${item.title}`,
+    `# ${TASKS[purpose].label}: ${item.title}`,
     '',
     `Link: ${item.url}`,
     `Source: ${item.sourceId} ${item.kind} ${item.externalId}`,
     '',
     '## Task',
     '',
-    TASKS[kind].task,
+    TASKS[purpose].task,
     '',
     '## Item',
     '',
@@ -37,23 +42,13 @@ export function renderBrief(item: IntakeItem, kind: HandoffKind): string {
     item.summary,
     ...(details.length > 0 ? ['', ...details] : []),
     '',
-    '## When you finish',
-    '',
-    'End your final message with one line that starts with exactly one of these prefixes:',
-    '',
-    '- `done:` the work is complete, with a one-line summary',
-    '- `blocked:` you cannot go on, and why',
-    '- `needs-decision:` the owner must choose, and the question',
-    '- `failed:` something went wrong, and what',
-    '- `quiet:` nothing that needs the owner',
-    '',
   ].join('\n');
 }
 
-/** Writes `<dir>/<id>.md` and returns its path. */
-export function writeBrief(dir: string, id: TerminalId, text: string): string {
+/** Writes `<dir>/<token>.md` and returns its path. */
+export function writeBrief(dir: string, token: LaunchToken, text: string): string {
   mkdirSync(dir, { recursive: true });
-  const path = join(dir, `${id}.md`);
+  const path = join(dir, `${token}.md`);
   writeFileSync(path, text);
   return path;
 }

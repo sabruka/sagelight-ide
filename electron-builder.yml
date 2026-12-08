@@ -7,18 +7,15 @@ files:
 asarUnpack:
   # Native addons load from disk, and the Agent SDK spawns its bundled Claude Code binary.
   - node_modules/better-sqlite3/**
-  - node_modules/node-pty/**
   - node_modules/@anthropic-ai/claude-agent-sdk/**
   - node_modules/@anthropic-ai/claude-agent-sdk-*/**
 extraResources:
   - from: resources/agents
     to: agents
-  - from: resources/hooks
-    to: hooks
   # The window icon on Windows and Linux. The bundle icons (.icns, .ico) come from build/icon.png by default.
   - from: resources/icon.png
     to: icon.png
-# better-sqlite3 and node-pty are Node-API addons with per-platform prebuilds; rebuilding is not needed.
+# better-sqlite3 is a Node-API addon with per-platform prebuilds; rebuilding is not needed.
 npmRebuild: false
 # The SDK installs only the host's Claude Code binary, so each arch must be packaged on a matching host.
 beforePack: ./scripts/check-claude-binary.mjs

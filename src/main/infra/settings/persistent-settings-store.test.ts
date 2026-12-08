@@ -25,11 +25,29 @@ describe('PersistentSettingsStore', () => {
     expect(new PersistentSettingsStore(mapStore(), cipher()).get()).toEqual(DEFAULT_SETTINGS);
   });
 
-  it('hides sessions unless settings.json switches them on', () => {
-    expect(DEFAULT_SETTINGS.sessionsEnabled).toBe(false);
-    expect(
-      new PersistentSettingsStore(mapStore({ settings: { sessionsEnabled: true } }), cipher()).get().sessionsEnabled,
-    ).toBe(true);
+  it("opens Start in Herdr with the owner's pick-up skill, looking in ~/git, ~/src and ~/git_personal", () => {
+    expect(new PersistentSettingsStore(mapStore(), cipher()).get()).toMatchObject({
+      terminalApp: 'herdr',
+      pickUpSkill: '/personal_scripts:pick-up-ticket',
+      repoFolders: ['~/git', '~/src', '~/git_personal'],
+    });
+  });
+
+  it('persists the Start settings for the next launch', () => {
+    const kv = mapStore();
+    new PersistentSettingsStore(kv, cipher()).update(
+      settingsPatchSchema.parse({
+        terminalApp: 'iterm',
+        pickUpSkill: ' /start-ticket ',
+        repoFolders: [' ~/code ', '/srv/repos', '~/code'],
+      }),
+    );
+
+    expect(new PersistentSettingsStore(kv, cipher()).get()).toMatchObject({
+      terminalApp: 'iterm',
+      pickUpSkill: '/start-ticket',
+      repoFolders: ['~/code', '/srv/repos'],
+    });
   });
 
   it('persists updates for the next launch', () => {
@@ -47,22 +65,22 @@ describe('PersistentSettingsStore', () => {
   });
 
   it('falls back to the default for a corrupt field and keeps the rest', () => {
-    const kv = mapStore({ settings: { ...DEFAULT_SETTINGS, autoRefresh: 'often', projectsDir: '/tmp/src' } });
+    const kv = mapStore({ settings: { ...DEFAULT_SETTINGS, autoRefresh: 'often', repoFolders: ['/tmp/src'] } });
 
     expect(new PersistentSettingsStore(kv, cipher()).get()).toMatchObject({
       autoRefresh: DEFAULT_SETTINGS.autoRefresh,
-      projectsDir: '/tmp/src',
+      repoFolders: ['/tmp/src'],
     });
   });
 
   it('reads a stored file with no theme, or an unknown one, as the default theme', () => {
     const { theme: _dropped, ...withoutTheme } = DEFAULT_SETTINGS;
-    const old = mapStore({ settings: { ...withoutTheme, projectsDir: '/tmp/src' } });
+    const old = mapStore({ settings: { ...withoutTheme, repoFolders: ['/tmp/src'] } });
     const unknown = mapStore({ settings: { ...DEFAULT_SETTINGS, theme: 'neon' } });
 
     expect(new PersistentSettingsStore(old, cipher()).get()).toMatchObject({
       theme: 'default',
-      projectsDir: '/tmp/src',
+      repoFolders: ['/tmp/src'],
     });
     expect(new PersistentSettingsStore(unknown, cipher()).get().theme).toBe('default');
   });
@@ -133,9 +151,12 @@ describe('PersistentSettingsStore', () => {
       collapsedGroups: _collapsed,
       support: _support,
       ignoredReviewers: _ignored,
+      terminalApp: _app,
+      pickUpSkill: _skill,
+      repoFolders: _folders,
       ...older
     } = DEFAULT_SETTINGS;
-    const kv = mapStore({ settings: { ...older, projectsDir: '/tmp/src' } });
+    const kv = mapStore({ settings: { ...older, workspaceMap: { PLAT: '/tmp/src' } } });
 
     expect(new PersistentSettingsStore(kv, cipher()).get()).toMatchObject({
       focus: [],
@@ -143,12 +164,15 @@ describe('PersistentSettingsStore', () => {
       support: { channels: ['gg-devs'] },
       onCall: DEFAULT_SETTINGS.onCall,
       ignoredReviewers: ['wott-pr-approver'],
-      projectsDir: '/tmp/src',
+      terminalApp: 'herdr',
+      pickUpSkill: '/personal_scripts:pick-up-ticket',
+      repoFolders: ['~/git', '~/src', '~/git_personal'],
+      workspaceMap: { PLAT: '/tmp/src' },
     });
   });
 
-  it('loads an older settings file, with agentsDir and the old focus and group values, as it was', () => {
-    // Exactly what the app stored before agents moved into the repo and Inbox became Intake.
+  it('loads an older settings file, dropping the terminal settings and agentsDir and keeping the rest', () => {
+    // Exactly what the app stored before Start moved to the owner's terminal app.
     const stored = {
       agentsDir: '/Users/you/git/agents',
       models: { fetch: 'claude-sonnet-5-5', rank: 'claude-opus-5-5' },
@@ -163,16 +187,28 @@ describe('PersistentSettingsStore', () => {
       support: { channels: ['gg-devs'] },
       onCall: { channels: ['ask-grownups-growth-squad'], teams: ['growth'] },
       ignoredReviewers: ['wott-pr-approver'],
+      sessionsEnabled: false,
     };
     const kv = mapStore({ settings: stored });
     const store = new PersistentSettingsStore(kv, cipher());
 
-    const { agentsDir: _unread, ...kept } = stored;
-    // A file from before sessions were hidden has no sessionsEnabled, so they read as hidden.
-    expect(store.get()).toEqual({ ...kept, sessionsEnabled: false, hasApiKey: false });
+    const {
+      agentsDir: _agents,
+      projectsDir: _projects,
+      notifications: _notifications,
+      customCommands: _commands,
+      sessionsEnabled: _sessions,
+      ...kept
+    } = stored;
+    const start = {
+      terminalApp: 'herdr',
+      pickUpSkill: '/personal_scripts:pick-up-ticket',
+      repoFolders: ['~/git', '~/src', '~/git_personal'],
+    };
+    expect(store.get()).toEqual({ ...kept, ...start, hasApiKey: false });
 
-    store.update({ notifications: false });
-    expect(kv.data.get('settings')).toEqual({ ...kept, sessionsEnabled: false, notifications: false });
+    store.update({ theme: 'future' });
+    expect(kv.data.get('settings')).toEqual({ ...kept, ...start, theme: 'future' });
   });
 
   it('falls back to the defaults for each corrupt newer setting and keeps the rest', () => {
@@ -184,7 +220,10 @@ describe('PersistentSettingsStore', () => {
         support: { channels: [42] },
         onCall: { channels: 'ops', teams: [] },
         ignoredReviewers: [''],
-        projectsDir: '/x',
+        terminalApp: 'warp',
+        pickUpSkill: 'rm -rf ~',
+        repoFolders: '/x',
+        workspaceMap: { PLAT: '/x' },
       },
     });
 
@@ -194,7 +233,10 @@ describe('PersistentSettingsStore', () => {
       support: DEFAULT_SETTINGS.support,
       onCall: DEFAULT_SETTINGS.onCall,
       ignoredReviewers: DEFAULT_SETTINGS.ignoredReviewers,
-      projectsDir: '/x',
+      terminalApp: DEFAULT_SETTINGS.terminalApp,
+      pickUpSkill: DEFAULT_SETTINGS.pickUpSkill,
+      repoFolders: DEFAULT_SETTINGS.repoFolders,
+      workspaceMap: { PLAT: '/x' },
     });
   });
 
@@ -230,12 +272,12 @@ describe('PersistentSettingsStore', () => {
     const seen: AppSettings[] = [];
     store.onChanged((s) => seen.push(s));
 
-    store.update({ notifications: false });
+    store.update({ terminalApp: 'iterm' });
     store.setApiKey('sk-invented-123');
 
-    expect(seen.map((s) => [s.notifications, s.hasApiKey])).toEqual([
-      [false, false],
-      [false, true],
+    expect(seen.map((s) => [s.terminalApp, s.hasApiKey])).toEqual([
+      ['iterm', false],
+      ['iterm', true],
     ]);
   });
 });
@@ -270,6 +312,10 @@ describe('settingsPatchSchema', () => {
     ['a zero interval', { autoRefresh: { free: 0, claude: null } }],
     ['an empty model', { models: { fetch: '', rank: 'x' } }],
     ['an unknown theme', { theme: 'neon' }],
+    ['an unknown terminal app', { terminalApp: 'warp' }],
+    ['a skill without a slash', { pickUpSkill: 'pick-up-ticket' }],
+    ['a skill with a space', { pickUpSkill: '/pick-up-ticket; rm -rf ~' }],
+    ['an empty repo folder', { repoFolders: ['  '] }],
   ])('rejects %s', (_label, patch) => {
     expect(settingsPatchSchema.safeParse(patch).success).toBe(false);
   });

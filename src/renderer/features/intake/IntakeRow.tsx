@@ -1,11 +1,11 @@
 import { useEffect, useRef } from 'react';
-import type { BumpDirection, HandoffKind, IntakeEntry, ItemId } from '@shared/domain';
+import type { BumpDirection, HandoffKind, IntakeEntry, ItemId, LaunchPlan } from '@shared/domain';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
 import { InlineError } from '../../ui/InlineError';
 import { formatRelative } from '../../ui/time';
-import { sessionControls } from './item-sessions';
+import { availableHandoffs, offersStart } from './item-launch';
 import { titleWithShortcut } from './keymap';
 import { offersMerge, type PullRequestAction } from './merge';
 import { approversLabel, isReadyToPickUp, metadataHighlights, readApprovers } from './metadata';
@@ -13,11 +13,13 @@ import { describeHidden, DIRECTION_PRESENTATION, HORIZON_LABEL, KIND_PRESENTATIO
 import {
   BUMP_HINTS,
   HandoffMenu,
+  LaunchConfirm,
   MergeMenu,
   PARK_HINTS,
   PullRequestConfirm,
   ReasonInput,
   SnoozeMenu,
+  type LaunchChoice,
 } from './RowPanels';
 import { isHidden } from './selectors';
 
@@ -28,7 +30,9 @@ export type RowPanel =
   | { kind: 'snooze' }
   | { kind: 'handoff' }
   | { kind: 'merge' }
-  | { kind: 'pr-confirm'; action: PullRequestAction };
+  | { kind: 'pr-confirm'; action: PullRequestAction }
+  /** Start or a hand-off found a folder: the owner confirms it before Claude opens. */
+  | { kind: 'launch'; plan: LaunchPlan };
 
 export interface RowNotice {
   itemId: ItemId;
@@ -46,8 +50,11 @@ export interface RowActions {
   park: (entry: IntakeEntry, reason: string | null) => void;
   snooze: (entry: IntakeEntry, until: Date) => void;
   restore: (entry: IntakeEntry) => void;
+  /** Finds the folder to pick the item up in, then asks the owner to confirm it. */
   start: (entry: IntakeEntry) => void;
   handoff: (entry: IntakeEntry, kind: HandoffKind) => void;
+  /** The owner's answer to "Open Claude in …?". */
+  confirmLaunch: (entry: IntakeEntry, plan: LaunchPlan, choice: LaunchChoice) => void;
   /** Merges or closes a PR, once the owner has confirmed. */
   pullRequest: (entry: IntakeEntry, action: PullRequestAction) => void;
   openLink: (entry: IntakeEntry) => void;
@@ -62,24 +69,14 @@ interface IntakeRowProps {
   busy: boolean;
   notice: RowNotice | null;
   now: Date;
-  /** `settings.sessionsEnabled`: whether Start and Hand off show. */
-  sessionsEnabled: boolean;
+  /** Start or a hand-off is finding the folder for this row. */
+  planning: boolean;
   actions: RowActions;
 }
 
-export function IntakeRow({
-  entry,
-  selected,
-  expanded,
-  panel,
-  busy,
-  notice,
-  now,
-  sessionsEnabled,
-  actions,
-}: IntakeRowProps) {
+export function IntakeRow({ entry, selected, expanded, panel, busy, notice, now, planning, actions }: IntakeRowProps) {
   const { item, ranking, visibility, changedSincePark } = entry;
-  const sessions = sessionControls(item, sessionsEnabled);
+  const handoffs = availableHandoffs(item);
   const kind = KIND_PRESENTATION[item.kind];
   const hidden = isHidden(entry);
   const highlights = metadataHighlights(item.metadata, now);
@@ -198,7 +195,7 @@ export function IntakeRow({
                 onClose={actions.closePanel}
                 onSnooze={(until) => actions.snooze(entry, until)}
               />
-              {sessions.handoffs.length > 0 && (
+              {handoffs.length > 0 && (
                 <HandoffMenu
                   item={item}
                   open={panel?.kind === 'handoff'}
@@ -220,15 +217,16 @@ export function IntakeRow({
               )}
             </>
           )}
-          {sessions.start && (
+          {offersStart(item) && (
             <Button
-              icon="play"
-              title={`${titleWithShortcut('start')}: pick up ${item.externalId}`}
+              icon={planning ? 'refresh' : 'play'}
+              spinning={planning}
+              title={`${titleWithShortcut('start')}: open Claude on ${item.kind === 'jira' ? item.externalId : 'this message'}`}
               disabled={busy}
               onClick={() => actions.start(entry)}
               className="ml-1"
             >
-              Start
+              {planning ? 'Finding the repo…' : 'Start'}
             </Button>
           )}
           <Button
@@ -261,6 +259,14 @@ export function IntakeRow({
           hints={PARK_HINTS}
           onSubmit={(reason) => actions.park(entry, reason === '' ? null : reason)}
           onCancel={actions.closePanel}
+        />
+      )}
+
+      {panel?.kind === 'launch' && (
+        <LaunchConfirm
+          plan={panel.plan}
+          busy={busy}
+          onChoose={(choice) => actions.confirmLaunch(entry, panel.plan, choice)}
         />
       )}
 

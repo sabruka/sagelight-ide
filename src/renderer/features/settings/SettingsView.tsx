@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import type { AppSettings, Prerequisite, SettingsPatch } from '@shared/domain';
+import { TERMINAL_APPS, type AppSettings, type Prerequisite, type SettingsPatch } from '@shared/domain';
 import { sagelight } from '../../api';
 import { currentTheme } from '../../theme/current-theme';
 import { Button } from '../../ui/Button';
@@ -7,11 +7,12 @@ import { Icon } from '../../ui/Icon';
 import { InlineError } from '../../ui/InlineError';
 import { PageHeader } from '../../ui/PageHeader';
 import { errorMessage, useRemote } from '../../ui/remote';
-import { Switch } from '../../ui/Switch';
+import { Segmented } from '../../ui/Segmented';
+import { TERMINAL_APP_LABEL } from '../intake/item-launch';
 import { claudeUsageNote } from './cost';
 import { Appearance } from './Appearance';
-import { ApiKeyField, CustomCommandsEditor, WorkspaceMapEditor } from './editors';
-import { Field, IntervalSelect, PathValue, Section, TextField } from './fields';
+import { ApiKeyField, WorkspaceMapEditor } from './editors';
+import { Field, IntervalSelect, Section, TextField } from './fields';
 
 const loadSettings = () => sagelight.settings.get();
 const loadPrerequisites = () => sagelight.settings.checkPrerequisites();
@@ -93,7 +94,9 @@ function Prerequisites() {
   );
 }
 
-type SectionId = 'claude' | 'refresh' | 'github' | 'support' | 'on-call' | 'workspace' | 'terminal' | 'notifications';
+type SectionId = 'claude' | 'refresh' | 'github' | 'support' | 'on-call' | 'start';
+
+const TERMINAL_APP_OPTIONS = TERMINAL_APPS.map((value) => ({ value, label: TERMINAL_APP_LABEL[value] }));
 
 /** "a, #b,, c" -> ["a", "#b", "c"]. Main strips the `#`, so the saved list comes back clean. */
 const splitNames = (text: string): string[] =>
@@ -138,10 +141,6 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
       return null;
     }
   };
-  const pickInto = (section: SectionId, patch: (path: string) => SettingsPatch) => async () => {
-    const path = await pickFolder(section)();
-    if (path) await update(section, patch(path));
-  };
   const sectionProps = (section: SectionId) => ({
     error: error?.section === section ? error.message : null,
     onDismissError: () => setError(null),
@@ -151,6 +150,7 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
   const teams = onCall.teams.join(', ');
   const ignoredReviewers = settings.ignoredReviewers.join(', ');
   const reviewChannels = settings.support.channels.join(', ');
+  const repoFolders = settings.repoFolders.join(', ');
 
   return (
     <>
@@ -272,44 +272,50 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
         </Field>
       </Section>
 
-      <Section title="Workspace" {...sectionProps('workspace')}>
-        <Field label="Projects folder" description="Where your clones live. Start tries <folder>/<repo> first.">
-          <PathValue path={settings.projectsDir} empty="Not set" />
-          <Button icon="folder" onClick={() => void pickInto('workspace', (projectsDir) => ({ projectsDir }))()}>
-            Choose…
-          </Button>
-          {settings.projectsDir && (
-            <Button variant="ghost" onClick={() => void update('workspace', { projectsDir: null })}>
-              Clear
-            </Button>
-          )}
+      <Section title="Start" {...sectionProps('start')}>
+        <Field
+          label="Terminal app"
+          description="Start and Hand off open Claude here: a new tab in iTerm, or a new Space in Herdr. The app keeps track of the session from then on."
+        >
+          <Segmented
+            label="Terminal app"
+            value={settings.terminalApp}
+            options={TERMINAL_APP_OPTIONS}
+            onChange={(terminalApp) => void update('start', { terminalApp })}
+          />
         </Field>
-        <Field label="Workspace map" description="A GitHub repo or Jira project key, and the folder to open it in.">
+        <Field label="Pick-up skill" description="Start runs this on a Jira ticket, with the ticket key after it.">
+          <TextField
+            key={settings.pickUpSkill}
+            label="Pick-up skill"
+            value={settings.pickUpSkill}
+            placeholder="/personal_scripts:pick-up-ticket"
+            onCommit={(pickUpSkill) => void update('start', { pickUpSkill })}
+            className="w-72 font-mono"
+          />
+        </Field>
+        <Field
+          label="Repo folders"
+          description="Where your clones live. Start asks Claude which repo in them fits the item, then asks you to confirm it. Comma-separated; ~ is fine."
+        >
+          <TextField
+            key={repoFolders}
+            label="Repo folders"
+            value={repoFolders}
+            placeholder="~/git, ~/src"
+            onCommit={(text) => void update('start', { repoFolders: splitNames(text) })}
+            className="w-full font-mono"
+          />
+        </Field>
+        <Field
+          label="Saved folders"
+          description="A GitHub repo or Jira project key, and a folder you picked for it. Select Path adds one; Claude reads them as hints."
+        >
           <WorkspaceMapEditor
             map={settings.workspaceMap}
-            onSave={(workspaceMap) => update('workspace', { workspaceMap })}
-            pickFolder={pickFolder('workspace')}
+            onSave={(workspaceMap) => update('start', { workspaceMap })}
+            pickFolder={pickFolder('start')}
           />
-        </Field>
-      </Section>
-
-      <Section title="Terminal" {...sectionProps('terminal')}>
-        <Field label="Custom commands" description="Extra entries in the terminal's new-tab menu.">
-          <CustomCommandsEditor
-            commands={settings.customCommands}
-            onSave={(customCommands) => update('terminal', { customCommands })}
-          />
-        </Field>
-      </Section>
-
-      <Section title="Notifications" {...sectionProps('notifications')}>
-        <Field label="Session alerts" description="OS notifications and a Dock badge when a session needs you.">
-          <Switch
-            checked={settings.notifications}
-            label={settings.notifications ? 'Notifications on' : 'Notifications off'}
-            onChange={(notifications) => void update('notifications', { notifications })}
-          />
-          <span className="text-meta text-fg-muted">{settings.notifications ? 'On' : 'Off'}</span>
         </Field>
       </Section>
     </>

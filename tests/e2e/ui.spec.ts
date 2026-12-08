@@ -66,7 +66,7 @@ test('the app opens on Intake, under a top bar with the Intake and Settings tabs
   expect(tabs.y + tabs.height).toBeLessThanOrEqual(bar.height);
   expect(main).toMatchObject({ x: 0, y: bar.height, width });
   await expect(page.getByRole('list', { name: 'Live sessions' })).toHaveCount(0);
-  // Terminals live in their own window; the page runs to the bottom of this one.
+  // Claude opens in the owner's terminal app; the page runs to the bottom of this one.
   await expect(page.getByRole('region', { name: 'Terminal' })).toHaveCount(0);
   expect(main.y + main.height).toBe(await page.evaluate(() => window.innerHeight));
 });

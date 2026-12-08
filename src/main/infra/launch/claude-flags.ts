@@ -1,4 +1,4 @@
-import type { ItemPurpose } from './item-launcher';
+import type { LaunchPurpose } from '@shared/domain';
 
 // Prefix patterns block the plain forms of these commands. Claude still asks the owner before any other Bash command
 // unless the owner's own settings allow it.
@@ -15,11 +15,8 @@ const EDITS = ['Edit', 'Write', 'NotebookEdit'];
 
 const disallow = (tools: readonly string[]): string => `--disallowedTools=${tools.join(',')}`;
 
-/**
- * Claude CLI flags per purpose, in `--flag=value` form so a variadic flag cannot swallow the prompt.
- * Applied again on resume, since `--resume` does not keep the flags a session started with.
- */
-export const CLAUDE_FLAGS: Readonly<Record<ItemPurpose, readonly string[]>> = {
+/** Claude CLI flags per purpose, in `--flag=value` form so a variadic flag cannot swallow the prompt. */
+export const CLAUDE_FLAGS: Readonly<Record<LaunchPurpose, readonly string[]>> = {
   'pick-up': [disallow(EXTERNAL_WRITES)],
   investigate: [disallow([...EDITS, ...EXTERNAL_WRITES])],
 };

@@ -11,6 +11,7 @@ import type {
   IsoDate,
   ItemId,
   ItemVisibility,
+  LaunchPurpose,
   MergeMethod,
   PriorityFeedback,
   RankedBy,
@@ -18,10 +19,6 @@ import type {
   SettingsPatch,
   SourceId,
   SourceStatus,
-  TerminalEvent,
-  TerminalId,
-  TerminalProfile,
-  TerminalSession,
 } from '../../shared/domain';
 import type { PullRequest } from './pull-requests';
 
@@ -61,7 +58,7 @@ export interface Prioritizer {
   ): Promise<RankingResult>;
 }
 
-/** Read access to the items in Intake, for areas that act on items (terminals, hand-offs). */
+/** Read access to the items in Intake, for areas that act on items (Start, hand-offs, PR merges). */
 export interface ItemLookup {
   get(itemId: ItemId): IntakeItem | null;
 }
@@ -148,23 +145,37 @@ export interface ClaudeRunner {
   runStructured(query: StructuredQuery): Promise<unknown>;
 }
 
-// ---------- Terminals ----------
+// ---------- Launching Claude ----------
 
-export interface SpawnSpec {
-  profile: TerminalProfile;
-  cwd: string;
-  cols: number;
-  rows: number;
+/** A git repo on the owner's machine. */
+export interface LocalRepo {
+  folder: string;
+  name: string;
+  /** `owner/repo` from the `origin` remote, or null. */
+  origin: string | null;
 }
 
-export interface TerminalHost {
-  spawn(spec: SpawnSpec): TerminalSession;
-  list(): readonly TerminalSession[];
-  write(id: TerminalId, data: string): void;
-  resize(id: TerminalId, cols: number, rows: number): void;
-  kill(id: TerminalId): void;
-  killAll(): void;
-  onEvent(listener: (event: TerminalEvent) => void): () => void;
+export interface LaunchAdviceRequest {
+  item: IntakeItem;
+  purpose: LaunchPurpose;
+  repos: readonly LocalRepo[];
+  /** Folders the owner picked before, by workspace key (`settings.workspaceMap`). */
+  savedFolders: Readonly<Record<string, string>>;
+  /** Whether to write the session's opening prompt (Slack, where there is no skill to run). */
+  wantsPrompt: boolean;
+}
+
+export interface LaunchAdvice {
+  /** One of the request's repo folders, or null when none fits. */
+  folder: string | null;
+  why: string;
+  /** The opening prompt, when asked for; null otherwise or when it could not write one. */
+  prompt: string | null;
+}
+
+/** Contract: `folder` is null or one of `request.repos`' folders. Rejects when Claude cannot run. */
+export interface LaunchAdvisor {
+  advise(request: LaunchAdviceRequest, signal: AbortSignal): Promise<LaunchAdvice>;
 }
 
 // ---------- Settings / platform ----------

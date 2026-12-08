@@ -1,7 +1,7 @@
 // The single composition root: the only module that names concrete infra classes.
 //
 // One block per area in compose(). Blocks run top to bottom, so a block may use values built by the blocks above it.
-// Push anything that must be released on quit (ptys, watchers, db handles) onto `disposers`.
+// Push anything that must be released on quit (timers, db handles) onto `disposers`.
 
 import Store from 'electron-store';
 import { safeStorage, app } from 'electron';
@@ -34,20 +34,15 @@ import { registerItemStateIpc } from './ipc/itemState';
 import { registerPullRequestsIpc } from './ipc/pullRequests';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import type { TerminalId } from '@shared/domain';
-import { watchSessionAlerts } from './infra/alerts/session-alerts';
-import { ItemLauncher } from './infra/handoff/item-launcher';
-import { NodePtyHost } from './infra/pty/node-pty-host';
-import { HookEventWatcher } from './infra/sessions/hooks';
-import { isExecutable, ptyEnv, writeHookSettings } from './infra/sessions/host';
-import { agentFrom, findOnPath } from './infra/sessions/launch';
-import { PastSessionsStore } from './infra/sessions/past-sessions';
-import { SessionManager } from './infra/sessions/session-manager';
-import { WorkspaceFolders } from './infra/workspace/workspace-folders';
-import { focusSession, registerTerminalsIpc } from './ipc/terminals';
+import { homedir } from 'node:os';
+import type { LaunchToken } from '@shared/domain';
+import { ClaudeLaunchAdvisor } from './infra/claude/claude-launch-advisor';
+import { LaunchService } from './infra/launch/launch-service';
+import { discoverRepos } from './infra/launch/repos';
+import { HerdrApp, ItermApp } from './infra/launch/terminal-apps';
+import { registerLaunchesIpc } from './ipc/launches';
 import { desktop } from './platform/desktop';
-import { TerminalWindow } from './terminal-window';
-import { createAppWindow } from './windows';
+import { findOnPath } from './platform/search-path';
 
 export interface Composition {
   /** Releases everything the areas hold. Called once, on quit. */
@@ -135,54 +130,24 @@ export function compose(): Composition {
     },
   });
 
-  // ======================================================================== terminals
+  // ======================================================================== launches
   const userData = app.getPath('userData');
-  const eventsDir = join(userData, 'sessions');
-  const hookSettingsFile = join(userData, 'hooks', 'settings.json');
-  writeHookSettings(hookSettingsFile);
-  const { notify, setBadgeCount, pickFolder } = desktop;
-  const sessions = new SessionManager({
-    pty: new NodePtyHost(),
-    launch: {
-      platform: process.platform,
-      env: ptyEnv(process.env),
-      claudeBinary: findOnPath('claude', process.env.PATH, process.platform, isExecutable) ?? claudeExecutablePath(),
-      hookSettingsFile,
-      eventsDir,
-      agent: agentFrom(agentCatalog),
-    },
-    items: new ItemLauncher({
-      items: itemLookup,
-      folders: new WorkspaceFolders({ settings, pickFolder, exists: existsSync }),
-      briefsDir: join(userData, 'briefs'),
-    }),
-    past: new PastSessionsStore(join(eventsDir, 'past.json')),
-    forgetEvents: (id) => hookEvents.forget(id),
-    exists: existsSync,
-    newId: () => randomUUID() as TerminalId,
-    now: () => new Date(),
-  });
-  const hookEvents = new HookEventWatcher(eventsDir, (id, event) => sessions.applyHookEvent(id, event));
-  hookEvents.start();
-  const terminalWindow = new TerminalWindow({
-    create: () => createAppWindow('terminal'),
-    show: desktop.showWindow,
-    sessions,
-    publish: (state) => broadcast(IPC.terminals.window, state),
-  });
-  const stopAlerts = watchSessionAlerts({
-    sessions,
+  const runApp = (file: string, args: readonly string[]) => desktop.runTerminalApp(file, args);
+  const launches = new LaunchService({
+    items: itemLookup,
     settings,
-    notify,
-    setBadge: setBadgeCount,
-    focus: (id) => void focusSession(terminalWindow, id),
+    advisor: new ClaudeLaunchAdvisor(claude),
+    repos: (roots) => discoverRepos(roots),
+    apps: { iterm: new ItermApp(runApp, join(userData, 'launches')), herdr: new HerdrApp(runApp) },
+    pickFolder: (title) => desktop.pickFolder(title),
+    exists: existsSync,
+    // Resolved once; Finder-launched apps already have the tool folders on PATH (index.ts).
+    claudeBinary: findOnPath('claude', process.env.PATH, process.platform) ?? 'claude',
+    briefsDir: join(userData, 'briefs'),
+    newToken: () => randomUUID() as LaunchToken,
+    home: homedir(),
   });
-  registerTerminalsIpc({ sessions, window: terminalWindow });
-  disposers.push(() => {
-    stopAlerts();
-    hookEvents.close();
-    sessions.killAll();
-  });
+  registerLaunchesIpc({ launches });
 
   return {
     dispose: () => {

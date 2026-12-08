@@ -1,5 +1,12 @@
 import { z } from 'zod';
-import { FOCUS_IDS, INTAKE_GROUP_IDS, THEME_IDS, type AppSettings, type SettingsPatch } from '@shared/domain';
+import {
+  FOCUS_IDS,
+  INTAKE_GROUP_IDS,
+  TERMINAL_APPS,
+  THEME_IDS,
+  type AppSettings,
+  type SettingsPatch,
+} from '@shared/domain';
 import type { SettingsStore } from '../../domain/ports';
 import { DEFAULT_SETTINGS } from './defaults';
 
@@ -33,15 +40,22 @@ const name = z
 /** Distinct names, in the order given. */
 const names = z.array(name).transform((list) => [...new Set(list)]);
 
+/** A slash command as Claude Code takes it, such as `/personal_scripts:pick-up-ticket`: one word, nothing to run. */
+export const SKILL = /^\/[A-Za-z0-9_][A-Za-z0-9_:.-]*$/;
+
+/** Folders as typed, trimmed and distinct; `~` is expanded where they are read. */
+const folders = z.array(z.string().trim().pipe(z.string().min(1))).transform((list) => [...new Set(list)]);
+
 const fields = {
   models: z.object({ fetch: z.string().min(1), rank: z.string().min(1) }),
-  projectsDir: z.string().min(1).nullable(),
+  terminalApp: z.enum(TERMINAL_APPS),
+  pickUpSkill: z
+    .string()
+    .trim()
+    .regex(SKILL, 'A skill is a slash command with no spaces, such as /personal_scripts:pick-up-ticket.'),
+  repoFolders: folders,
   workspaceMap: z.record(z.string().min(1), z.string().min(1)),
   autoRefresh: z.object({ free: minutes.nullable(), claude: minutes.nullable() }),
-  notifications: z.boolean(),
-  customCommands: z.array(
-    z.object({ label: z.string().min(1), command: z.string().min(1), args: z.array(z.string()) }),
-  ),
   theme: z.enum(THEME_IDS),
   /** Stored in FOCUS_IDS order, so a selection has one form. */
   focus: z.array(z.enum(FOCUS_IDS)).transform((list) => FOCUS_IDS.filter((id) => list.includes(id))),
@@ -51,7 +65,6 @@ const fields = {
   support: z.object({ channels: names }),
   onCall: z.object({ channels: names, teams: names }),
   ignoredReviewers: names,
-  sessionsEnabled: z.boolean(),
 };
 
 /** What the renderer may send to `settings.update`. */
@@ -59,22 +72,21 @@ export const settingsPatchSchema = z.object(fields).partial().strict();
 
 /**
  * What is on disk: a field that fails to parse falls back to its default instead of losing the rest. Keys the app no
- * longer reads, such as `agentsDir`, are dropped.
+ * longer reads, such as `agentsDir`, `projectsDir` or `customCommands`, are dropped.
  */
 const storedSchema = z.object({
   models: fields.models.catch(DEFAULT_SETTINGS.models),
-  projectsDir: fields.projectsDir.catch(DEFAULT_SETTINGS.projectsDir),
+  terminalApp: fields.terminalApp.catch(DEFAULT_SETTINGS.terminalApp),
+  pickUpSkill: fields.pickUpSkill.catch(DEFAULT_SETTINGS.pickUpSkill),
+  repoFolders: fields.repoFolders.catch([...DEFAULT_SETTINGS.repoFolders]),
   workspaceMap: fields.workspaceMap.catch(DEFAULT_SETTINGS.workspaceMap),
   autoRefresh: fields.autoRefresh.catch(DEFAULT_SETTINGS.autoRefresh),
-  notifications: fields.notifications.catch(DEFAULT_SETTINGS.notifications),
-  customCommands: fields.customCommands.catch([]),
   theme: fields.theme.catch(DEFAULT_SETTINGS.theme),
   focus: fields.focus.catch([]),
   collapsedGroups: fields.collapsedGroups.catch([]),
   support: fields.support.catch({ channels: [...DEFAULT_SETTINGS.support.channels] }),
   onCall: fields.onCall.catch({ channels: [...DEFAULT_SETTINGS.onCall.channels], teams: [] }),
   ignoredReviewers: fields.ignoredReviewers.catch([...DEFAULT_SETTINGS.ignoredReviewers]),
-  sessionsEnabled: fields.sessionsEnabled.catch(DEFAULT_SETTINGS.sessionsEnabled),
 });
 
 type StoredSettings = Omit<AppSettings, 'hasApiKey'>;

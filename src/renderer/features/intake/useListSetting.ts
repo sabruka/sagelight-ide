@@ -81,19 +81,3 @@ export const useFocus = () => useListSetting(FOCUS);
 
 /** Intake groups the owner has collapsed. */
 export const useCollapsedGroups = () => useListSetting(COLLAPSED_GROUPS);
-
-/** `settings.sessionsEnabled`, read once. False until it loads, and if loading fails: sessions stay hidden. */
-export function useSessionsEnabled(): boolean {
-  const [enabled, setEnabled] = useState(false);
-  useEffect(() => {
-    let live = true;
-    sagelight.settings.get().then(
-      (settings) => live && setEnabled(settings.sessionsEnabled),
-      () => {},
-    );
-    return () => {
-      live = false;
-    };
-  }, []);
-  return enabled;
-}
