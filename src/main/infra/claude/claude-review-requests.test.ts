@@ -3,6 +3,8 @@ import { ClaudeReviewRequestScan } from './claude-review-requests';
 import { deps, fakeCatalog, fakeRunner, NOW } from './testing';
 
 const signal = new AbortController().signal;
+const web = 'https://github.com/invented/web/pull/12';
+const api = 'https://github.com/invented/api/pull/7';
 
 function scan(answer: unknown, reviewChannel = 'invented-reviews') {
   const runner = fakeRunner(answer);
@@ -14,10 +16,10 @@ function scan(answer: unknown, reviewChannel = 'invented-reviews') {
 }
 
 describe('ClaudeReviewRequestScan', () => {
-  it("asks the review-request-scout for every PR review request in the review channel in the last 48 hours, the owner's own included", async () => {
+  it('asks the review-request-scout about only the PRs given, in the review channel over the last 48 hours', async () => {
     const { job, runner } = scan({ requests: [] });
 
-    await job.run(signal);
+    await job.run(signal, [web, api]);
 
     expect(runner.queries).toHaveLength(1);
     expect(runner.queries[0]).toMatchObject({
@@ -27,31 +29,43 @@ describe('ClaudeReviewRequestScan', () => {
     });
     const prompt = runner.queries[0]?.prompt ?? '';
     expect(prompt).toContain(`in #invented-reviews since ${new Date(NOW.getTime() - 48 * 3_600_000).toISOString()}`);
+    expect(prompt).toContain(`- ${web}\n- ${api}`);
     expect(prompt).toContain("the owner's own included");
-    expect(prompt).toContain('slack_read_thread');
   });
 
-  it('records each GitHub PR asked for, its link cut to the number, with the time it was asked', async () => {
+  it('records each given PR asked for, its link cut to the number, and drops PRs it was not asked about', async () => {
     const { job, recorded } = scan({
       requests: [
-        { prUrl: 'https://github.com/invented/web/pull/12/files', ts: '1765000000.000100' },
-        { prUrl: 'https://example.com/invented/web/pull/13', ts: '1765000001.000100' },
+        { prUrl: `${web}/files`, ts: '1765000000.000100' },
+        { prUrl: 'https://github.com/invented/other/pull/3', ts: '1765000001.000100' },
+        { prUrl: 'https://example.com/invented/web/pull/12', ts: '1765000002.000100' },
       ],
     });
 
-    await job.run(signal);
+    await job.run(signal, [web, api]);
 
-    expect(recorded).toEqual([
-      { url: 'https://github.com/invented/web/pull/12', at: new Date(1765000000000).toISOString() },
-    ]);
+    expect(recorded).toEqual([{ url: web, at: new Date(1765000000000).toISOString() }]);
   });
 
-  it('reads nothing when the owner names no review channel', async () => {
-    const { job, runner, recorded } = scan({ requests: [] }, '');
+  it('matches the given PRs whatever the case of the link', async () => {
+    const { job, recorded } = scan({
+      requests: [{ prUrl: web.toUpperCase().replace('HTTPS', 'https'), ts: '1765000000.000100' }],
+    });
 
-    await job.run(signal);
+    await job.run(signal, [web]);
 
-    expect(runner.queries).toEqual([]);
-    expect(recorded).toEqual([]);
+    expect(recorded).toEqual([{ url: web, at: new Date(1765000000000).toISOString() }]);
+  });
+
+  it('reads nothing when the owner names no review channel, or Intake holds no PRs', async () => {
+    for (const [channel, urls] of [
+      ['', [web]],
+      ['invented-reviews', []],
+    ] as const) {
+      const { job, runner, recorded } = scan({ requests: [] }, channel);
+      await job.run(signal, urls);
+      expect(runner.queries).toEqual([]);
+      expect(recorded).toEqual([]);
+    }
   });
 });
