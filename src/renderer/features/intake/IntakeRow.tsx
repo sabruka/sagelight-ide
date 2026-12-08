@@ -1,6 +1,14 @@
 import type { SetEdge } from './related';
 import { useEffect, useRef, type ReactNode } from 'react';
-import type { BumpDirection, IntakeEntry, IntakeItem, ItemId, LaunchPlan, LaunchPurpose } from '@shared/domain';
+import type {
+  BumpDirection,
+  IntakeEntry,
+  IntakeItem,
+  ItemId,
+  LaunchPlan,
+  LaunchPurpose,
+  TerminalApp,
+} from '@shared/domain';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { HoverCard } from '../../ui/HoverCard';
@@ -75,6 +83,8 @@ export interface RowActions {
   closeWontDo: (entry: IntakeEntry, comment: string) => void;
   /** Copy Review Request Message: copies the PR title linked to the PR, to paste in Slack. */
   copyReviewRequest: (entry: IntakeEntry, pr: IntakeItem) => void;
+  /** Start or QA in the named worker app instead of the one in Settings. */
+  launchWith: (entry: IntakeEntry, purpose: LaunchPurpose, app: TerminalApp) => void;
   openLink: (entry: IntakeEntry) => void;
   dismissNotice: () => void;
 }
@@ -137,6 +147,7 @@ export function IntakeRow(props: IntakeRowProps) {
     if (action.type === 'remove') actions.removeAdded(entry);
     else if (action.type === 'copy-review-request') actions.copyReviewRequest(entry, item);
     else if (action.type === 'close-wont-do') actions.openPanel(item.id, { kind: 'wont-do' });
+    else if (action.type === 'launch-with') actions.launchWith(entry, action.purpose, action.app);
     else actions.openPanel(item.id, { kind: 'pr-confirm', action });
   };
 

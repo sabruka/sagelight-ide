@@ -1,7 +1,15 @@
 // A row's primary action (Merge, Mark Ready for Review, Resume, QA or Start) and the other actions under its +. Main
 // checks the same launch rules (launch-service.ts) before it plans anything, and GitHub's own checks before it merges.
 
-import type { IntakeItem, IsoDate, LaunchPurpose, MergeMethod, OpenSessions, TerminalApp } from '@shared/domain';
+import {
+  TERMINAL_APPS,
+  type IntakeItem,
+  type IsoDate,
+  type LaunchPurpose,
+  type MergeMethod,
+  type OpenSessions,
+  type TerminalApp,
+} from '@shared/domain';
 import { jiraKeysOf, projectsOf } from '@shared/jira-keys';
 import type { IconName } from '../../ui/Icon';
 import { mergeAvailability, offersClose } from './merge';
@@ -94,12 +102,15 @@ export type MoreAction =
   | { type: 'copy-review-request' }
   | { type: 'close' }
   | { type: 'close-wont-do' }
-  | { type: 'remove' };
+  | { type: 'remove' }
+  /** Start or QA in a worker app other than the one Settings names. */
+  | { type: 'launch-with'; purpose: LaunchPurpose; app: TerminalApp };
 
 /**
  * The +'s actions: on a PR row, the repo's merge methods the primary doesn't use (none while GitHub would refuse), then
  * Copy Review Request Message on every PR, then Close on the owner's own PR; Close Ticket as Won't Do on every Jira
- * ticket; Remove on an item the owner added (`addedAt`).
+ * ticket; Remove on an item the owner added (`addedAt`); last, when Start or QA leads, Start (or QA) with each worker
+ * app, for a launch in a different one than Settings names.
  */
 export function moreActions(item: IntakeItem, primary: PrimaryAction | null, addedAt: IsoDate | null): MoreAction[] {
   const actions: MoreAction[] = [];
@@ -113,6 +124,9 @@ export function moreActions(item: IntakeItem, primary: PrimaryAction | null, add
   }
   if (item.kind === 'jira') actions.push({ type: 'close-wont-do' });
   if (addedAt !== null) actions.push({ type: 'remove' });
+  if (primary?.kind === 'launch') {
+    for (const app of TERMINAL_APPS) actions.push({ type: 'launch-with', purpose: primary.purpose, app });
+  }
   return actions;
 }
 

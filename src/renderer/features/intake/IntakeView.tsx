@@ -7,6 +7,7 @@ import {
   type ItemId,
   type LaunchPlan,
   type LaunchPurpose,
+  type TerminalApp,
   type LaunchResult,
   type ResumeResult,
 } from '@shared/domain';
@@ -162,13 +163,13 @@ function Intake({ snapshot, focus, collapsed, slack, navigate }: IntakeProps) {
   }
 
   /** Start and QA: find the folder, then ask the owner to confirm it on the row. */
-  async function planLaunch(entry: IntakeEntry, purpose: LaunchPurpose) {
+  async function planLaunch(entry: IntakeEntry, purpose: LaunchPurpose, app?: TerminalApp) {
     if (busyId) return;
     const itemId = entry.item.id;
     const found: { plan?: LaunchPlan } = {};
     setPlanningId(itemId);
     await run(entry, async () => {
-      found.plan = await sagelight.launches.plan({ itemId, purpose });
+      found.plan = await sagelight.launches.plan({ itemId, purpose, ...(app ? { app } : {}) });
       return null;
     });
     setPlanningId(null);
@@ -309,6 +310,7 @@ function Intake({ snapshot, focus, collapsed, slack, navigate }: IntakeProps) {
         },
         neighbourOf(entry),
       ),
+    launchWith: (entry, purpose, app) => void planLaunch(entry, purpose, app),
     copyReviewRequest: (entry, pr) =>
       void run(entry, async () => {
         const { channel } = await sagelight.pullRequests.copyReviewRequest({ itemId: pr.id });

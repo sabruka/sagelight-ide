@@ -3,6 +3,7 @@
 
 import type {
   BumpDirection,
+  TerminalApp,
   FeedbackId,
   IntakeItem,
   IntakeSnapshot,
@@ -213,7 +214,7 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
     return name ? `${HOME}/git/${name}` : null;
   }
 
-  function plan(itemId: ItemId, purpose: LaunchPlan['purpose']): LaunchPlan {
+  function plan(itemId: ItemId, purpose: LaunchPlan['purpose'], app?: TerminalApp): LaunchPlan {
     const { item } = row(itemId);
     if (purpose === 'pick-up' ? item.kind !== 'jira' && item.kind !== 'slack' : item.kind !== 'jira') {
       throw new Error(`Not offered on ${item.kind} items.`);
@@ -227,7 +228,7 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
       folder,
       folderLabel: folder?.replace(HOME, '~') ?? null,
       why: folder ? 'The fake planner matched the workspace key.' : 'The fake planner found nothing to match.',
-      app: settings.terminalApp,
+      app: app ?? settings.terminalApp,
       project: null,
     };
     plans.set(made.token, made);
@@ -351,10 +352,10 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
       copyReviewRequest: () => act(() => ({ channel: settings.prRequestChannel })),
     },
     launches: {
-      plan: async ({ itemId, purpose }) => {
+      plan: async ({ itemId, purpose, app }) => {
         // Claude takes a moment to pick the repo.
         await wait(LATENCY_MS * 8);
-        return structuredClone(plan(itemId, purpose));
+        return structuredClone(plan(itemId, purpose, app));
       },
       launch: async (token) => {
         await wait(LATENCY_MS);

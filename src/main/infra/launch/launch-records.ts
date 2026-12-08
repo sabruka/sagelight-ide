@@ -1,5 +1,6 @@
-// The handles worker apps returned at launch (iTerm's session ids), kept in `<userData>/launches.json` so Resume still
-// finds a session after Sagelight restarts. Herdr needs none: its Spaces are found by name.
+// Where each launch went: the worker app, and the handle it returned (iTerm's session ids), kept in
+// `<userData>/launches.json` so Resume still finds a session after Sagelight restarts. Herdr returns no handle (its
+// Spaces are found by name), but its record says to look there when Settings names another app.
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -10,7 +11,8 @@ export interface LaunchRecord {
   itemId: ItemId;
   purpose: LaunchPurpose;
   app: TerminalApp;
-  handle: string;
+  /** Null for an app that finds its sessions by name. */
+  handle: string | null;
 }
 
 export interface LaunchRecords {
@@ -25,7 +27,7 @@ const recordSchema = z.object({
   itemId: z.string().min(1),
   purpose: z.enum(LAUNCH_PURPOSES),
   app: z.enum(TERMINAL_APPS),
-  handle: z.string().min(1),
+  handle: z.string().min(1).nullable(),
 });
 
 export class JsonLaunchRecords implements LaunchRecords {
