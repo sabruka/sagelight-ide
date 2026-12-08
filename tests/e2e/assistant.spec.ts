@@ -63,6 +63,13 @@ test('with Claude off, the "> " bar says so under itself and keeps the question'
   await expect(page.getByRole('alert')).toContainText('Claude is off.');
   await expect(bar).toHaveValue('what is top?');
   await expect(page.getByRole('region', { name: "Claude's answer" })).toHaveCount(0);
+
+  // The bar keeps its question and its error across a trip to Settings.
+  const nav = page.getByRole('navigation', { name: 'Primary' });
+  await nav.getByRole('button', { name: 'Settings' }).click();
+  await nav.getByRole('button', { name: 'Intake' }).click();
+  await expect(page.getByRole('textbox', { name: 'Ask Claude' })).toHaveValue('what is top?');
+  await expect(page.getByRole('alert')).toContainText('Claude is off.');
 });
 
 test('an added item sits under Pinned with an "added" badge, and Remove from Intake takes it out', async () => {

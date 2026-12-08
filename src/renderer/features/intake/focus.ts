@@ -53,8 +53,12 @@ const certaintyOf = ({ item }: IntakeEntry): number | null =>
 export const isPinned = (entry: IntakeEntry): boolean =>
   addedAt(entry) !== null || (certaintyOf(entry) ?? 0) >= PINNED_CERTAINTY;
 
-/** A Slack message the scout scored at or under the owner's threshold; one stored without a score always shows. */
+/**
+ * A Slack message the scout scored at or under the owner's threshold. One stored without a score, or one the owner
+ * added, always shows.
+ */
 export const belowThreshold = (entry: IntakeEntry, threshold: number): boolean => {
+  if (addedAt(entry) !== null) return false;
   const certainty = certaintyOf(entry);
   return certainty !== null && certainty <= threshold;
 };

@@ -43,17 +43,22 @@ const DENY = {
   },
 };
 
+/** Claude Code hands back the structured answer as a call to this tool; denying it would fail every run. */
+const STRUCTURED_OUTPUT_TOOL = 'StructuredOutput';
+
+const allowAll: NonNullable<StructuredQuery['canUseTool']> = () => true;
+
 /**
- * A PreToolUse hook that denies any call outside the allow-list or refused by the gate. A hook decides before the
- * permission rules, so the owner's own allow rules cannot let a refused call through; if the hook fails, the call is
- * blocked.
+ * A PreToolUse hook on every run that denies any call outside the allow-list or refused by the gate. A hook decides
+ * before the permission rules, so the owner's own allow rules cannot let a refused call through (Jira and Slack text
+ * the scouts read is untrusted); if the hook fails, the call is blocked. The structured answer always passes.
  */
 function gateHook(allowed: readonly string[], gate: NonNullable<StructuredQuery['canUseTool']>): HookCallbackMatcher {
   return {
     onFailure: 'block',
     hooks: [
       async (input) => {
-        if (input.hook_event_name !== 'PreToolUse') return {};
+        if (input.hook_event_name !== 'PreToolUse' || input.tool_name === STRUCTURED_OUTPUT_TOOL) return {};
         const args = typeof input.tool_input === 'object' && input.tool_input !== null ? input.tool_input : {};
         const ok = allowed.includes(input.tool_name) && gate(input.tool_name, args as Record<string, unknown>);
         return ok ? {} : DENY;
@@ -84,7 +89,7 @@ export class SdkClaudeRunner implements ClaudeRunner {
       allowedTools: [...q.allowedTools],
       // With no tools at all, skip loading MCP servers too.
       ...(noTools ? { strictMcpConfig: true } : {}),
-      ...(q.canUseTool ? { hooks: { PreToolUse: [gateHook(q.allowedTools, q.canUseTool)] } } : {}),
+      hooks: { PreToolUse: [gateHook(q.allowedTools, q.canUseTool ?? allowAll)] },
       permissionMode: 'dontAsk',
       settingSources: ['user'],
       outputFormat: { type: 'json_schema', schema: q.schema },

@@ -41,6 +41,17 @@ const query = (overrides: Partial<StructuredQuery> = {}): StructuredQuery => ({
 
 const noKey = { getApiKey: () => null };
 
+/** Asks the run's PreToolUse hook about one call; undefined means allowed. */
+async function decide(options: Options, tool_name: string, tool_input: unknown) {
+  const [matcher] = options.hooks?.PreToolUse ?? [];
+  const output = await matcher!.hooks[0]!(
+    { hook_event_name: 'PreToolUse', tool_name, tool_input, tool_use_id: 't1' } as never,
+    't1',
+    { signal: new AbortController().signal },
+  );
+  return 'hookSpecificOutput' in output ? output.hookSpecificOutput : undefined;
+}
+
 describe('SdkClaudeRunner', () => {
   it('returns the structured output with the owner’s settings, no prompts and only the allowed tools', async () => {
     const sdk = fakeQuery({ type: 'system' }, success);
@@ -62,10 +73,25 @@ describe('SdkClaudeRunner', () => {
     expect(sdk.calls[0]?.strictMcpConfig).toBeUndefined();
   });
 
-  it('without a gate, registers no hooks', async () => {
+  it('without a gate, still denies any tool outside the allow-list, whatever the owner’s own rules allow', async () => {
     const sdk = fakeQuery(success);
     await new SdkClaudeRunner({ settings: noKey, query: sdk }).runStructured(query());
-    expect(sdk.calls[0]?.hooks).toBeUndefined();
+
+    const options = sdk.calls[0]!;
+    expect(options.hooks?.PreToolUse?.[0]?.onFailure).toBe('block');
+    expect(await decide(options, 'mcp__fake__search', {})).toBeUndefined();
+    expect(await decide(options, 'mcp__claude_ai_Slack__slack_send_message', { message: 'hi' })).toMatchObject({
+      permissionDecision: 'deny',
+    });
+  });
+
+  it('always lets the structured answer through: Claude Code returns it as a StructuredOutput tool call', async () => {
+    const sdk = fakeQuery(success, success);
+    const runner = new SdkClaudeRunner({ settings: noKey, query: sdk });
+    await runner.runStructured(query());
+    await runner.runStructured(query({ allowedTools: ['mcp__x__send'], canUseTool: () => false }));
+
+    for (const options of sdk.calls) expect(await decide(options, 'StructuredOutput', { ok: 1 })).toBeUndefined();
   });
 
   it('with a gate, denies before any permission rule an unlisted tool or a call the gate refuses', async () => {
