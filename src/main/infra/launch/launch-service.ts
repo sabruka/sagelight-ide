@@ -13,12 +13,19 @@ import {
   type ResumeResult,
   type TerminalApp,
 } from '@shared/domain';
+import { dirname } from 'node:path';
 import { JIRA_KEY } from '../../domain/metadata';
 import type { ItemLookup, LaunchAdvice, LaunchAdvisor, LocalRepo, SettingsStore } from '../../domain/ports';
 import { briefPrompt, renderBrief, writeBrief } from './briefs';
 import type { LaunchRecords } from './launch-records';
 import { jiraKeysOf, projectsOf } from '@shared/jira-keys';
-import { createProjectFolder, findProjectFolders, nodeProjectFs, type ProjectFs } from './project-folders';
+import {
+  createProjectFolder,
+  findProjectFolders,
+  listProjectFolders,
+  nodeProjectFs,
+  type ProjectFs,
+} from './project-folders';
 import { expandHome, tildify } from './repos';
 import type { SessionProbe, TerminalAppLauncher } from './terminal-apps';
 
@@ -210,20 +217,24 @@ export class LaunchService {
    * nothing, the folder saved for the item's project or repo stands in.
    */
   private async advise(item: IntakeItem, purpose: LaunchPurpose, wantsPrompt: boolean): Promise<LaunchAdvice> {
-    const { repoFolders, workspaceMap } = this.deps.settings.get();
+    const { repoFolders, workspaceMap, multiRepoFolder } = this.deps.settings.get();
     const key = item.workspaceKey;
     const saved = key === null ? undefined : workspaceMap[key];
     const fallback = saved !== undefined && this.deps.exists(saved) ? saved : null;
     const usingSaved = ` Using the folder you picked for ${key} before.`;
     const repos = this.deps.repos(repoFolders);
-    if (repos.length === 0 && !wantsPrompt) {
+    const projects = listProjectFolders(
+      expandHome(multiRepoFolder, this.deps.home),
+      this.deps.projectFs ?? nodeProjectFs,
+    );
+    if (repos.length === 0 && projects.length === 0 && !wantsPrompt) {
       const none = `No git repos in ${repoFolders.join(', ') || 'the repo folders (Settings → Start)'}.`;
       return { folders: fallback ? [fallback] : [], why: fallback ? `${none}${usingSaved}` : none, prompt: null };
     }
     try {
       const signal = AbortSignal.timeout(this.deps.adviceTimeoutMs ?? ADVICE_TIMEOUT_MS);
       const advice = await this.deps.advisor.advise(
-        { item, purpose, repos, savedFolders: workspaceMap, wantsPrompt },
+        { item, purpose, repos, projects, savedFolders: workspaceMap, wantsPrompt },
         signal,
       );
       if (advice.folders.length > 0 || fallback === null) return advice;
@@ -254,11 +265,16 @@ export class LaunchService {
     return [...new Set([...fromPrs, ...fromAdvice].map((repo) => repo.toLowerCase()))].sort();
   }
 
-  /** One repo: Claude's pick. Two or more: the project folder linking them all, or none yet. */
+  /**
+   * A project folder Claude picked comes first, wherever it listed it: the owner would rather work there. Otherwise,
+   * one repo: Claude's pick. Two or more: the project folder linking them all, or none yet.
+   */
   private placeOf(item: IntakeItem, advice: LaunchAdvice): Pick<LaunchPlan, 'folder' | 'why' | 'project'> {
+    const root = expandHome(this.deps.settings.get().multiRepoFolder, this.deps.home);
+    const project = advice.folders.find((folder) => dirname(folder) === root);
+    if (project !== undefined) return { folder: project, why: advice.why, project: null };
     const needed = this.neededRepos(item, advice);
     if (needed.length < 2) return { folder: advice.folders[0] ?? null, why: advice.why, project: null };
-    const root = expandHome(this.deps.settings.get().multiRepoFolder, this.deps.home);
     const [match] = findProjectFolders(root, needed, this.deps.projectFs ?? nodeProjectFs);
     const repos = needed.join(' and ');
     return match

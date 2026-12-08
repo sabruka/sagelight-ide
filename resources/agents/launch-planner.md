@@ -13,6 +13,7 @@ You receive the item and the list of repos on the owner's machine: each with its
 - Answer with `folders`: the folder of the one repo that fits, copied unchanged from the list. When the item clearly needs changes in several repos (it names them, or its work spans a frontend and the service behind it), list each of their folders, most important first. Answer `[]` when no repo fits well enough to bet on.
 - Match on what the item is about: service, app or library names, file paths, URLs, error messages, the repo named in a link, the GitHub repo in its workspace key.
 - Prefer a repo the owner works in (an `origin` under the owner's organization) over a fork or a scratch clone of the same name.
+- You also receive the owner's multi-repo project folders, each with the repos it links (some hold only notes). The owner prefers working in one of these: when one fits the item (its name matches the item's topic, feature or Jira key, or it links the repo the item is in and its name does not point elsewhere), list its folder first, before any plain repo. A project folder only fits when it is about this work; do not pick one just because it links a common repo.
 - `why` is one short sentence naming the fact that decided it, or saying what was missing.
 
 ## Writing the opening prompt

@@ -199,10 +199,20 @@ export interface LocalRepo {
   origin: string | null;
 }
 
+/** A multi-repo project folder (`settings.multiRepoFolder`): the repos it links, and whatever notes it holds. */
+export interface ProjectFolderInfo {
+  folder: string;
+  name: string;
+  /** `owner/repo` of each repo it links, sorted. */
+  repos: readonly string[];
+}
+
 export interface LaunchAdviceRequest {
   item: IntakeItem;
   purpose: LaunchPurpose;
   repos: readonly LocalRepo[];
+  /** The owner's multi-repo project folders; the owner would rather work in one of these when it fits. */
+  projects: readonly ProjectFolderInfo[];
   /** Folders the owner picked before, by workspace key (`settings.workspaceMap`). */
   savedFolders: Readonly<Record<string, string>>;
   /** Whether to write the session's opening prompt (Slack, where there is no skill to run). */
@@ -210,14 +220,17 @@ export interface LaunchAdviceRequest {
 }
 
 export interface LaunchAdvice {
-  /** The request's repo folders that fit, best first: one, several for work that spans repos, or none. */
+  /**
+   * The request's repo and project folders that fit, best first, project folders ahead of repos: one, several for
+   * work that spans repos, or none.
+   */
   folders: string[];
   why: string;
   /** The opening prompt, when asked for; null otherwise or when it could not write one. */
   prompt: string | null;
 }
 
-/** Contract: every `folders` entry is one of `request.repos`' folders. Rejects when Claude cannot run. */
+/** Contract: every `folders` entry is one of `request.repos`' or `request.projects`' folders. Rejects when Claude cannot run. */
 export interface LaunchAdvisor {
   advise(request: LaunchAdviceRequest, signal: AbortSignal): Promise<LaunchAdvice>;
 }

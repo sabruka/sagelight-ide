@@ -4,7 +4,7 @@
 
 import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import type { LocalRepo } from '../../domain/ports';
+import type { LocalRepo, ProjectFolderInfo } from '../../domain/ports';
 import { originOf } from './repos';
 
 /** One path segment: no slashes, no spaces. `.` and `..` are refused separately. */
@@ -77,6 +77,16 @@ function linkedRepos(folder: string, needed: readonly string[], fs: ProjectFs): 
     }
   }
   return repos;
+}
+
+/** Every project folder under `root` that holds something, with the repos it links. Dot folders are skipped. */
+export function listProjectFolders(root: string, fs: ProjectFs = nodeProjectFs): ProjectFolderInfo[] {
+  return fs
+    .entries(root)
+    .filter((name) => !name.startsWith('.'))
+    .map((name) => ({ name, folder: join(root, name) }))
+    .filter(({ folder }) => fs.entries(folder).length > 0)
+    .map(({ name, folder }) => ({ folder, name, repos: [...linkedRepos(folder, [], fs)].sort() }));
 }
 
 /**
