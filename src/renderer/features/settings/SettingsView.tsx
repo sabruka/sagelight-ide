@@ -217,6 +217,19 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
             className="w-full font-mono"
           />
         </Field>
+        <Field
+          label="Primary PR request channel"
+          description="Mark Ready for Review posts the PR here, through your Claude Slack connector. A channel name or id; empty posts nothing."
+        >
+          <TextField
+            key={settings.prRequestChannel}
+            label="Primary PR request channel"
+            value={settings.prRequestChannel}
+            placeholder="pr-requests"
+            onCommit={(text) => void update('github', { prRequestChannel: text })}
+            className="w-full font-mono"
+          />
+        </Field>
       </Section>
 
       <Section title="Support" {...sectionProps('support')}>

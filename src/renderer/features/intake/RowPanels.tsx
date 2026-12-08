@@ -8,7 +8,7 @@ import { Menu, type MenuItem } from '../../ui/Menu';
 import { Popover } from '../../ui/Popover';
 import { formatWhen } from '../../ui/time';
 import { TERMINAL_APP_LABEL, type MoreAction } from './item-launch';
-import { confirmQuestion, MERGE_METHOD_PRESENTATION, type PullRequestAction } from './merge';
+import { confirmQuestion, markReadyQuestion, MERGE_METHOD_PRESENTATION, type PullRequestAction } from './merge';
 import { SNOOZE_PRESETS, snoozeUntilDate } from './snooze';
 
 interface ReasonInputProps {
@@ -218,31 +218,26 @@ export function MoreMenu({ actions, open, disabled, onToggle, onClose, onPick }:
   );
 }
 
-const CONFIRM_PRESENTATION: Record<
-  PullRequestAction['type'],
-  { label: string; busy: string; icon: IconName; variant: 'primary' | 'danger' }
-> = {
-  merge: { label: 'Confirm merge', busy: 'Merging…', icon: 'merge', variant: 'primary' },
-  close: { label: 'Confirm close', busy: 'Closing…', icon: 'x', variant: 'danger' },
-};
-
-interface PullRequestConfirmProps {
-  item: IntakeItem;
-  action: PullRequestAction;
+interface ConfirmBarProps {
+  /** The group's name: "Confirm merge". */
+  label: string;
+  question: string;
+  busyLabel: string;
+  icon: IconName;
+  variant: 'primary' | 'danger';
   busy: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
 
-/** The second step of a merge or close, under the row. Enter confirms, Escape cancels. */
-export function PullRequestConfirm({ item, action, busy, onConfirm, onCancel }: PullRequestConfirmProps) {
-  const { label, busy: busyLabel, icon, variant } = CONFIRM_PRESENTATION[action.type];
+/** The second step of a write under the row: the question, Confirm and Cancel. Enter confirms, Escape cancels. */
+function ConfirmBar({ label, question, busyLabel, icon, variant, busy, onConfirm, onCancel }: ConfirmBarProps) {
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Escape') {
       event.preventDefault();
       onCancel();
     } else if (event.key === 'Enter' && event.repeat) {
-      // The Enter that picked the method, held down, must not confirm too.
+      // The Enter that opened the confirm, held down, must not confirm too.
       event.preventDefault();
     }
   };
@@ -256,7 +251,7 @@ export function PullRequestConfirm({ item, action, busy, onConfirm, onCancel }: 
       className="flex items-center gap-2 pt-1 pb-1.5 pl-7"
     >
       <Icon name={icon} size={13} className={variant === 'danger' ? 'text-bad' : 'text-accent-300'} />
-      <span className="min-w-0 truncate text-meta text-fg-strong">{confirmQuestion(item, action)}</span>
+      <span className="min-w-0 truncate text-meta text-fg-strong">{question}</span>
       <Button variant={variant} autoFocus icon={busy ? 'refresh' : 'check'} spinning={busy} onClick={onConfirm}>
         {busy ? busyLabel : 'Confirm'}
       </Button>
@@ -264,6 +259,50 @@ export function PullRequestConfirm({ item, action, busy, onConfirm, onCancel }: 
         Cancel
       </Button>
     </div>
+  );
+}
+
+const CONFIRM_PRESENTATION: Record<
+  PullRequestAction['type'],
+  { label: string; busyLabel: string; icon: IconName; variant: 'primary' | 'danger' }
+> = {
+  merge: { label: 'Confirm merge', busyLabel: 'Merging…', icon: 'merge', variant: 'primary' },
+  close: { label: 'Confirm close', busyLabel: 'Closing…', icon: 'x', variant: 'danger' },
+};
+
+interface PullRequestConfirmProps {
+  item: IntakeItem;
+  action: PullRequestAction;
+  busy: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}
+
+/** The second step of a merge or close. */
+export function PullRequestConfirm({ item, action, ...rest }: PullRequestConfirmProps) {
+  return <ConfirmBar {...CONFIRM_PRESENTATION[action.type]} question={confirmQuestion(item, action)} {...rest} />;
+}
+
+interface ReadyConfirmProps {
+  pr: IntakeItem;
+  /** The Primary PR request channel; '' posts nothing. */
+  channel: string;
+  busy: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}
+
+/** The second step of Mark Ready for Review, naming the channel it posts to. */
+export function ReadyConfirm({ pr, channel, ...rest }: ReadyConfirmProps) {
+  return (
+    <ConfirmBar
+      label="Confirm mark ready"
+      question={markReadyQuestion(pr, channel)}
+      busyLabel={channel === '' ? 'Marking ready…' : 'Marking ready and posting…'}
+      icon="check"
+      variant="primary"
+      {...rest}
+    />
   );
 }
 

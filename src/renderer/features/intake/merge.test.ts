@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { IntakeItem, MergeMethod } from '@shared/domain';
-import { confirmQuestion, mergeAvailability, offersClose } from './merge';
+import { confirmQuestion, markReadyQuestion, mergeAvailability, offersClose } from './merge';
 import { testItem } from './test-entries';
 
 const pr = (metadata: IntakeItem['metadata']): IntakeItem =>
@@ -93,5 +93,18 @@ describe('offersClose', () => {
     expect(offersClose(pr({ role: 'author', draft: true }))).toBe(true);
     expect(offersClose(pr({ role: 'review-requested' }))).toBe(false);
     expect(offersClose(testItem('github-issue', 'acme/web#7', { role: 'author' }))).toBe(false);
+  });
+});
+
+describe('markReadyQuestion', () => {
+  const draft = testItem('github-pr', 'acme/web#88', { role: 'author', draft: true });
+
+  it('names the channel it posts to, or says nothing is posted', () => {
+    expect(markReadyQuestion(draft, 'pr-requests')).toBe(
+      'Mark acme/web#88 ready for review and post it to #pr-requests?',
+    );
+    expect(markReadyQuestion(draft, '')).toBe(
+      'Mark acme/web#88 ready for review? (No PR request channel set, so nothing is posted.)',
+    );
   });
 });

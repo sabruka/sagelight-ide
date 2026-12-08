@@ -17,6 +17,7 @@ import {
   MoreMenu,
   PARK_HINTS,
   PullRequestConfirm,
+  ReadyConfirm,
   ReasonInput,
   SnoozeMenu,
   type LaunchChoice,
@@ -32,6 +33,8 @@ export type RowPanel =
   | { kind: 'more' }
   /** `pr` is the ticket's linked PR when Merge PR on a ticket row asked; else the row's own PR. */
   | { kind: 'pr-confirm'; action: PullRequestAction; pr?: IntakeItem }
+  /** Mark Ready for Review on the owner's draft, posting to `channel` ('' posts nothing). */
+  | { kind: 'ready-confirm'; pr: IntakeItem; channel: string }
   /** Start or QA found a folder: the owner confirms it before Claude opens. */
   | { kind: 'launch'; plan: LaunchPlan };
 
@@ -39,6 +42,8 @@ export interface RowNotice {
   itemId: ItemId;
   tone: 'error' | 'info';
   text: string;
+  /** Offered on an error: "Retry post". */
+  retry?: { label: string; run: () => void };
 }
 
 /** Everything a row can ask Intake to do. */
@@ -59,6 +64,10 @@ export interface RowActions {
   confirmLaunch: (entry: IntakeEntry, plan: LaunchPlan, choice: LaunchChoice) => void;
   /** Merges or closes the row's PR, or the ticket's linked `pr`, once the owner has confirmed. */
   pullRequest: (entry: IntakeEntry, action: PullRequestAction, pr?: IntakeItem) => void;
+  /** Marks the owner's draft ready and posts it, once the owner has confirmed. */
+  markReady: (entry: IntakeEntry, pr: IntakeItem) => void;
+  /** Posts a PR already marked ready to the channel again. */
+  retryPost: (entry: IntakeEntry, pr: IntakeItem, channel: string) => void;
   openLink: (entry: IntakeEntry) => void;
   dismissNotice: () => void;
 }
@@ -280,10 +289,26 @@ export function IntakeRow(props: IntakeRowProps) {
         />
       )}
 
+      {panel?.kind === 'ready-confirm' && (
+        <ReadyConfirm
+          pr={panel.pr}
+          channel={panel.channel}
+          busy={busy}
+          onConfirm={() => actions.markReady(entry, panel.pr)}
+          onCancel={actions.closePanel}
+        />
+      )}
+
       {notice &&
         (notice.tone === 'error' ? (
           <div className="pb-2 pl-7">
-            <InlineError title="That didn't work" message={notice.text} onDismiss={actions.dismissNotice} />
+            <InlineError
+              title="That didn't work"
+              message={notice.text}
+              onRetry={notice.retry?.run}
+              retryLabel={notice.retry?.label}
+              onDismiss={actions.dismissNotice}
+            />
           </div>
         ) : (
           <div role="status" className="flex items-center gap-1.5 pb-1.5 pl-7 text-micro text-accent-300">
