@@ -315,7 +315,13 @@ export function IntakeRow(props: IntakeRowProps) {
           item={panel.pr ?? item}
           action={panel.action}
           busy={busy}
-          onConfirm={() => actions.pullRequest(entry, panel.action, panel.pr)}
+          onConfirm={(comment) =>
+            actions.pullRequest(
+              entry,
+              comment === undefined || panel.action.type !== 'close' ? panel.action : { type: 'close', comment },
+              panel.pr,
+            )
+          }
           onCancel={actions.closePanel}
         />
       )}

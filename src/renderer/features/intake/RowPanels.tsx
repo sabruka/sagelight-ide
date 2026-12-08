@@ -274,13 +274,111 @@ interface PullRequestConfirmProps {
   item: IntakeItem;
   action: PullRequestAction;
   busy: boolean;
-  onConfirm: () => void;
+  /** `comment`: what the owner wrote to close the PR with; absent for a merge or a plain close. */
+  onConfirm: (comment?: string) => void;
   onCancel: () => void;
 }
 
 /** The second step of a merge or close. */
-export function PullRequestConfirm({ item, action, ...rest }: PullRequestConfirmProps) {
-  return <ConfirmBar {...CONFIRM_PRESENTATION[action.type]} question={confirmQuestion(item, action)} {...rest} />;
+export function PullRequestConfirm({ item, action, onConfirm, ...rest }: PullRequestConfirmProps) {
+  const question = confirmQuestion(item, action);
+  if (action.type === 'close') return <CloseConfirm question={question} onConfirm={onConfirm} {...rest} />;
+  return <ConfirmBar {...CONFIRM_PRESENTATION.merge} question={question} onConfirm={() => onConfirm()} {...rest} />;
+}
+
+interface CloseConfirmProps {
+  question: string;
+  busy: boolean;
+  onConfirm: (comment?: string) => void;
+  onCancel: () => void;
+}
+
+/**
+ * The second step of Close without merging: Close PR, Close PR with Comment and Cancel. Close PR with Comment first
+ * asks for the comment, then closes with it; Cmd/Ctrl+Enter sends it. Escape cancels either way.
+ */
+function CloseConfirm({ question, busy, onConfirm, onCancel }: CloseConfirmProps) {
+  const [writing, setWriting] = useState(false);
+  const [comment, setComment] = useState('');
+  const { label, busyLabel, icon } = CONFIRM_PRESENTATION.close;
+  const ready = comment.trim() !== '' && !busy;
+  const send = () => ready && onConfirm(comment.trim());
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      onCancel();
+    } else if (event.key === 'Enter' && event.repeat) {
+      // The Enter that opened the confirm, held down, must not confirm too.
+      event.preventDefault();
+    }
+  };
+
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      onKeyDown={onKeyDown}
+      onClick={(event) => event.stopPropagation()}
+      className="grid gap-1.5 pt-1 pb-1.5 pl-7"
+    >
+      <div className="flex items-center gap-2">
+        <Icon name={icon} size={13} className="text-bad" />
+        <span className="min-w-0 truncate text-meta text-fg-strong">{question}</span>
+        {!writing && (
+          <Button
+            variant="danger"
+            autoFocus
+            icon={busy ? 'refresh' : 'check'}
+            spinning={busy}
+            onClick={() => onConfirm()}
+          >
+            {busy ? busyLabel : 'Close PR'}
+          </Button>
+        )}
+        {!writing && (
+          <Button disabled={busy} onClick={() => setWriting(true)}>
+            Close PR with Comment
+          </Button>
+        )}
+        {!writing && (
+          <Button disabled={busy} onClick={onCancel}>
+            Cancel
+          </Button>
+        )}
+      </div>
+      {writing && (
+        <>
+          <textarea
+            autoFocus
+            rows={3}
+            value={comment}
+            onChange={(event) => setComment(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                event.preventDefault();
+                send();
+              }
+            }}
+            aria-label="Closing comment"
+            placeholder="Why you're closing it. GitHub posts this on the PR."
+            className="min-w-0 resize-y rounded bg-canvas px-2 py-1 text-meta text-fg-strong ring-1 ring-line outline-none placeholder:text-fg-faint focus:ring-accent-500"
+          />
+          <div className="flex items-center gap-2">
+            <Button variant="danger" disabled={!ready} icon={busy ? 'refresh' : 'check'} spinning={busy} onClick={send}>
+              {busy ? busyLabel : 'Close PR with Comment'}
+            </Button>
+            <Button disabled={busy} onClick={onCancel}>
+              Cancel
+            </Button>
+            <span className="flex items-center gap-1 text-micro text-fg-faint">
+              <Kbd>⌘</Kbd>
+              <Kbd>↵</Kbd> closes
+            </span>
+          </div>
+        </>
+      )}
+    </div>
+  );
 }
 
 interface ReadyConfirmProps {

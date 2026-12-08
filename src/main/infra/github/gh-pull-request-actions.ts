@@ -14,8 +14,10 @@ export class GhPullRequestActions implements PullRequestActions {
     await this.exec('gh', ['pr', 'merge', pr.url, `--${method}`], { signal });
   }
 
-  async close(pr: PullRequest, signal: AbortSignal): Promise<void> {
-    await this.exec('gh', ['pr', 'close', pr.url], { signal });
+  async close(pr: PullRequest, signal: AbortSignal, comment?: string): Promise<void> {
+    await this.exec('gh', ['pr', 'close', pr.url, ...(comment === undefined ? [] : ['--comment', comment])], {
+      signal,
+    });
   }
 
   async markReady(pr: PullRequest, signal: AbortSignal): Promise<void> {

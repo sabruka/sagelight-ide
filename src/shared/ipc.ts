@@ -65,8 +65,11 @@ export interface ItemStateApi {
 export interface PullRequestsApi {
   /** Merges a PR in Intake with `gh pr merge`. */
   merge(input: { itemId: ItemId; method: MergeMethod }): Promise<void>;
-  /** Closes one of the owner's own PRs without merging, with `gh pr close`. Refuses anyone else's PR. */
-  close(input: { itemId: ItemId }): Promise<void>;
+  /**
+   * Closes one of the owner's own PRs without merging, with `gh pr close`, posting `comment` on it when given. Refuses
+   * anyone else's PR.
+   */
+  close(input: { itemId: ItemId; comment?: string }): Promise<void>;
   /**
    * Marks the owner's own draft ready with `gh pr ready`, then posts it to the Primary PR request channel. Rejects when
    * the mark fails; a failed post resolves with `posted: 'failed'`, since the PR is ready either way.
