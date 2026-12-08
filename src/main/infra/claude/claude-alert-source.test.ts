@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { SourceNeedsSetupError } from '../../domain/ports';
 import { expectContractItems } from '../../domain/testing/item-source-contract';
@@ -17,7 +19,6 @@ const monitor = {
   status: 'Alert',
   severity: 'P2',
   since: '2026-12-07T08:30:00-05:00',
-  draft: false,
 };
 const incident = {
   ...monitor,
@@ -112,13 +113,15 @@ describe('ClaudeAlertSource', () => {
     expect(runner.queries[1]?.prompt).toContain('failed validation');
   });
 
-  it('leaves out a Datadog monitor still in draft, and asks Claude to', async () => {
-    const runner = fakeRunner({ alerts: [{ ...monitor, id: '77', draft: true }, monitor] });
+  it('searches monitors without drafts: the monitor search shows no draft status, but filters on it', async () => {
+    const runner = fakeRunner({ alerts: [] });
 
-    const items = await source(runner).fetch(signal);
+    await source(runner).fetch(signal);
 
-    expect(items.map((item) => item.externalId)).toEqual(['datadog-monitor:4242']);
-    expect(runner.queries[0]?.prompt).toContain('Leave out monitors in draft');
+    expect(runner.queries[0]?.prompt).toContain('`team:<team> status:(alert OR warn) muted:false -draft_status:draft`');
+    expect(readFileSync(join(import.meta.dirname, '../../../../resources/agents/alert-scout.md'), 'utf8')).toContain(
+      '-draft_status:draft',
+    );
   });
 
   it('keeps the first 25 alerts, once each', async () => {
