@@ -1,6 +1,6 @@
 import { ipcMain } from 'electron';
 import { z } from 'zod';
-import { LAUNCH_PURPOSES, type LaunchToken } from '@shared/domain';
+import { LAUNCH_PURPOSES, TERMINAL_APPS, type LaunchToken } from '@shared/domain';
 import { IPC } from '@shared/ipc';
 import { itemIdSchema } from '../domain/schemas';
 import type { LaunchService } from '../infra/launch/launch-service';
@@ -8,6 +8,8 @@ import type { LaunchService } from '../infra/launch/launch-service';
 // The renderer is a trust boundary: it names an item and a purpose, or hands back a token. Nothing it sends reaches
 // Claude's prompt.
 const planSchema = z.object({ itemId: itemIdSchema, purpose: z.enum(LAUNCH_PURPOSES) });
+/** Start with: the worker app the owner picked for this launch, over the one in Settings. */
+const planWithAppSchema = planSchema.extend({ app: z.enum(TERMINAL_APPS).optional() });
 const tokenSchema = z
   .string()
   .min(1)
@@ -17,8 +19,8 @@ const createProjectSchema = z.object({ token: tokenSchema, name: z.string().trim
 
 export function registerLaunchesIpc({ launches }: { launches: LaunchService }): void {
   ipcMain.handle(IPC.launches.plan, (_event, input: unknown) => {
-    const { itemId, purpose } = planSchema.parse(input);
-    return launches.plan(itemId, purpose);
+    const { itemId, purpose, app } = planWithAppSchema.parse(input);
+    return launches.plan(itemId, purpose, app);
   });
   ipcMain.handle(IPC.launches.launch, (_event, token: unknown) => launches.launch(tokenSchema.parse(token)));
   ipcMain.handle(IPC.launches.launchElsewhere, (_event, token: unknown) =>

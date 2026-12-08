@@ -150,9 +150,25 @@ describe('moreActions', () => {
     ]);
   });
 
-  it("offers Close Ticket as Won't Do on every Jira ticket, and nothing on a Slack message", () => {
-    expect(moreActions(ticket, { kind: 'launch', purpose: 'pick-up' }, null)).toEqual([{ type: 'close-wont-do' }]);
-    expect(moreActions(testItem('slack', 'C1:1'), { kind: 'launch', purpose: 'pick-up' }, null)).toEqual([]);
+  const startWith = (purpose: 'pick-up' | 'qa') =>
+    (['iterm', 'herdr', 'native'] as const).map((app) => ({ type: 'launch-with', purpose, app }));
+
+  it("offers Close Ticket as Won't Do on every Jira ticket, then Start with each terminal app", () => {
+    expect(moreActions(ticket, { kind: 'launch', purpose: 'pick-up' }, null)).toEqual([
+      { type: 'close-wont-do' },
+      ...startWith('pick-up'),
+    ]);
+    expect(moreActions(testItem('slack', 'C1:1'), { kind: 'launch', purpose: 'pick-up' }, null)).toEqual(
+      startWith('pick-up'),
+    );
+  });
+
+  it('offers QA with each terminal app when QA leads, and no Start with while a session is open', () => {
+    expect(moreActions(ticket, { kind: 'launch', purpose: 'qa' }, null)).toEqual([
+      { type: 'close-wont-do' },
+      ...startWith('qa'),
+    ]);
+    expect(moreActions(ticket, { kind: 'resume', purpose: 'pick-up' }, null)).toEqual([{ type: 'close-wont-do' }]);
   });
 
   it('offers Remove on an item the owner added', () => {

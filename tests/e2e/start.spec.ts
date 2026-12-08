@@ -159,11 +159,14 @@ test('each row leads with its primary action and a + beside it; Enter on a block
   await expect(page.getByRole('button', { name: 'Hand off' })).toHaveCount(0);
   await expect(page.getByLabel('Keyboard shortcuts')).toContainText('Primary action');
 
-  // A ticket's + offers Close Ticket as Won't Do.
+  // A ticket's + offers Close Ticket as Won't Do, then Start with each worker app.
   await row(TICKET).click({ position: { x: 12, y: 10 } });
   await row(TICKET).getByRole('button', { name: 'More actions' }).click();
   await expect(page.getByRole('menu', { name: 'More actions' }).getByRole('menuitem')).toHaveText([
     /^Close Ticket as Won't Do/,
+    /^Start with iTerm/,
+    /^Start with Herdr/,
+    /^Start with Workspace/,
   ]);
   await page.keyboard.press('Escape');
 

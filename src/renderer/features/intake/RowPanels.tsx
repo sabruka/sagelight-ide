@@ -174,6 +174,13 @@ const MORE_ACTION_ITEM = (action: MoreAction): Omit<MenuItem, 'onSelect'> => {
         icon: 'x',
         danger: true,
       };
+    case 'launch-with':
+      return {
+        id: `launch-with-${action.app}`,
+        label: `${action.purpose === 'qa' ? 'QA' : 'Start'} with ${TERMINAL_APP_LABEL[action.app]}`,
+        hint: 'Opens Claude there this time; Settings keeps your default',
+        icon: 'terminal',
+      };
     case 'remove':
       return {
         id: 'remove',

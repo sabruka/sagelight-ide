@@ -275,6 +275,15 @@ describe('LaunchService.plan', () => {
     expect(opened[0]?.app).toBe('iterm');
   });
 
+  it('opens in the app the owner picked for this Start, over the one in Settings', async () => {
+    const { service, opened } = setup(pickWeb, { terminalApp: 'herdr' });
+    const plan = await service.plan(ticket.id, 'pick-up', 'iterm');
+
+    expect(plan.app).toBe('iterm');
+    expect(await service.launch(plan.token)).toMatchObject({ app: 'iterm' });
+    expect(opened.map((entry) => entry.app)).toEqual(['iterm']);
+  });
+
   it.each([
     ['Start on a PR', pr.id, 'pick-up' as const],
     ['QA on a Slack message', message.id, 'qa' as const],
@@ -384,10 +393,27 @@ describe('LaunchService.sessions', () => {
     expect(await service.sessions()).toEqual({ [ticket.id]: ['pick-up'] });
   });
 
-  it('records nothing for an app that finds sessions by name', async () => {
+  it('records the app, with no handle, for an app that finds sessions by name', async () => {
     const { service, records } = setup(pickWeb);
     await service.launch((await service.plan(ticket.id, 'pick-up')).token);
-    expect(records.list).toEqual([]);
+    expect(records.list).toEqual([{ itemId: ticket.id, purpose: 'pick-up', app: 'herdr', handle: null }]);
+  });
+
+  it('finds a session opened in an app other than the one in Settings', async () => {
+    const { service, iterm, herdr } = setup(pickWeb, { terminalApp: 'herdr' });
+    await service.launch((await service.plan(ticket.id, 'pick-up', 'iterm')).token);
+    iterm.openHandles.add('iterm-session-1');
+
+    expect(await service.sessions()).toEqual({ [ticket.id]: ['pick-up'] });
+    expect(herdr.probes).toHaveLength(1);
+  });
+
+  it('finds by name a session opened in Herdr while Settings says iTerm', async () => {
+    const { service, herdr } = setup(pickWeb, { terminalApp: 'iterm' });
+    await service.launch((await service.plan(ticket.id, 'pick-up', 'herdr')).token);
+    herdr.openTitles.add('PLAT-482');
+
+    expect(await service.sessions()).toEqual({ [ticket.id]: ['pick-up'] });
   });
 });
 
@@ -398,6 +424,16 @@ describe('LaunchService.resume', () => {
 
     expect(await service.resume(ticket.id, 'pick-up')).toEqual({ app: 'herdr', title: 'PLAT-482' });
     expect(herdr.focused).toEqual(['title:PLAT-482']);
+  });
+
+  it('focuses the session in the app it was opened in', async () => {
+    const { service, iterm, herdr } = setup(pickWeb, { terminalApp: 'herdr' });
+    await service.launch((await service.plan(ticket.id, 'pick-up', 'iterm')).token);
+    iterm.openHandles.add('iterm-session-1');
+
+    expect(await service.resume(ticket.id, 'pick-up')).toEqual({ app: 'iterm', title: 'PLAT-482' });
+    expect(iterm.focused).toEqual(['iterm-session-1']);
+    expect(herdr.focused).toEqual([]);
   });
 
   it('says the session closed when it is gone, and focuses nothing', async () => {

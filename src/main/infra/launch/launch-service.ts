@@ -3,6 +3,7 @@
 
 import {
   LAUNCH_PURPOSES,
+  TERMINAL_APPS,
   type IntakeItem,
   type ItemId,
   type LaunchPlan,
@@ -90,7 +91,7 @@ export class LaunchService {
   constructor(private readonly deps: LaunchServiceDeps) {}
 
   /** Finds the folder and prepares the prompt. Opens nothing until the owner confirms. */
-  async plan(itemId: ItemId, purpose: LaunchPurpose): Promise<LaunchPlan> {
+  async plan(itemId: ItemId, purpose: LaunchPurpose, app?: TerminalApp): Promise<LaunchPlan> {
     const item = this.deps.items.get(itemId);
     if (!item) throw new Error(`That item is no longer in Intake.`);
     if (!offersLaunch(item, purpose)) throw new Error(`${PURPOSE_LABEL[purpose]} doesn't work on ${item.kind} items.`);
@@ -116,7 +117,7 @@ export class LaunchService {
       folder,
       folderLabel: folder === null ? null : tildify(folder, this.deps.home),
       why,
-      app: settings.terminalApp,
+      app: app ?? settings.terminalApp,
       project,
     };
     this.remember({ plan, item, prompt });
@@ -177,39 +178,62 @@ export class LaunchService {
     this.pending.delete(token);
   }
 
-  /** The Claude sessions still open in the worker app, for every item and purpose Sagelight could have opened. */
+  /**
+   * The Claude sessions still open, for every item and purpose Sagelight could have opened: in the app Settings names,
+   * and in any other app Start opened one in.
+   */
   async sessions(): Promise<OpenSessions> {
-    const app = this.deps.settings.get().terminalApp;
-    const wanted = this.deps.allItems().flatMap((item) =>
-      LAUNCH_PURPOSES.filter((purpose) => offersLaunch(item, purpose)).map((purpose) => ({
-        itemId: item.id,
-        purpose,
-        probe: this.probe(app, item, purpose),
-      })),
-    );
-    const found = await this.deps.apps[app].findSessions(wanted.map(({ probe }) => probe));
+    const fallback = this.deps.settings.get().terminalApp;
+    const wanted = this.deps
+      .allItems()
+      .flatMap((item) =>
+        LAUNCH_PURPOSES.filter((purpose) => offersLaunch(item, purpose)).map((purpose) => ({ item, purpose })),
+      );
     const open: Record<ItemId, LaunchPurpose[]> = {};
-    for (const { itemId, purpose, probe } of wanted) if (found.has(probe.key)) (open[itemId] ??= []).push(purpose);
+    for (const app of TERMINAL_APPS) {
+      const asked = wanted
+        .filter(({ item, purpose }) => app === fallback || this.launchedIn(app, item, purpose))
+        .map(({ item, purpose }) => ({ itemId: item.id, purpose, probe: this.probe(app, item, purpose) }));
+      if (asked.length === 0) continue;
+      const found = await this.deps.apps[app].findSessions(asked.map(({ probe }) => probe));
+      for (const { itemId, purpose, probe } of asked) {
+        if (found.has(probe.key) && !open[itemId]?.includes(purpose)) (open[itemId] ??= []).push(purpose);
+      }
+    }
     return open;
   }
 
-  /** Brings the worker app to the front on the item's open session. */
+  /** Brings the app the item's session is open in to the front on it: the app last launched in first. */
   async resume(itemId: ItemId, purpose: LaunchPurpose): Promise<ResumeResult> {
     const item = this.deps.items.get(itemId);
     if (!item) throw new Error(`That item is no longer in Intake.`);
-    const app = this.deps.settings.get().terminalApp;
-    const probe = this.probe(app, item, purpose);
-    const handle = (await this.deps.apps[app].findSessions([probe])).get(probe.key);
-    if (handle === undefined) throw new Error(`The Claude session for ${probe.title} has closed. Press Start again.`);
-    await this.deps.apps[app].focus(handle);
-    return { app, title: probe.title };
+    const launchedIn = this.deps.records
+      .all()
+      .filter((record) => record.itemId === item.id && record.purpose === purpose)
+      .map((record) => record.app)
+      .reverse();
+    const apps = [...new Set([...launchedIn, this.deps.settings.get().terminalApp])];
+    for (const app of apps) {
+      const probe = this.probe(app, item, purpose);
+      const handle = (await this.deps.apps[app].findSessions([probe])).get(probe.key);
+      if (handle === undefined) continue;
+      await this.deps.apps[app].focus(handle);
+      return { app, title: probe.title };
+    }
+    throw new Error(`The Claude session for ${launchTitle(item, purpose)} has closed. Press Start again.`);
+  }
+
+  private launchedIn(app: TerminalApp, item: IntakeItem, purpose: LaunchPurpose): boolean {
+    return this.deps.records
+      .all()
+      .some((record) => record.app === app && record.itemId === item.id && record.purpose === purpose);
   }
 
   private probe(app: TerminalApp, item: IntakeItem, purpose: LaunchPurpose): SessionProbe {
     const handles = this.deps.records
       .all()
       .filter((record) => record.app === app && record.itemId === item.id && record.purpose === purpose)
-      .map((record) => record.handle);
+      .flatMap((record) => (record.handle === null ? [] : [record.handle]));
     return { key: probeKey(item.id, purpose), title: launchTitle(item, purpose), handles };
   }
 
@@ -288,9 +312,7 @@ export class LaunchService {
     const argv = [this.deps.claudeBinary, '--', prompt];
     const handle = await this.deps.apps[plan.app].open({ token: plan.token, title: plan.title, folder, argv });
     this.pending.delete(plan.token);
-    if (handle !== null) {
-      this.deps.records.add({ itemId: plan.itemId, purpose: plan.purpose, app: plan.app, handle });
-    }
+    this.deps.records.add({ itemId: plan.itemId, purpose: plan.purpose, app: plan.app, handle });
     return { app: plan.app, title: plan.title, folder: tildify(folder, this.deps.home) };
   }
 

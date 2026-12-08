@@ -3,13 +3,14 @@
 // `--settings`, so the agent state moves as Claude's would: idle at start, working on a prompt, done when it answers.
 
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { item, seedIntake } from './seed';
 
 const root = join(import.meta.dirname, '..', '..');
 const TICKET = 'Fix the login timeout on the parent portal';
+const OTHER = 'Show the order total on the receipt';
 
 /** Prints its arguments, fires SessionStart, then answers each line it reads between UserPromptSubmit and Stop. */
 const FAKE_CLAUDE = `#!/usr/bin/env node
@@ -62,7 +63,10 @@ test.beforeAll(async () => {
   bin = join(scratch, 'bin');
   for (const dir of [userData, platform, bin]) mkdirSync(dir);
   writeFileSync(join(bin, 'claude'), FAKE_CLAUDE, { mode: 0o755 });
-  seedIntake(join(userData, 'sagelight.db'), [item('jira', 'PLAT-482', TICKET, 'PLAT')]);
+  seedIntake(join(userData, 'sagelight.db'), [
+    item('jira', 'PLAT-482', TICKET, 'PLAT'),
+    item('jira', 'PLAT-500', OTHER, 'PLAT'),
+  ]);
   writeFileSync(
     join(userData, 'settings.json'),
     JSON.stringify({
@@ -137,4 +141,28 @@ test('Close Space ends its terminals and forgets it', async () => {
   await page.getByRole('group', { name: 'Confirm close' }).getByRole('button', { name: 'End and close' }).click();
   await expect(spaces().getByRole('listitem')).toHaveCount(0);
   await expect(page.getByText('Start an item with Workspace as the terminal app')).toBeVisible();
+});
+
+test('Start with Herdr on the + opens that one ticket in Herdr, and Workspace stays the default', async () => {
+  await tab('Intake').click();
+  await row(OTHER).click({ position: { x: 12, y: 10 } });
+  await row(OTHER).getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: /^Start with Herdr/ }).click();
+  await row(OTHER).getByRole('group', { name: 'Confirm the folder' }).getByRole('button', { name: 'Yes' }).click();
+  await expect(row(OTHER)).toContainText('in Herdr');
+
+  // Background mode records the Herdr call instead of running it; nothing opened in the Workspace.
+  const calls = readFileSync(join(userData, 'desktop-calls.jsonl'), 'utf8');
+  expect(calls).toContain('space.new');
+  expect(calls).toContain('PLAT-500');
+  await tab('Workspace').click();
+  await expect(spaces().getByRole('listitem')).toHaveCount(0);
+
+  // Start itself still opens in the Workspace.
+  await tab('Intake').click();
+  await row(TICKET).click({ position: { x: 12, y: 10 } });
+  await row(TICKET).getByRole('button', { name: 'Start' }).click();
+  await row(TICKET).getByRole('group', { name: 'Confirm the folder' }).getByRole('button', { name: 'Yes' }).click();
+  await expect(tab('Workspace')).toHaveAttribute('aria-current', 'page');
+  expect(existsSync(join(userData, 'workspace', 'spaces.json'))).toBe(true);
 });

@@ -94,6 +94,8 @@ right for the row's other actions. Enter runs the primary button too.
 Start and QA open Claude Code in your worker app. Pick it in **Settings → Start**: a new tab in **iTerm**, a new Space
 in **Herdr** (the app, driven through `herdr-app`, which must be open), or a new Space in Sagelight's own **Workspace**
 tab. The app manages the session and its status; the app comes to the front on the new tab or Space.
+To open one item somewhere else, pick **Start with iTerm**, **Start with Herdr** or **Start with Workspace** (QA: **QA
+with …**) at the end of the row's **+**; Settings keeps the default, and Resume finds the session where it opened.
 
 1. Select the row and press **Start** or **QA**.
 2. Sagelight asks Claude which repo fits the item, from the git repos one level down in **Repo folders** (default

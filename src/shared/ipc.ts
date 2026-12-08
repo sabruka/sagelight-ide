@@ -21,6 +21,7 @@ import type {
   WorktreeReport,
   WorkspaceSnapshot,
   Prerequisite,
+  TerminalApp,
   ResumeResult,
   SettingsPatch,
 } from './domain';
@@ -102,7 +103,7 @@ export interface LaunchesApi {
    * Finds the folder for Start (`pick-up`: Jira and Slack) or QA (Jira), asking Claude which repo fits, and prepares
    * the prompt. Opens nothing.
    */
-  plan(input: { itemId: ItemId; purpose: LaunchPurpose }): Promise<LaunchPlan>;
+  plan(input: { itemId: ItemId; purpose: LaunchPurpose; app?: TerminalApp }): Promise<LaunchPlan>;
   /** Opens Claude in the plan's folder. Rejects when the plan has no folder or the terminal app fails. */
   launch(token: LaunchToken): Promise<LaunchResult>;
   /** Asks for a folder, remembers it for the item's project or repo, and opens Claude there. Null if cancelled. */
