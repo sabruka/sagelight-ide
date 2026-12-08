@@ -83,7 +83,9 @@ describe.skipIf(process.env.SAGELIGHT_LIVE !== '1')('live Claude run', () => {
     report('slack', items, usage.slice(before));
     const count = (key: string) => items.filter((i) => i.metadata[key] === true).length;
     print(`slack: ${count('isDm')} DMs, ${count('onCall')} on-call in #${settings.get().onCall.channels.join(', #')}`);
-    print(`slack: ${count('reviewRequest')} review requests, watching ${settings.get().support.channels.join(', ')}`);
+    print(
+      `slack: ${count('reviewRequest')} review requests, watching ${settings.get().reviewChannel || 'no review channel'}`,
+    );
     if (linked !== null) {
       const inThread = items.filter((item) => inLinkedThread(item, linked));
       const support = inThread.filter((item) => item.metadata.reviewRequest === true).length;

@@ -29,6 +29,7 @@ describe('FsAgentCatalog', () => {
       ['jira-scout.md', true, join(bundledDir, 'jira-scout.md')],
       ['launch-planner.md', true, join(bundledDir, 'launch-planner.md')],
       ['prioritizer.md', true, join(bundledDir, 'prioritizer.md')],
+      ['review-request-scout.md', true, join(bundledDir, 'review-request-scout.md')],
       ['slack-scout.md', true, join(bundledDir, 'slack-scout.md')],
       ['ticket-closer.md', true, join(bundledDir, 'ticket-closer.md')],
     ]);

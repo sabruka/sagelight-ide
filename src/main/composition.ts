@@ -24,6 +24,9 @@ import { ClaudeAlertSource } from './infra/claude/claude-alert-source';
 import { ClaudeJiraSource } from './infra/claude/claude-jira-source';
 import { ClaudePrioritizer } from './infra/claude/claude-prioritizer';
 import { ClaudeSlackSource } from './infra/claude/claude-slack-source';
+import { ClaudeReviewRequestScan } from './infra/claude/claude-review-requests';
+import { withReviewRequests } from './domain/review-requests';
+import { SqliteReviewRequestLog } from './infra/sqlite/sqlite-review-request-log';
 import { claudeOff, SdkClaudeRunner } from './infra/claude/sdk-claude-runner';
 import { GhPullRequestActions } from './infra/github/gh-pull-request-actions';
 import { GhSource } from './infra/github/gh-source';
@@ -50,7 +53,7 @@ import { AssistantDesk } from './ipc/assistant-desk';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { SLACK_SHOWN, type LaunchToken } from '@shared/domain';
+import { SLACK_SHOWN, type IntakeSnapshot, type LaunchToken } from '@shared/domain';
 import { ClaudeLaunchAdvisor } from './infra/claude/claude-launch-advisor';
 import { JsonLaunchRecords } from './infra/launch/launch-records';
 import { LaunchService } from './infra/launch/launch-service';
@@ -108,6 +111,9 @@ export function compose(): Composition {
             ),
         });
   const claude = { runner, catalog: agentCatalog, settings, clock };
+  // When the review channel last asked for review of each PR; joined onto PR rows as each snapshot goes out.
+  const reviewRequests = new SqliteReviewRequestLog(db);
+  const withRequests = (snapshot: IntakeSnapshot) => withReviewRequests(snapshot, reviewRequests.latest());
   const intake = new IntakeService({
     sources: [
       { source: new GhSource({ ignoredReviewers: () => settings.get().ignoredReviewers }), cost: 'free' },
@@ -122,6 +128,9 @@ export function compose(): Composition {
         : []),
       { source: new ClaudeAlertSource(claude), cost: 'claude' },
     ],
+    claudeJobs: [
+      { name: 'review channel', run: (signal) => new ClaudeReviewRequestScan(claude, reviewRequests).run(signal) },
+    ],
     prioritizer: new ClaudePrioritizer(claude),
     fallback: new HeuristicPrioritizer(clock),
     repository: new SqliteIntakeRepository(db),
@@ -129,7 +138,7 @@ export function compose(): Composition {
     itemStateStore: new SqliteItemStateStore(db),
     addedItemStore: new SqliteAddedItemStore(db),
     clock,
-    publish: (snapshot) => broadcast(IPC.intake.snapshot, snapshot),
+    publish: (snapshot) => broadcast(IPC.intake.snapshot, withRequests(snapshot)),
     autoRefresh: settings.get().autoRefresh,
   });
   // GitHub PRs are mapped with the ignored reviewers, so a change to them re-reads GitHub at once (free: gh only).
@@ -147,7 +156,14 @@ export function compose(): Composition {
   disposers.push(() => intake.dispose());
   intake.start();
   const itemLookup: ItemLookup = intake;
-  registerIntakeIpc({ intake });
+  registerIntakeIpc({
+    intake: {
+      snapshot: () => withRequests(intake.snapshot()),
+      refresh: (kind) => intake.refresh(kind),
+      get: (id) => intake.get(id),
+      removeAdded: (id) => intake.removeAdded(id),
+    },
+  });
 
   // ======================================================================== feedback
   registerFeedbackIpc({ intake });
@@ -171,7 +187,7 @@ export function compose(): Composition {
     clipboard: process.env.SAGELIGHT_FAKE_CLIPBOARD
       ? new FileClipboard(process.env.SAGELIGHT_FAKE_CLIPBOARD)
       : { write: ({ text, html }) => clipboard.write([new ClipboardItem({ 'text/plain': text, 'text/html': html })]) },
-    channel: () => settings.get().prRequestChannel,
+    channel: () => settings.get().reviewChannel,
     changed: () => {
       intake
         .refresh('free')

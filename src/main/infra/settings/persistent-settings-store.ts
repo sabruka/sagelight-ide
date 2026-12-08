@@ -60,7 +60,7 @@ const fields = {
     .min(1, 'Write what QA should ask Claude.')
     .max(4000, 'Keep the QA prompt under 4,000 characters.'),
   multiRepoFolder: z.string().trim().min(1, 'Name the folder that holds your multi-repo projects.'),
-  prRequestChannel: z
+  reviewChannel: z
     .string()
     .refine((value) => value.trim() === '' || CHANNEL.test(value.trim()), 'Name a Slack channel, such as pr-requests.')
     .transform(normalizeChannel),
@@ -78,7 +78,6 @@ const fields = {
   collapsedGroups: z
     .array(z.enum(INTAKE_GROUP_IDS))
     .transform((list) => INTAKE_GROUP_IDS.filter((id) => list.includes(id))),
-  support: z.object({ channels: names }),
   onCall: z.object({ channels: names, teams: names }),
   ignoredReviewers: names,
   /** A pet's id: the `<VPET>` of its frame files, which has no `_`. */
@@ -103,7 +102,7 @@ const storedSchema = z.object({
   pickUpSkill: fields.pickUpSkill.catch(DEFAULT_SETTINGS.pickUpSkill),
   qaPrompt: fields.qaPrompt.catch(DEFAULT_SETTINGS.qaPrompt),
   multiRepoFolder: fields.multiRepoFolder.catch(DEFAULT_SETTINGS.multiRepoFolder),
-  prRequestChannel: fields.prRequestChannel.catch(DEFAULT_SETTINGS.prRequestChannel),
+  reviewChannel: fields.reviewChannel.catch(DEFAULT_SETTINGS.reviewChannel),
   slackCertaintyThreshold: fields.slackCertaintyThreshold.catch(DEFAULT_SETTINGS.slackCertaintyThreshold),
   repoFolders: fields.repoFolders.catch([...DEFAULT_SETTINGS.repoFolders]),
   workspaceMap: fields.workspaceMap.catch(DEFAULT_SETTINGS.workspaceMap),
@@ -111,13 +110,26 @@ const storedSchema = z.object({
   theme: fields.theme.catch(DEFAULT_SETTINGS.theme),
   focus: fields.focus.catch([]),
   collapsedGroups: fields.collapsedGroups.catch([]),
-  support: fields.support.catch({ channels: [...DEFAULT_SETTINGS.support.channels] }),
   onCall: fields.onCall.catch({ channels: [...DEFAULT_SETTINGS.onCall.channels], teams: [] }),
   ignoredReviewers: fields.ignoredReviewers.catch([...DEFAULT_SETTINGS.ignoredReviewers]),
   pet: fields.pet.catch(DEFAULT_SETTINGS.pet),
 });
 
 type StoredSettings = Omit<AppSettings, 'hasApiKey'>;
+
+/**
+ * A file from before the PR request channel and the review channels became one `reviewChannel`: the PR request channel
+ * when set, else the first review channel.
+ */
+function withOneReviewChannel(raw: unknown): unknown {
+  if (typeof raw !== 'object' || raw === null) return raw;
+  const old = raw as { reviewChannel?: unknown; prRequestChannel?: unknown; support?: { channels?: unknown } };
+  if (old.reviewChannel !== undefined || !('prRequestChannel' in old || 'support' in old)) return raw;
+  const channels: unknown[] = Array.isArray(old.support?.channels) ? old.support.channels : [];
+  const requests = typeof old.prRequestChannel === 'string' ? old.prRequestChannel.trim() : '';
+  const first = typeof channels[0] === 'string' ? channels[0] : '';
+  return { ...raw, reviewChannel: requests || first };
+}
 
 const SETTINGS_KEY = 'settings';
 const API_KEY_KEY = 'anthropicApiKey';
@@ -131,7 +143,7 @@ export class PersistentSettingsStore implements SettingsStore {
     private readonly kv: KeyValueStore,
     private readonly cipher: SecretCipher,
   ) {
-    const stored = storedSchema.safeParse(kv.get(SETTINGS_KEY) ?? {});
+    const stored = storedSchema.safeParse(withOneReviewChannel(kv.get(SETTINGS_KEY) ?? {}));
     this.settings = { ...(stored.success ? stored.data : DEFAULT_SETTINGS), hasApiKey: this.encryptedKey() !== null };
   }
 

@@ -147,10 +147,14 @@ On macOS, the first iTerm launch asks you to let Sagelight control iTerm.
 
 A PR leads with **Merge**, with the repo's first allowed method; the **+** offers the other methods, **Copy Review
 Request Message** on every PR, and, on your own PR, **Close without merging**. Copy Review Request Message puts the PR
-title, linked to the PR, on your clipboard, and the row says where to paste it: your **Primary PR request channel**
-(Settings → GitHub), or just Slack when none is set. You post it yourself, so it goes out as yours. When GitHub would
+title, linked to the PR, on your clipboard, and the row says where to paste it: your **Review channel** (Settings →
+GitHub, `#gg-devs` by default), or just Slack when none is set. You post it yourself, so it goes out as yours. When GitHub would
 refuse the merge, Merge is disabled and hovering it says why. Your own draft leads with **Mark Ready for Review**
 instead: after you confirm, Sagelight runs `gh pr ready` and copies the same review request message.
+
+The same **Review channel** is read on each Claude refresh: a PR someone asked to have reviewed there in the last 48
+hours (you included, answered or not) shows **Review requested** beside **Needs approval**. The badge goes 48 hours after
+the latest request.
 
 Sagelight also tells you when an approved PR has comments still waiting on its author. It reads the PR's unresolved
 review threads, reviews with something to say (more than "LGTM") and conversation comments; one counts until the author
