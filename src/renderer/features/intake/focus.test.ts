@@ -245,4 +245,13 @@ describe('belowThreshold', () => {
     expect(belowThreshold(dm, 50)).toBe(false);
     expect(belowThreshold(testEntry('jira', 'PLAT-9', { metadata: { certainty: 10 } }), 50)).toBe(false);
   });
+
+  it('never hides a Slack message the owner added, whatever the scout later scores it', () => {
+    const added: IntakeEntry = {
+      ...testEntry('slack', 'C1/10', { metadata: { certainty: 10 } }),
+      addedAt: '2026-12-07T09:00:00.000Z' as IsoDate,
+    };
+
+    expect(belowThreshold(added, 50)).toBe(false);
+  });
 });
