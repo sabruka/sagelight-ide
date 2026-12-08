@@ -40,17 +40,35 @@ export function relatedSets(entries: readonly IntakeEntry[], projects: ReadonlyS
   return sets;
 }
 
-/** Moves each set's members up to sit right after its first member, in their order; everything else keeps its order. */
-export function gatherSets(entries: readonly IntakeEntry[], sets: ReadonlyMap<ItemId, number>): IntakeEntry[] {
-  const placed = new Set<number>();
-  const result: IntakeEntry[] = [];
-  for (const entry of entries) {
+/**
+ * `groups` with each set gathered at its first member, inside that member's group: members in later groups move up to
+ * sit after it. Rows of groups that `staysPut` (Pinned) neither move nor anchor a set. Groups the move empties go.
+ */
+export function gatherGroups<G extends { id: string; entries: readonly IntakeEntry[] }>(
+  groups: readonly G[],
+  sets: ReadonlyMap<ItemId, number>,
+  staysPut: (group: G) => boolean = () => false,
+): G[] {
+  const movable = groups.filter((group) => !staysPut(group)).flatMap((group) => group.entries);
+  const members = new Map<number, IntakeEntry[]>();
+  for (const entry of movable) {
     const set = sets.get(entry.item.id);
-    if (set === undefined) result.push(entry);
-    else if (!placed.has(set)) {
-      placed.add(set);
-      result.push(...entries.filter((other) => sets.get(other.item.id) === set));
-    }
+    if (set !== undefined) members.set(set, [...(members.get(set) ?? []), entry]);
   }
-  return result;
+  const placed = new Set<number>();
+  return groups
+    .map((group) => {
+      if (staysPut(group)) return group;
+      const entries: IntakeEntry[] = [];
+      for (const entry of group.entries) {
+        const set = sets.get(entry.item.id);
+        if (set === undefined) entries.push(entry);
+        else if (!placed.has(set)) {
+          placed.add(set);
+          entries.push(...members.get(set)!);
+        }
+      }
+      return { ...group, entries };
+    })
+    .filter((group) => group.entries.length > 0);
 }

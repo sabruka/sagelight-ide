@@ -76,23 +76,36 @@ for (const theme of ['default', 'fantasy', 'future', 'orchid']) {
 /** Selects a row by clicking its rank, clear of the title (which toggles details). */
 const selectRow = (page, title) => page.getByRole('listitem', { name: title }).click({ position: { x: 12, y: 10 } });
 
-/** Merging a PR, and the approvers on an approved one, in the default and future themes. */
+/** A PR row's actions: the + menu, the merge confirm, a blocked Merge, approvers and Mark Ready, in two themes. */
+const primaryOf = (page, title) =>
+  page
+    .getByRole('listitem', { name: title })
+    .getByRole('group', { name: 'Primary action' })
+    .getByRole('button')
+    .first();
 const MERGE_VIEWS = {
   menu: async (page) => {
-    await selectRow(page, 'Debounce the search box on the orders page');
-    await page.keyboard.press('m');
-    await page.getByRole('menu', { name: 'Merge' }).waitFor();
+    await selectRow(page, 'Add a retry budget to the webhook dispatcher');
+    await page
+      .getByRole('listitem', { name: 'Add a retry budget to the webhook dispatcher' })
+      .getByRole('button', { name: 'More actions' })
+      .click();
+    await page.getByRole('menu', { name: 'More actions' }).waitFor();
   },
   confirm: async (page) => {
     await selectRow(page, 'Debounce the search box on the orders page');
     await page.keyboard.press('m');
-    await page.getByRole('menuitem', { name: 'Squash and merge' }).click();
     await page.getByRole('group', { name: 'Confirm merge' }).waitFor();
   },
   blocked: async (page) => {
     await selectRow(page, 'Bump the Terraform AWS provider to 6.x');
-    await page.keyboard.press('m');
-    await page.getByRole('menu', { name: 'Merge' }).waitFor();
+    await primaryOf(page, 'Bump the Terraform AWS provider to 6.x').hover();
+    await page.getByRole('tooltip').waitFor();
+  },
+  ready: async (page) => {
+    await selectRow(page, 'WEB-301: rate-limit the orders search endpoint');
+    await primaryOf(page, 'WEB-301: rate-limit the orders search endpoint').click();
+    await page.getByRole('group', { name: 'Confirm mark ready' }).waitFor();
   },
   approvers: async (page) => {
     await selectRow(page, 'Add a retry budget to the webhook dispatcher');

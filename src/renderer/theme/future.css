@@ -45,6 +45,14 @@
     --kind-pr: hsl(135 100% 62%);
     --kind-issue: hsl(30 100% 64%);
 
+    /* Related sets (§6.3 of the 2026-12-07 design): six outline colours, apart from the signals. */
+    --set-0: oklch(80% 0.16 330);
+    --set-1: oklch(80% 0.16 285);
+    --set-2: oklch(80% 0.16 240);
+    --set-3: oklch(80% 0.16 50);
+    --set-4: oklch(80% 0.16 120);
+    --set-5: oklch(80% 0.16 200);
+
     --glow: 0 0 4px color-mix(in srgb, var(--fg) 40%, transparent);
     --scanlines: repeating-linear-gradient(to bottom, transparent 0 2px, rgb(0 0 0 / 0.16) 2px 3px);
     --vignette: radial-gradient(ellipse at center, transparent 62%, rgb(0 0 0 / 0.45) 100%);

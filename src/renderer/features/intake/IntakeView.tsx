@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { projectsOf } from '@shared/jira-keys';
 import type {
   IntakeEntry,
   IntakeSnapshot,
@@ -23,6 +24,7 @@ import { FocusBar } from './FocusBar';
 import { IntakeHeader } from './IntakeHeader';
 import { IntakeRow, type RowActions, type RowNotice, type RowPanel } from './IntakeRow';
 import { primaryAction, TERMINAL_APP_LABEL, type PrimaryAction } from './item-launch';
+import { gatherGroups, relatedSets } from './related';
 import { KeyHints } from './KeyHints';
 import { commandForKey, type IntakeCommand } from './keymap';
 import { GROUP_PRESENTATION } from './presentation';
@@ -104,7 +106,9 @@ function Intake({ snapshot, focus, collapsed, navigate }: IntakeProps) {
     isHidden(entry) ? null : primaryAction(entry.item, items, sessions);
 
   const visible = selectVisibleEntries(snapshot, filters);
-  const groups = shownGroups(focusGroups(visible, focus.value), collapsed.value);
+  // Sets count only the rows the filters show; their keys count only for Jira projects Intake knows.
+  const sets = relatedSets(visible, projectsOf(items));
+  const groups = shownGroups(gatherGroups(focusGroups(visible, focus.value), sets), collapsed.value);
   const headers = showsGroupHeaders(groups);
   /** The order the list shows and j/k walk: the groups one after another, without the collapsed ones' rows. */
   const ordered = shownEntries(groups);
@@ -413,6 +417,7 @@ function Intake({ snapshot, focus, collapsed, navigate }: IntakeProps) {
                       notice={notice?.itemId === id ? notice : null}
                       now={now}
                       planning={planningId === id}
+                      outline={sets.get(id) ?? null}
                       primary={primaryOf(entry)}
                       actions={actions}
                     />

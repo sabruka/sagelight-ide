@@ -45,6 +45,14 @@
     --kind-slack: oklch(80% 0.09 335);
     --kind-pr: oklch(82% 0.09 175);
     --kind-issue: oklch(80% 0.09 60);
+
+    /* Related sets (§6.3 of the 2026-12-07 design): six outline colours, apart from the signals. */
+    --set-0: oklch(76% 0.09 330);
+    --set-1: oklch(76% 0.09 285);
+    --set-2: oklch(76% 0.09 240);
+    --set-3: oklch(76% 0.09 50);
+    --set-4: oklch(76% 0.09 120);
+    --set-5: oklch(76% 0.09 200);
   }
 
   ::selection {

@@ -50,6 +50,14 @@
     --kind-slack: #e0a0d8;
     --kind-pr: #86d1b5;
     --kind-issue: #eb9a63;
+
+    /* Related sets (§6.3 of the 2026-12-07 design): six outline colours, apart from the signals. */
+    --set-0: oklch(78% 0.1 330);
+    --set-1: oklch(78% 0.1 285);
+    --set-2: oklch(78% 0.1 240);
+    --set-3: oklch(78% 0.1 50);
+    --set-4: oklch(78% 0.1 120);
+    --set-5: oklch(78% 0.1 200);
   }
 
   [data-surface='page'] {
@@ -87,6 +95,14 @@
     --kind-slack: #6a2d78;
     --kind-pr: #1f5e4a;
     --kind-issue: #8a4210;
+
+    /* Related sets (§6.3 of the 2026-12-07 design): six outline colours, apart from the signals. */
+    --set-0: oklch(45% 0.13 330);
+    --set-1: oklch(45% 0.13 285);
+    --set-2: oklch(45% 0.13 240);
+    --set-3: oklch(45% 0.13 50);
+    --set-4: oklch(45% 0.13 120);
+    --set-5: oklch(45% 0.13 200);
 
     /* light from the top left, a stain at the foot, and the page curving under the top bar */
     background-color: var(--canvas);
