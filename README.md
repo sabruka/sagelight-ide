@@ -125,14 +125,12 @@ On macOS, the first iTerm launch asks you to let Sagelight control iTerm.
 
 ### PR rows
 
-A PR leads with **Merge**, with the repo's first allowed method; the **+** offers the other methods, **Request Review**
-on every PR, and, on your own PR, **Close without merging**. Request Review asks first, then drafts a post of the PR title, as a
-link, in the **Primary PR request channel** through your Claude Slack connector; you send it from Slack, so it goes
-out as yours, without the connector's "Sent using @Claude" footer. With no channel set, it says to set one. When GitHub would refuse the merge, Merge is disabled and hovering it says why. Your own draft
-leads with **Mark Ready for Review** instead: after you confirm, Sagelight runs `gh pr ready` and drafts the same post in
-the **Primary PR request channel** in Settings → GitHub. With no channel set, it drafts nothing. Slack keeps one
-draft per channel: if one is already waiting there, or the draft fails for another reason, the row says so and offers
-**Retry draft**; the PR stays ready.
+A PR leads with **Merge**, with the repo's first allowed method; the **+** offers the other methods, **Copy Review
+Request Message** on every PR, and, on your own PR, **Close without merging**. Copy Review Request Message puts the PR
+title, linked to the PR, on your clipboard, and the row says where to paste it: your **Primary PR request channel**
+(Settings → GitHub), or just Slack when none is set. You post it yourself, so it goes out as yours. When GitHub would
+refuse the merge, Merge is disabled and hovering it says why. Your own draft leads with **Mark Ready for Review**
+instead: after you confirm, Sagelight runs `gh pr ready` and copies the same review request message.
 
 Close without merging asks first: **Close PR** closes it, **Close PR with Comment** opens a box for a comment that GitHub
 posts on the PR as it closes (`gh pr close --comment`; ⌘↵ sends it), and **Cancel** closes nothing.

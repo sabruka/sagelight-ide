@@ -5,5 +5,5 @@ export const pullRequests: PullRequestsApi = {
   merge: (input) => ipcRenderer.invoke(IPC.pullRequests.merge, input),
   close: (input) => ipcRenderer.invoke(IPC.pullRequests.close, input),
   markReady: (input) => ipcRenderer.invoke(IPC.pullRequests.markReady, input),
-  announce: (input) => ipcRenderer.invoke(IPC.pullRequests.announce, input),
+  copyReviewRequest: (input) => ipcRenderer.invoke(IPC.pullRequests.copyReviewRequest, input),
 };

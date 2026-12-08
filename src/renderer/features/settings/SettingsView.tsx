@@ -219,7 +219,7 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
         </Field>
         <Field
           label="Primary PR request channel"
-          description="Mark Ready for Review posts the PR here, through your Claude Slack connector. A channel name or id; empty posts nothing."
+          description="Where to paste a copied review request: Sagelight names it after it copies one. A channel name or id."
         >
           <TextField
             key={settings.prRequestChannel}

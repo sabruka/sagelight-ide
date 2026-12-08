@@ -99,12 +99,7 @@ describe('offersClose', () => {
 describe('markReadyQuestion', () => {
   const draft = testItem('github-pr', 'acme/web#88', { role: 'author', draft: true });
 
-  it('names the channel it drafts a post in, or says nothing is drafted', () => {
-    expect(markReadyQuestion(draft, 'pr-requests')).toBe(
-      'Mark acme/web#88 ready for review and draft a post in #pr-requests?',
-    );
-    expect(markReadyQuestion(draft, '')).toBe(
-      'Mark acme/web#88 ready for review? (No PR request channel set, so nothing is drafted.)',
-    );
+  it('says it copies a review request message', () => {
+    expect(markReadyQuestion(draft)).toBe('Mark acme/web#88 ready for review and copy a review request message?');
   });
 });

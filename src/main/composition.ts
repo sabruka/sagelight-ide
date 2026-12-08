@@ -4,7 +4,7 @@
 // Push anything that must be released on quit (timers, db handles) onto `disposers`.
 
 import Store from 'electron-store';
-import { safeStorage, app } from 'electron';
+import { safeStorage, app, clipboard, ClipboardItem } from 'electron';
 import type { AgentCatalog, ItemLookup, SettingsStore, ClaudeRunner } from './domain/ports';
 import { registerSettingsIpc } from './ipc/settings';
 import { execFileText } from './infra/github/exec';
@@ -34,7 +34,7 @@ import { SqliteItemStateStore } from './infra/sqlite/sqlite-item-state-store';
 import { registerFeedbackIpc } from './ipc/feedback';
 import { registerItemStateIpc } from './ipc/itemState';
 import { registerPullRequestsIpc } from './ipc/pullRequests';
-import { ClaudePrAnnouncer } from './infra/claude/claude-pr-announcer';
+import { FileClipboard } from './infra/clipboard/file-clipboard';
 import { ClaudeIntakeAssistant } from './infra/claude/claude-intake-assistant';
 import { registerAssistantIpc } from './ipc/assistant';
 import { AssistantDesk } from './ipc/assistant-desk';
@@ -147,7 +147,9 @@ export function compose(): Composition {
   registerPullRequestsIpc({
     items: itemLookup,
     actions: new GhPullRequestActions(),
-    announcer: new ClaudePrAnnouncer(claude),
+    clipboard: process.env.SAGELIGHT_FAKE_CLIPBOARD
+      ? new FileClipboard(process.env.SAGELIGHT_FAKE_CLIPBOARD)
+      : { write: ({ text, html }) => clipboard.write([new ClipboardItem({ 'text/plain': text, 'text/html': html })]) },
     channel: () => settings.get().prRequestChannel,
     changed: () => {
       intake

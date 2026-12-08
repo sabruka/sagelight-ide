@@ -1,13 +1,11 @@
-import { describe, expect, it, vi } from 'vitest';
-import type { PrAnnouncer, PullRequestActions } from './ports';
+import { describe, expect, it } from 'vitest';
 import {
-  announceablePullRequest,
   closablePullRequest,
-  markReadyAndAnnounce,
   mergeablePullRequest,
   normalizeChannel,
-  prAnnouncement,
   readyablePullRequest,
+  reviewRequestMessage,
+  reviewablePullRequest,
 } from './pull-requests';
 import { makeItem } from './testing/items';
 
@@ -34,14 +32,14 @@ describe('mergeablePullRequest', () => {
   });
 });
 
-describe('announceablePullRequest', () => {
-  it('passes any PR, the owner’s or someone else’s: Request Review posts either', () => {
-    expect(announceablePullRequest(ownPr)).toBe(ownPr);
-    expect(announceablePullRequest(review)).toBe(review);
+describe('reviewablePullRequest', () => {
+  it('passes any PR, the owner’s or someone else’s: Copy Review Request Message copies either', () => {
+    expect(reviewablePullRequest(ownPr)).toBe(ownPr);
+    expect(reviewablePullRequest(review)).toBe(review);
   });
 
   it('refuses anything that is not a pull request', () => {
-    expect(() => announceablePullRequest(issue)).toThrow('acme/web#7 is not a pull request');
+    expect(() => reviewablePullRequest(issue)).toThrow('acme/web#7 is not a pull request');
   });
 });
 
@@ -62,16 +60,12 @@ const draft = makeItem('github-pr', 'acme/web#88', {
   metadata: { role: 'author', draft: true },
 });
 
-describe('prAnnouncement', () => {
-  it('links the PR title to the PR in markdown, which the Slack connector posts as a link', () => {
-    expect(prAnnouncement(readyablePullRequest(draft))).toBe(
-      '[Fix <b> & "quotes"](https://github.com/acme/web/pull/88)',
-    );
-  });
-
-  it('escapes brackets and backslashes in the title so it cannot end the link early', () => {
-    const tricky = readyablePullRequest({ ...draft, title: 'Fix [x](y) \\ z' });
-    expect(prAnnouncement(tricky)).toBe('[Fix \\[x\\](y) \\\\ z](https://github.com/acme/web/pull/88)');
+describe('reviewRequestMessage', () => {
+  it('links the PR title to the PR as HTML, which Slack pastes as a link, with the title and URL as plain text', () => {
+    expect(reviewRequestMessage(readyablePullRequest(draft))).toEqual({
+      html: '<a href="https://github.com/acme/web/pull/88">Fix &lt;b&gt; &amp; &quot;quotes&quot;</a>',
+      text: 'Fix <b> & "quotes" https://github.com/acme/web/pull/88',
+    });
   });
 });
 
@@ -95,63 +89,5 @@ describe('normalizeChannel', () => {
   it('trims and drops a leading #', () => {
     expect(normalizeChannel(' #pr-requests ')).toBe('pr-requests');
     expect(normalizeChannel('C0INVENTED9')).toBe('C0INVENTED9');
-  });
-});
-
-describe('markReadyAndAnnounce', () => {
-  const setup = (announce: PrAnnouncer['announce'] = async () => {}) => {
-    const calls: string[] = [];
-    const actions: PullRequestActions = {
-      merge: async () => {},
-      close: async () => {},
-      markReady: vi.fn(async () => void calls.push('ready')),
-    };
-    const announcer: PrAnnouncer = {
-      announce: vi.fn(async (input, signal) => {
-        calls.push(`announce ${input.channel}`);
-        await announce(input, signal);
-      }),
-    };
-    return { calls, actions, announcer };
-  };
-  const pr = readyablePullRequest(draft);
-  const signal = new AbortController().signal;
-
-  it('marks it ready and posts nothing when no channel is set', async () => {
-    const { calls, actions, announcer } = setup();
-    await expect(markReadyAndAnnounce({ actions, announcer, channel: '' }, pr, signal)).resolves.toEqual({
-      posted: 'none',
-    });
-    expect(calls).toEqual(['ready']);
-  });
-
-  it('marks it ready, then posts the announcement to the channel', async () => {
-    const { calls, actions, announcer } = setup();
-    await expect(markReadyAndAnnounce({ actions, announcer, channel: 'pr-requests' }, pr, signal)).resolves.toEqual({
-      posted: 'yes',
-      channel: 'pr-requests',
-    });
-    expect(calls).toEqual(['ready', 'announce pr-requests']);
-    expect(announcer.announce).toHaveBeenCalledWith({ channel: 'pr-requests', text: prAnnouncement(pr) }, signal);
-  });
-
-  it('reports a failed post without undoing the mark', async () => {
-    const { actions, announcer } = setup(async () => {
-      throw new Error('Slack is off');
-    });
-    await expect(markReadyAndAnnounce({ actions, announcer, channel: 'pr-requests' }, pr, signal)).resolves.toEqual({
-      posted: 'failed',
-      channel: 'pr-requests',
-      message: 'Slack is off',
-    });
-  });
-
-  it('rejects, and never posts, when GitHub refuses the mark', async () => {
-    const { actions, announcer } = setup();
-    vi.mocked(actions.markReady).mockRejectedValueOnce(new Error('not a draft'));
-    await expect(markReadyAndAnnounce({ actions, announcer, channel: 'pr-requests' }, pr, signal)).rejects.toThrow(
-      'not a draft',
-    );
-    expect(announcer.announce).not.toHaveBeenCalled();
   });
 });

@@ -346,10 +346,9 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
           }
           update(itemId, { item: { ...item, metadata: { ...item.metadata, draft: false } } });
           publish();
-          const channel = settings.prRequestChannel;
-          return channel === '' ? { posted: 'none' as const } : { posted: 'yes' as const, channel };
+          return { channel: settings.prRequestChannel };
         }),
-      announce: () => act(() => {}),
+      copyReviewRequest: () => act(() => ({ channel: settings.prRequestChannel })),
     },
     launches: {
       plan: async ({ itemId, purpose }) => {
