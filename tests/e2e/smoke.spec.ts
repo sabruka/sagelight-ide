@@ -37,5 +37,6 @@ test('renders the top bar and exposes every API area', async () => {
     'pullRequests',
     'settings',
     'tickets',
+    'workspace',
   ]);
 });

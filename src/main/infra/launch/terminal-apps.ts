@@ -42,7 +42,7 @@ export interface TerminalAppRunners {
   query: RunApp;
 }
 
-export const TERMINAL_APP_LABEL: Record<TerminalApp, string> = { iterm: 'iTerm', herdr: 'Herdr' };
+export const TERMINAL_APP_LABEL: Record<TerminalApp, string> = { iterm: 'iTerm', herdr: 'Herdr', native: 'Workspace' };
 
 const posixQuote = (value: string): string => `'${value.replaceAll("'", `'\\''`)}'`;
 

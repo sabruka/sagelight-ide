@@ -91,9 +91,9 @@ right for the row's other actions. Enter runs the primary button too.
 | A ticket **In QA** | **QA** |
 | Anything else | **Start** |
 
-Start and QA open Claude Code in your worker app. Pick it in **Settings → Start**: a new tab in **iTerm**, or a new
-Space in **Herdr** (the app, driven through `herdr-app`, which must be open). The app manages the session and its status;
-the app comes to the front on the new tab or Space.
+Start and QA open Claude Code in your worker app. Pick it in **Settings → Start**: a new tab in **iTerm**, a new Space
+in **Herdr** (the app, driven through `herdr-app`, which must be open), or a new Space in Sagelight's own **Workspace**
+tab. The app manages the session and its status; the app comes to the front on the new tab or Space.
 
 1. Select the row and press **Start** or **QA**.
 2. Sagelight asks Claude which repo fits the item, from the git repos one level down in **Repo folders** (default
@@ -120,7 +120,21 @@ Sagelight blocks no tools in the sessions it opens: your own Claude settings dec
 
 **Resume** shows while the session is open, and switches to it. Intake checks every 10 seconds and whenever its window
 comes back to the front. In Herdr, a session is a Space with the name Sagelight gave it (`PLAT-482`, `QA PLAT-482`)
-running Claude Code. In iTerm, it is the tab Sagelight opened, while it still runs `claude`.
+running Claude Code. In iTerm, it is the tab Sagelight opened, while it still runs `claude`. In the Workspace, it is the
+Space Start opened, even after its Claude ends: Resume there reopens the conversation.
+
+### Workspace
+
+With **Workspace** as the worker app, Start opens Claude in a Space of its own on the **Workspace** tab, named for the
+item (`PLAT-482`), in the folder Start picked.
+
+- The left column lists every Space with what its Claude is doing: **Working**, **Needs you** (Claude asked for
+  something), **Done**, **Idle**, or **Ended**. Sagelight learns it from Claude Code hooks it passes to that session only
+  (`--settings`); your own Claude settings are untouched.
+- Claude is the Space's first tab. **+ Terminal** opens your shell in the same folder beside it. The × on a tab ends it.
+- Terminals run while Sagelight does; quitting ends them. Sagelight remembers each Space's folder and Claude session,
+  so after a restart the Space shows **Ended** and **Resume** runs `claude --resume <session>` there.
+- **Close Space** ends its terminals (asking first while any runs) and forgets it.
 
 **Merge PR** finds the PR whose title or branch names the ticket's key (`plat-482-fix-login`), among the PRs in Intake,
 and asks to confirm before it merges with the repo's first allowed method.

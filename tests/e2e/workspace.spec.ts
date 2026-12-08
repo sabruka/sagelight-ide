@@ -1,0 +1,140 @@
+// The native Workspace, end to end with a throwaway profile. Start opens Claude in a Sagelight Space instead of iTerm or
+// Herdr. This spec's own fake `claude` runs in a real terminal and fires the hooks Sagelight hands it through
+// `--settings`, so the agent state moves as Claude's would: idle at start, working on a prompt, done when it answers.
+
+import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
+import { item, seedIntake } from './seed';
+
+const root = join(import.meta.dirname, '..', '..');
+const TICKET = 'Fix the login timeout on the parent portal';
+
+/** Prints its arguments, fires SessionStart, then answers each line it reads between UserPromptSubmit and Stop. */
+const FAKE_CLAUDE = `#!/usr/bin/env node
+const { execSync } = require('node:child_process');
+const readline = require('node:readline');
+const args = process.argv.slice(2);
+const at = args.indexOf('--settings');
+const settings = JSON.parse(args[at + 1]);
+const fire = (event) => {
+  for (const group of settings.hooks[event] ?? [])
+    for (const hook of group.hooks)
+      execSync(hook.command, { input: JSON.stringify({ hook_event_name: event }), shell: '/bin/sh' });
+};
+console.log('fake-claude ' + args.filter((_, i) => i !== at && i !== at + 1).join(' '));
+fire('SessionStart');
+readline.createInterface({ input: process.stdin }).on('line', (line) => {
+  fire('UserPromptSubmit');
+  console.log('you said ' + line);
+  fire('Stop');
+});
+`;
+
+let scratch: string;
+let userData: string;
+let platform: string;
+let bin: string;
+let app: ElectronApplication;
+let page: Page;
+
+const row = (title: string) => page.getByRole('listitem', { name: title });
+const tab = (name: string) => page.getByRole('navigation').getByRole('button', { name, exact: true });
+const spaces = () => page.getByRole('list', { name: 'Spaces' });
+const space = (name: string) => spaces().getByRole('listitem').filter({ hasText: name });
+const terminal = (name: string) => page.getByRole('region', { name: `Terminal ${name}` });
+
+async function launch() {
+  app = await electron.launch({
+    args: [root],
+    env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH ?? ''}`, SAGELIGHT_USER_DATA: userData },
+  });
+  page = await app.firstWindow();
+}
+
+test.describe.configure({ mode: 'serial' });
+
+test.beforeAll(async () => {
+  scratch = realpathSync(mkdtempSync(join(tmpdir(), 'sagelight-workspace-e2e-')));
+  userData = join(scratch, 'profile');
+  platform = join(scratch, 'platform');
+  bin = join(scratch, 'bin');
+  for (const dir of [userData, platform, bin]) mkdirSync(dir);
+  writeFileSync(join(bin, 'claude'), FAKE_CLAUDE, { mode: 0o755 });
+  seedIntake(join(userData, 'sagelight.db'), [item('jira', 'PLAT-482', TICKET, 'PLAT')]);
+  writeFileSync(
+    join(userData, 'settings.json'),
+    JSON.stringify({
+      settings: { autoRefresh: { free: null, claude: null }, workspaceMap: { PLAT: platform }, terminalApp: 'native' },
+    }),
+  );
+  await launch();
+  await row(TICKET).waitFor();
+});
+
+test.afterAll(async () => {
+  await app?.close();
+  rmSync(scratch, { recursive: true, force: true });
+});
+
+test('Start opens Claude in a Workspace Space named for the ticket, and its hooks move the agent state', async () => {
+  await expect(tab('Workspace')).toBeVisible();
+  await row(TICKET).click({ position: { x: 12, y: 10 } });
+  await row(TICKET).getByRole('button', { name: 'Start' }).click();
+  await row(TICKET).getByRole('group', { name: 'Confirm the folder' }).getByRole('button', { name: 'Yes' }).click();
+
+  // The window moves to the Workspace, on the new Space.
+  await expect(tab('Workspace')).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('heading', { level: 1, name: 'Workspace' })).toBeVisible();
+  await expect(space('PLAT-482')).toHaveAttribute('aria-current', 'true');
+  await expect(terminal('Claude')).toContainText('fake-claude --session-id');
+  await expect(space('PLAT-482')).toContainText('Idle');
+
+  await terminal('Claude').click();
+  await page.keyboard.type('hello there');
+  await page.keyboard.press('Enter');
+  await expect(terminal('Claude')).toContainText('you said hello there');
+  await expect(space('PLAT-482')).toContainText('Done');
+});
+
+test('+ Terminal opens a shell in the Space folder beside Claude', async () => {
+  await page.getByRole('button', { name: '+ Terminal' }).click();
+  await expect(page.getByRole('tab', { name: 'Terminal 1' })).toHaveAttribute('aria-selected', 'true');
+  await terminal('Terminal 1').click();
+  await page.keyboard.type('pwd; echo sum-$((40 + 2))');
+  await page.keyboard.press('Enter');
+  await expect(terminal('Terminal 1')).toContainText('sum-42');
+  await expect(terminal('Terminal 1')).toContainText(platform);
+
+  // Back on Claude, its output is still there.
+  await page.getByRole('tab', { name: 'Claude' }).click();
+  await expect(terminal('Claude')).toContainText('you said hello there');
+});
+
+test('after a restart the Space is remembered, and Resume reopens Claude with --resume in its folder', async () => {
+  await app.close();
+  await launch();
+  await tab('Workspace').click();
+  await expect(space('PLAT-482')).toContainText('Ended');
+  await space('PLAT-482').click();
+  await page.getByRole('button', { name: 'Resume' }).click();
+  await expect(terminal('Claude')).toContainText('fake-claude --resume');
+  await expect(space('PLAT-482')).toContainText('Idle');
+
+  // Intake's Resume finds the Space too.
+  await tab('Intake').click();
+  await row(TICKET).click({ position: { x: 12, y: 10 } });
+  await expect(row(TICKET).getByRole('button', { name: 'Resume' })).toBeVisible();
+  await row(TICKET).getByRole('button', { name: 'Resume' }).click();
+  await expect(tab('Workspace')).toHaveAttribute('aria-current', 'page');
+  await expect(space('PLAT-482')).toHaveAttribute('aria-current', 'true');
+});
+
+test('Close Space ends its terminals and forgets it', async () => {
+  await page.getByRole('button', { name: 'Close Space' }).click();
+  // Claude runs, so closing asks first.
+  await page.getByRole('group', { name: 'Confirm close' }).getByRole('button', { name: 'End and close' }).click();
+  await expect(spaces().getByRole('listitem')).toHaveCount(0);
+  await expect(page.getByText('Start an item with Workspace as the terminal app')).toBeVisible();
+});

@@ -127,7 +127,7 @@ function setup(advise: Advise, settings: SettingsPatch = {}, overrides: Partial<
     settings: store,
     advisor,
     repos: () => repos,
-    apps: { herdr: herdr.app, iterm: iterm.app },
+    apps: { herdr: herdr.app, iterm: iterm.app, native: fakeApp('native', []).app },
     pickFolder: async (title, startAt) => {
       picks.push({ title, startAt });
       return api;
@@ -348,6 +348,7 @@ describe('LaunchService.discard', () => {
             },
           },
           iterm: fakeApp('iterm', []).app,
+          native: fakeApp('native', []).app,
         },
       },
     );
@@ -531,7 +532,7 @@ describe('LaunchService multi-repo', () => {
       findSessions: async () => new Map(),
       focus: async () => undefined,
     };
-    const { service } = multi({ apps: { herdr: closed, iterm: closed } });
+    const { service } = multi({ apps: { herdr: closed, iterm: closed, native: closed } });
     const plan = await service.plan(spanning.id, 'pick-up');
 
     await expect(service.createProject(plan.token, 'orders-3')).rejects.toThrow(

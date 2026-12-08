@@ -158,7 +158,7 @@ export type CoreAgentName = (typeof CORE_AGENTS)[number];
  * The worker apps Start opens Claude in. Each manages its own Claude sessions and their status; Sagelight only asks
  * which ones are open, so it can offer Resume.
  */
-export const TERMINAL_APPS = ['iterm', 'herdr'] as const;
+export const TERMINAL_APPS = ['iterm', 'herdr', 'native'] as const;
 export type TerminalApp = (typeof TERMINAL_APPS)[number];
 
 /** Why Claude starts on an item: the owner picks it up (Start), or QAs a ticket that is In QA. */
@@ -344,3 +344,32 @@ export interface DockerUsageRow {
 }
 
 export type DockerReport = { available: true; rows: DockerUsageRow[] } | { available: false; reason: string };
+
+// ---------- Workspace ----------
+
+/** What a Workspace Claude is doing, from its hook events: `ended` once its process is gone. */
+export type AgentState = 'idle' | 'working' | 'waiting' | 'done' | 'ended';
+
+export interface WorkspaceTab {
+  /** The terminal's id. */
+  id: string;
+  kind: 'claude' | 'shell';
+  title: string;
+  /** Its process still runs. */
+  alive: boolean;
+}
+
+/** One Start's Claude, in its folder, with the shells the owner opened beside it. */
+export interface WorkspaceSpace {
+  id: string;
+  name: string;
+  folder: string;
+  agent: AgentState;
+  /** Claude can be reopened on its conversation with `claude --resume`. */
+  resumable: boolean;
+  tabs: WorkspaceTab[];
+}
+
+export interface WorkspaceSnapshot {
+  spaces: WorkspaceSpace[];
+}

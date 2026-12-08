@@ -404,6 +404,20 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
       docker: () => reply({ available: false, reason: 'Docker is not running (fake).' }),
       pruneDockerImages: () => reply({ reclaimed: '0B' }),
     },
+    // The browser fake has no terminals; the Workspace shows empty.
+    workspace: {
+      snapshot: () => reply({ spaces: [] }),
+      attach: () => reply(''),
+      addShell: () => Promise.reject(new Error('The fake has no terminals.')),
+      resume: () => Promise.reject(new Error('The fake has no terminals.')),
+      closeTab: () => reply(undefined),
+      closeSpace: () => reply(undefined),
+      write: () => {},
+      resize: () => {},
+      onChanged: () => () => {},
+      onData: () => () => {},
+      onReveal: () => () => {},
+    },
     tickets: {
       closeWontDo: ({ itemId, comment }) =>
         act(() => {

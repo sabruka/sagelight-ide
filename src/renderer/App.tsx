@@ -5,6 +5,8 @@ import { VIEWS } from './shell/views';
 import { Pet } from './features/pet/Pet';
 import { useCurrentPet, usePetFromSettings } from './features/pet/current-pet';
 import { useThemeFromSettings } from './theme/current-theme';
+import { sagelight } from './api';
+import { selectSpace } from './features/workspace/workspace-store';
 
 /** The top bar and the page header, 40px each: the pet's tile is as tall as both. */
 const PET_TILE_PX = 80;
@@ -26,6 +28,16 @@ export function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
+
+  // Start and Resume with Workspace as the terminal app bring its Space up.
+  useEffect(
+    () =>
+      sagelight.workspace.onReveal((spaceId) => {
+        selectSpace(spaceId);
+        setActive('workspace');
+      }),
+    [],
+  );
 
   return (
     <div
