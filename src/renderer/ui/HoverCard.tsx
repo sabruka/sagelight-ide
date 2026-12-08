@@ -57,6 +57,7 @@ function place(panel: HTMLDivElement | null, align: 'start' | 'end') {
 export function HoverCard({ content, children, align = 'start' }: HoverCardProps) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLSpanElement>(null);
+  const card = useRef<HTMLDivElement | null>(null);
   const id = useId();
   const close = useCallback(() => setOpen(false), []);
 
@@ -70,13 +71,19 @@ export function HoverCard({ content, children, align = 'start' }: HoverCardProps
       event.stopPropagation();
       close();
     };
+    // Fixed to the window: a resize or a scroll moves the trigger out from under it.
+    const follow = () => place(card.current, align);
     document.addEventListener('pointerdown', onPointerDown, true);
     document.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('resize', follow);
+    document.addEventListener('scroll', follow, true);
     return () => {
+      window.removeEventListener('resize', follow);
+      document.removeEventListener('scroll', follow, true);
       document.removeEventListener('pointerdown', onPointerDown, true);
       document.removeEventListener('keydown', onKeyDown, true);
     };
-  }, [open, close]);
+  }, [open, close, align]);
 
   const trigger = cloneElement(children, {
     'aria-describedby': open ? id : undefined,
@@ -111,7 +118,10 @@ export function HoverCard({ content, children, align = 'start' }: HoverCardProps
       {trigger}
       {open && (
         <div
-          ref={(panel) => place(panel, align)}
+          ref={(panel) => {
+            card.current = panel;
+            place(panel, align);
+          }}
           id={id}
           role="tooltip"
           className="fixed z-50 w-max max-w-[min(24rem,calc(100vw-16px))] rounded-md bg-raised px-2.5 py-2 text-meta text-fg shadow-xl ring-1 shadow-black/50 ring-line select-text"
