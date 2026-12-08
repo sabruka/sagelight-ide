@@ -155,7 +155,7 @@ suggested.
 
 ## Pets
 
-Pick a VPet in **Settings → Appearance → Pet** and it plays in the top bar's right corner, switching to a new action every
+Pick a VPet in **Settings → Appearance → Pet** and it plays in the window's top-right corner, as tall as the top bar and the page header together, switching to a new action every
 few seconds; click it to make it switch now. The 68 pets of [rpi_vpet](../rpi_vpet) ship in `resources/pets`, ported by
 `node scripts/port-vpets.mjs ~/git_personal/rpi_vpet/pets`.
 

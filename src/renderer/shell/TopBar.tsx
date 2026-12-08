@@ -1,5 +1,3 @@
-import { Pet } from '../features/pet/Pet';
-import { useCurrentPet } from '../features/pet/current-pet';
 import { VIEW_IDS, viewShortcut, type ViewId } from './navigation';
 import { VIEWS } from './views';
 
@@ -8,13 +6,12 @@ interface TopBarProps {
   onSelect: (id: ViewId) => void;
 }
 
-/** The app's name on the left, then one tab per view, and the owner's pet, if they picked one, on the right. */
+/** The app's name on the left, then one tab per view. The pet's corner tile (App) keeps the right edge clear. */
 export function TopBar({ active, onSelect }: TopBarProps) {
-  const pet = useCurrentPet();
   return (
     <header
       data-surface="chrome"
-      className="flex h-10 shrink-0 items-stretch gap-4 border-b border-line-soft bg-panel px-3"
+      className="flex h-10 shrink-0 items-stretch gap-4 border-b border-line-soft bg-panel pr-[calc(var(--pet-gutter,0px)+12px)] pl-3"
     >
       <div className="flex items-center gap-2">
         <svg viewBox="0 0 1254 1254" width={16} height={16} aria-hidden="true" className="shrink-0 text-accent-400">
@@ -44,11 +41,6 @@ export function TopBar({ active, onSelect }: TopBarProps) {
           );
         })}
       </nav>
-      {pet && (
-        <div className="ml-auto flex items-center">
-          <Pet key={pet} id={pet} size={36} />
-        </div>
-      )}
     </header>
   );
 }
