@@ -1,5 +1,5 @@
 // Related sets end to end, in background mode with a throwaway profile: a ticket and the PRs naming its key share an
-// outline and sit together. Intake is seeded and auto-refresh is off, so the list stays as seeded.
+// outline and sit together, each PR nested under the ticket. Intake is seeded and auto-refresh is off, so the list stays as seeded.
 
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -43,17 +43,20 @@ test.afterAll(async () => {
   rmSync(scratch, { recursive: true, force: true });
 });
 
-test('a ticket and its PRs share an outline and sit together', async () => {
+test('a ticket and its PRs share an outline and sit together, the ticket first and its PRs nested under it', async () => {
   const rows = page.getByRole('list', { name: 'Intake items' }).getByRole('listitem');
   await expect(rows.first()).toBeVisible();
   const names = await rows.evaluateAll((items) => items.map((li) => li.getAttribute('aria-label')));
-  expect(names.slice(0, 3)).toEqual([FIRST_PR, TICKET, SECOND_PR]);
+  expect(names.slice(0, 3)).toEqual([TICKET, FIRST_PR, SECOND_PR]);
+  for (const title of [FIRST_PR, SECOND_PR]) {
+    await expect(page.getByRole('listitem', { name: title })).toHaveAttribute('data-nested', 'true');
+  }
   for (const title of [FIRST_PR, TICKET, SECOND_PR]) {
     await expect(page.getByRole('listitem', { name: title })).toHaveAttribute('data-set', '0');
   }
   // One outline around the three: the first draws its top, the last its bottom.
   const edges = await Promise.all(
-    [FIRST_PR, TICKET, SECOND_PR].map((title) =>
+    [TICKET, FIRST_PR, SECOND_PR].map((title) =>
       page.getByRole('listitem', { name: title }).getAttribute('data-set-edge'),
     ),
   );

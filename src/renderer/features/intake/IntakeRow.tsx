@@ -1,4 +1,4 @@
-import type { SetEdge } from './related';
+import type { Nesting, SetEdge } from './related';
 import { useEffect, useRef, type ReactNode } from 'react';
 import type {
   BumpDirection,
@@ -107,6 +107,8 @@ interface IntakeRowProps {
   outline: number | null;
   /** Where the row sits among its set's neighbouring rows, so one outline wraps them all. */
   outlineEdge: SetEdge | null;
+  /** A PR nested under its ticket, or one naming several tickets that cannot nest; null for every other row. */
+  nesting: Nesting | null;
   /** The owner is actively working on it (focus.ts `workingOn`): a green light left of the rank. */
   working: boolean;
   /** Merge, Mark Ready for Review, Resume, QA or Start; null when the row has none. */
@@ -127,6 +129,7 @@ export function IntakeRow(props: IntakeRowProps) {
     planning,
     outline,
     outlineEdge,
+    nesting,
     working,
     primary,
     actions,
@@ -135,6 +138,8 @@ export function IntakeRow(props: IntakeRowProps) {
   const kind = KIND_PRESENTATION[item.kind];
   const hidden = isHidden(entry);
   const pinned = isPinned(entry);
+  const nested = nesting !== null && 'parent' in nesting;
+  const unnestable = nesting !== null && 'tickets' in nesting ? nesting.tickets : null;
   const highlights = metadataHighlights(item.metadata, now);
   const approvers = readApprovers(item.metadata);
   const waiting = readUnanswered(item.metadata);
@@ -162,12 +167,19 @@ export function IntakeRow(props: IntakeRowProps) {
       data-set={outline ?? undefined}
       data-set-color={outline === null ? undefined : outline % SET_COLORS}
       data-set-edge={outlineEdge ?? undefined}
+      data-nested={nested || undefined}
       onClick={() => actions.select(item.id)}
       // Pointer state, not CSS :hover, which stray mouse events far outside the window clear (IntakeView, `stray`).
       onPointerEnter={() => actions.hover(item.id)}
       onPointerMove={() => actions.hover(item.id)}
-      className={`relative border-b border-line-soft px-3 pt-1.5 ${selected ? 'bg-raised' : hovered ? 'bg-panel' : ''}`}
+      className={`relative border-b border-line-soft pt-1.5 pr-3 ${nested ? 'pl-9' : 'pl-3'} ${selected ? 'bg-raised' : hovered ? 'bg-panel' : ''}`}
     >
+      {nested && (
+        <span
+          aria-hidden="true"
+          className="absolute top-0 left-5 h-3.5 w-2.5 rounded-bl border-b border-l border-fg-faint/50"
+        />
+      )}
       {selected && <span aria-hidden="true" className="absolute inset-y-0 left-0 w-0.5 bg-accent-400" />}
       {working && (
         <span
@@ -196,6 +208,16 @@ export function IntakeRow(props: IntakeRowProps) {
           {rowTitle(item)}
         </button>
         {kind.showsId && <span className="shrink-0 font-mono text-micro text-fg-faint">{item.externalId}</span>}
+        {unnestable && (
+          <span
+            role="img"
+            aria-label={cannotNest(unnestable)}
+            title={cannotNest(unnestable)}
+            className="shrink-0 text-bad"
+          >
+            <Icon name="alert" size={12} />
+          </span>
+        )}
         <div className="ml-auto flex shrink-0 items-center gap-1.5 pl-2">
           {changedSincePark && (
             <Badge tone="info" title="Changed at its source since you parked it">
@@ -406,6 +428,10 @@ export function IntakeRow(props: IntakeRowProps) {
     </li>
   );
 }
+
+/** Why a PR naming several tickets stays flat: "Names PLAT-1 and PLAT-2, so it can't nest under one ticket". */
+const cannotNest = (keys: readonly string[]) =>
+  `Names ${keys.slice(0, -1).join(', ')} and ${keys.at(-1)}, so it can't nest under one ticket`;
 
 /** How many outline colours the themes define (`--set-0`…`--set-5`); sets past that reuse them. */
 const SET_COLORS = 6;

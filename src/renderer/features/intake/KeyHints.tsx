@@ -7,6 +7,7 @@ const HINTS: readonly { commands: readonly [IntakeCommand, ...IntakeCommand[]]; 
   { commands: ['bump-up', 'bump-down'], label: 'Bump' },
   { commands: ['park'] },
   { commands: ['snooze'] },
+  { commands: ['pin'] },
   { commands: ['merge'] },
   { commands: ['start'] },
   { commands: ['open'] },

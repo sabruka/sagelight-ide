@@ -36,7 +36,7 @@ import { FocusBar } from './FocusBar';
 import { IntakeHeader } from './IntakeHeader';
 import { IntakeRow, type RowActions, type RowNotice, type RowPanel } from './IntakeRow';
 import { primaryAction, TERMINAL_APP_LABEL, type PrimaryAction } from './item-launch';
-import { gatherGroups, relatedSets, setEdge } from './related';
+import { gatherGroups, nestingOf, relatedSets, setEdge } from './related';
 import { KeyHints } from './KeyHints';
 import { PromptBar } from './PromptBar';
 import { commandForKey, type IntakeCommand } from './keymap';
@@ -129,8 +129,9 @@ function Intake({ snapshot, focus, collapsed, slack, navigate }: IntakeProps) {
   const visible = selectVisibleEntries(snapshot, filters).filter((entry) => !slackHidden(entry, slack));
   // Sets count only the rows the filters show; their keys count only for Jira projects Intake knows.
   const sets = relatedSets(visible, projectsOf(items));
+  const nesting = nestingOf(visible, projectsOf(items));
   // A set gathers under its highest member: one pinned member pulls the whole set up under Pinned.
-  const groups = shownGroups(gatherGroups(focusGroups(visible, focus.value), sets), collapsed.value);
+  const groups = shownGroups(gatherGroups(focusGroups(visible, focus.value), sets, nesting), collapsed.value);
   const headers = showsGroupHeaders(groups);
   /** The order the list shows and j/k walk: the groups one after another, without the collapsed ones' rows. */
   const ordered = shownEntries(groups);
@@ -447,6 +448,7 @@ function Intake({ snapshot, focus, collapsed, slack, navigate }: IntakeProps) {
                       planning={planningId === id}
                       outline={sets.get(id) ?? null}
                       outlineEdge={setEdge(group.entries, index, sets)}
+                      nesting={nesting.get(id) ?? null}
                       working={workingOn(entry, sessions)}
                       primary={primaryOf(entry)}
                       actions={actions}
