@@ -6,7 +6,7 @@ import { appIconPath } from './paths';
 import { desktop, isBackground } from './platform/desktop';
 
 const OPTIONS: BrowserWindowConstructorOptions = {
-  title: 'Sagelight',
+  title: 'Sagelight IDE',
   width: 1280,
   height: 820,
   minWidth: 900,

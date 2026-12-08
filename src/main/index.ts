@@ -1,4 +1,5 @@
 import { app, type BrowserWindow } from 'electron';
+import { join } from 'node:path';
 import { compose } from './composition';
 import { appIconPath } from './paths';
 import { desktop } from './platform/desktop';
@@ -9,8 +10,9 @@ import { createAppWindow } from './windows';
 // Finder-launched apps get a minimal PATH; gh and claude must still resolve.
 process.env.PATH = withToolFolders(process.env.PATH, process.platform);
 
-// Lets e2e runs and selftests use a throwaway profile instead of the owner's real data.
-if (process.env.SAGELIGHT_USER_DATA) app.setPath('userData', process.env.SAGELIGHT_USER_DATA);
+// Lets e2e runs and selftests use a throwaway profile instead of the owner's real data. Otherwise the profile stays in
+// the folder named after the app's first name, "Sagelight", so renaming it to "Sagelight IDE" kept the owner's data.
+app.setPath('userData', process.env.SAGELIGHT_USER_DATA ?? join(app.getPath('appData'), 'Sagelight'));
 
 // Background mode (tests, selftests, agents): never show a window, never take a Dock slot, never steal focus.
 const background = process.env.SAGELIGHT_BACKGROUND === '1';

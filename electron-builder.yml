@@ -1,5 +1,5 @@
 appId: dev.sagelight.desktop
-productName: Sagelight
+productName: Sagelight IDE
 directories:
   output: dist
 files:
