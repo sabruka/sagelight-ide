@@ -61,7 +61,7 @@ test('the app opens on Intake, under a top bar with the Intake and Settings tabs
   const bar = (await page.getByRole('banner').boundingBox())!;
   const tabs = (await nav().boundingBox())!;
   const main = (await page.getByRole('main').boundingBox())!;
-  expect(bar).toMatchObject({ x: 0, y: 0, width });
+  expect(bar).toMatchObject({ x: 0, y: 0, width, height: 80 });
   await expect(page.getByRole('banner')).toContainText('Sagelight');
   expect(tabs.y + tabs.height).toBeLessThanOrEqual(bar.height);
   expect(main).toMatchObject({ x: 0, y: bar.height, width });
