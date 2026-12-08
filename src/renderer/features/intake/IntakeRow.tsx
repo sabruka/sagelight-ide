@@ -10,8 +10,8 @@ import { formatRelative } from '../../ui/time';
 import { PINNED_CERTAINTY } from './focus';
 import { moreActions, primaryPresentation, type MoreAction, type PrimaryAction } from './item-launch';
 import { titleWithShortcut } from './keymap';
-import type { PullRequestAction } from './merge';
-import { approversLabel, isReadyToPickUp, metadataHighlights, readApprovers } from './metadata';
+import { unansweredComments, type PullRequestAction } from './merge';
+import { approversLabel, isReadyToPickUp, metadataHighlights, readApprovers, readUnanswered } from './metadata';
 import { describeHidden, DIRECTION_PRESENTATION, HORIZON_LABEL, KIND_PRESENTATION } from './presentation';
 import {
   BUMP_HINTS,
@@ -119,6 +119,7 @@ export function IntakeRow(props: IntakeRowProps) {
   const hidden = isHidden(entry);
   const highlights = metadataHighlights(item.metadata, now);
   const approvers = readApprovers(item.metadata);
+  const waiting = readUnanswered(item.metadata);
   const ref = useRef<HTMLLIElement>(null);
 
   useEffect(() => {
@@ -207,6 +208,11 @@ export function IntakeRow(props: IntakeRowProps) {
               <Icon name="check" size={11} className="text-good" />
               {approversLabel(approvers)}
             </span>
+          )}
+          {waiting.count > 0 && (
+            <Badge tone="warn" title={unansweredComments(item.metadata) ?? undefined}>
+              {waiting.count} unanswered
+            </Badge>
           )}
           <span className="w-8 text-right text-micro text-fg-faint">{HORIZON_LABEL[ranking.horizon]}</span>
         </div>
@@ -428,6 +434,7 @@ function PrimaryButton({ action, item, planning, busy, onRun, more }: PrimaryBut
 function Details({ entry, now }: { entry: IntakeEntry; now: Date }) {
   const { item, ranking, feedback } = entry;
   const approvers = readApprovers(item.metadata);
+  const waiting = unansweredComments(item.metadata);
   return (
     <div className="mb-2 ml-7 grid gap-3 rounded-md bg-canvas/70 p-3 ring-1 ring-line-soft">
       <p className="selectable max-w-3xl text-meta leading-relaxed text-fg">{item.summary || 'No summary.'}</p>
@@ -435,6 +442,12 @@ function Details({ entry, now }: { entry: IntakeEntry; now: Date }) {
         <p className="flex items-center gap-1.5 text-meta text-fg">
           <Icon name="check" size={12} className="text-good" />
           Approved by {approvers.join(', ')}
+        </p>
+      )}
+      {waiting && (
+        <p className="flex items-center gap-1.5 text-meta text-fg">
+          <Icon name="alert" size={12} className="text-warn" />
+          {waiting}
         </p>
       )}
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-micro text-fg-faint">

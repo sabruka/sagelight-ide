@@ -202,8 +202,10 @@ describe('GhSource', () => {
     expect(await fetch(replying(authoredPr({ state: 'OPEN' })))).toHaveLength(1);
   });
 
-  it('asks gh for everything in one GraphQL call, without a shell', async () => {
-    const exec = vi.fn(replying(fixture));
+  it('asks gh for every search in one GraphQL call, without a shell', async () => {
+    const exec = vi.fn(
+      replying(authoredPr({ reviewDecision: 'REVIEW_REQUIRED', latestOpinionatedReviews: { nodes: [] } })),
+    );
     const signal = new AbortController().signal;
 
     await new GhSource({ exec }).fetch(signal);
@@ -220,6 +222,61 @@ describe('GhSource', () => {
       ]),
     );
     expect(options?.signal).toBe(signal);
+  });
+
+  describe('unanswered comments on an approved PR', () => {
+    const waiting = {
+      author: { login: 'owner-invented' },
+      comments: { nodes: [] },
+      reviews: { nodes: [] },
+      reviewThreads: {
+        nodes: [
+          {
+            isResolved: false,
+            comments: {
+              nodes: [
+                {
+                  author: { login: 'wongbsn', __typename: 'User' },
+                  createdAt: '2026-12-08T10:00:00Z',
+                  reactions: { nodes: [] },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    };
+    /** Answers the searches with `search`, and the comments query with `comments` (or fails it). */
+    const routing =
+      (search: string, comments: unknown | Error): Exec =>
+      async (_file, args) => {
+        if (!args.some((arg) => arg.startsWith('query=query {'))) return { stdout: search, stderr: '' };
+        if (comments instanceof Error) throw comments;
+        return { stdout: JSON.stringify(comments), stderr: '' };
+      };
+
+    it('reads who is waiting on the author, in a second call for approved PRs only', async () => {
+      const exec = vi.fn(routing(fixture, { data: { pr0: { pullRequest: waiting } } }));
+      const items = await fetch(exec);
+
+      expect(exec).toHaveBeenCalledTimes(2);
+      const query = exec.mock.calls[1]![1].find((arg) => arg.startsWith('query='))!;
+      expect(query).toContain('pr0: repository(owner: "acme", name: "web") { pullRequest(number: 88)');
+      expect(query).not.toContain('pr1:');
+      const approved = items.find((item) => item.externalId === 'acme/web#88')!;
+      expect(approved.metadata).toMatchObject({ unanswered: 1, unansweredFrom: 'wongbsn' });
+      const others = items.filter((item) => item.kind === 'github-pr' && item.externalId !== 'acme/web#88');
+      for (const other of others) expect(other.metadata).toMatchObject({ unanswered: 0, unansweredFrom: '' });
+    });
+
+    it('keeps the PRs, with nothing unanswered, when the comments call fails', async () => {
+      const items = await fetch(routing(fixture, new ExecError('rate limited', 1, '')));
+      expect(items.find((item) => item.externalId === 'acme/web#88')!.metadata).toMatchObject({
+        reviewDecision: 'approved',
+        unanswered: 0,
+        unansweredFrom: '',
+      });
+    });
   });
 
   it('needs setup when gh is not installed', async () => {

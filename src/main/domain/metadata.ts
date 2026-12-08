@@ -19,6 +19,14 @@ export type GithubPrMetadata = {
   approvals: number;
   /** Comma-separated ignored reviewers (`settings.ignoredReviewers`) whose latest review approves. Not counted. */
   ignoredApprovers: string;
+  /**
+   * On an approved PR, the comments still waiting on its author: unresolved threads, reviews with something to say
+   * and conversation comments from people (no bots, no ignored reviewers) the author has not reacted to or answered.
+   * 0 on any other PR, or when GitHub could not say.
+   */
+  unanswered: number;
+  /** Comma-separated logins who left them, each once. */
+  unansweredFrom: string;
   /** GitHub's `mergeStateStatus`, lowercased: clean, blocked, behind, dirty, unstable, has_hooks, draft or unknown. */
   mergeState: string;
   /** The repo's allowed merge methods, comma-separated in MERGE_METHODS order. */

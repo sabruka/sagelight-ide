@@ -1,7 +1,9 @@
 // Merging or closing a PR from Intake: which methods a row offers, or why it should not merge yet. Reads the PR
-// metadata keys `role`, `draft`, `approvedBy`, `ignoredApprovers`, `mergeState`, `mergeMethods` and `baseRef`.
+// metadata keys `role`, `draft`, `approvedBy`, `ignoredApprovers`, `unanswered`, `unansweredFrom`, `mergeState`,
+// `mergeMethods` and `baseRef`.
 
 import { allowedMergeMethods, approvers, type IntakeItem, type MergeMethod, type MetadataValue } from '@shared/domain';
+import { readUnanswered } from './metadata';
 
 export type MergeAvailability = { methods: MergeMethod[] } | { blocked: string };
 
@@ -51,13 +53,23 @@ function needsRealApproval(metadata: IntakeItem['metadata']): string | null {
   return `Needs an approval from someone other than ${ignored.join(', ')}`;
 }
 
+/** "2 unanswered comments from wongbsn, emmafattori14": comments still waiting on the author, so not ready yet. */
+export function unansweredComments(metadata: IntakeItem['metadata']): string | null {
+  const { count, from } = readUnanswered(metadata);
+  if (count === 0) return null;
+  const what = `${count} unanswered ${count === 1 ? 'comment' : 'comments'}`;
+  return from.length > 0 ? `${what} from ${from.join(', ')}` : what;
+}
+
 export function mergeAvailability(item: IntakeItem): MergeAvailability {
   if (!offersMerge(item)) return { blocked: 'Not a pull request' };
   // GitHub reports a draft as behind, dirty or unknown, so the draft flag decides first.
   const blocked =
     item.metadata.draft === true
       ? 'Draft'
-      : (needsRealApproval(item.metadata) ?? blockedReason(item.metadata.mergeState, baseOf(item)));
+      : (needsRealApproval(item.metadata) ??
+        unansweredComments(item.metadata) ??
+        blockedReason(item.metadata.mergeState, baseOf(item)));
   if (blocked) return { blocked };
   const methods = allowedMergeMethods(item.metadata.mergeMethods);
   return methods.length > 0 ? { methods } : { blocked: UNKNOWN };

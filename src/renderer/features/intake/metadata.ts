@@ -42,6 +42,12 @@ export const isReadyToPickUp = (metadata: Metadata): boolean => metadata.assignm
 /** Logins whose latest review approves the PR. */
 export const readApprovers = (metadata: Metadata): string[] => approvers(metadata.approvedBy);
 
+/** Comments on an approved PR still waiting on its author, and who left them. */
+export const readUnanswered = (metadata: Metadata): { count: number; from: string[] } => ({
+  count: typeof metadata.unanswered === 'number' ? metadata.unanswered : 0,
+  from: approvers(metadata.unansweredFrom),
+});
+
 /** "alice, bob +1": the first `shown` approvers, then how many more. */
 export function approversLabel(approvers: readonly string[], shown = 2): string {
   const more = approvers.length - shown;

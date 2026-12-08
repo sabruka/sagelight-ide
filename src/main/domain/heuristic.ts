@@ -29,6 +29,8 @@ const JIRA_PRIORITY: Readonly<Record<string, number>> = {
 
 /** The owner's own open, non-draft PRs are their work in flight: they outweigh other work of the same urgency. */
 const OWN_PR_BOOST = 15;
+/** A change request on the owner's PR, and comments waiting on them, which ask for the same. */
+const CHANGES_REQUESTED = 58;
 
 function githubPr(m: Metadata): Base {
   if (m.role === 'review-requested') return { score: 70, reason: 'Review requested' };
@@ -38,9 +40,24 @@ function githubPr(m: Metadata): Base {
 
 function ownPr(m: Metadata): Base {
   if (m.ci === 'failing') return { score: 62, reason: 'CI failing on your PR' };
-  if (m.reviewDecision === 'changes-requested') return { score: 58, reason: 'Changes requested on your PR' };
-  if (m.reviewDecision === 'approved') return { score: 52, reason: approvedReason(m) };
+  if (m.reviewDecision === 'changes-requested')
+    return { score: CHANGES_REQUESTED, reason: 'Changes requested on your PR' };
+  if (m.reviewDecision === 'approved') {
+    const waiting = typeof m.unanswered === 'number' ? m.unanswered : 0;
+    // Comments waiting on the owner ask for changes as much as a change request does.
+    if (waiting > 0) return { score: CHANGES_REQUESTED, reason: waitingReason(m, waiting) };
+    return { score: 52, reason: approvedReason(m) };
+  }
   return { score: m.draft === true ? 25 : 35, reason: m.draft === true ? 'Your draft PR' : 'Your open PR' };
+}
+
+/** "Approved (jo-lee), but 2 comments wait on you (wongbsn, emmafattori14)" */
+function waitingReason(m: Metadata, count: number): string {
+  const names = approvers(m.approvedBy);
+  const who = names.length > 0 ? `Approved (${names.join(', ')})` : 'Approved';
+  const from = approvers(m.unansweredFrom);
+  const comments = count === 1 ? '1 comment waits' : `${count} comments wait`;
+  return `${who}, but ${comments} on you${from.length > 0 ? ` (${from.join(', ')})` : ''}`;
 }
 
 /** "Approved (alice, bob) with passing CI": who approved, then where CI stands. */
