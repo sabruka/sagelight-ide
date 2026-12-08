@@ -110,6 +110,20 @@ test('a blocked PR shows Merge disabled, says why on hover, and neither a click 
 
   await merge.hover();
   await expect(page.getByRole('tooltip')).toHaveText("Can't merge: Blocked: needs approval or required checks");
+  // Merge sits at the right edge: the card stays whole inside the window, not cut by the list.
+  await page.setViewportSize({ width: 900, height: 700 });
+  await page.mouse.move(0, 0);
+  await merge.hover();
+  const card = (await page.getByRole('tooltip').boundingBox())!;
+  const visible = await page.getByRole('tooltip').evaluate((el) => {
+    const { left, right, top, bottom } = el.getBoundingClientRect();
+    const x = (left + right) / 2;
+    const y = (top + bottom) / 2;
+    return [document.elementFromPoint(right - 2, y), document.elementFromPoint(x, y)].every((hit) => el.contains(hit));
+  });
+  expect(card.x).toBeGreaterThanOrEqual(0);
+  expect(card.x + card.width).toBeLessThanOrEqual(900);
+  expect(visible).toBe(true);
   await merge.click({ force: true });
   await page.keyboard.press('m');
 
