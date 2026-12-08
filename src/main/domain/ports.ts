@@ -178,14 +178,14 @@ export interface LaunchAdviceRequest {
 }
 
 export interface LaunchAdvice {
-  /** One of the request's repo folders, or null when none fits. */
-  folder: string | null;
+  /** The request's repo folders that fit, best first: one, several for work that spans repos, or none. */
+  folders: string[];
   why: string;
   /** The opening prompt, when asked for; null otherwise or when it could not write one. */
   prompt: string | null;
 }
 
-/** Contract: `folder` is null or one of `request.repos`' folders. Rejects when Claude cannot run. */
+/** Contract: every `folders` entry is one of `request.repos`' folders. Rejects when Claude cannot run. */
 export interface LaunchAdvisor {
   advise(request: LaunchAdviceRequest, signal: AbortSignal): Promise<LaunchAdvice>;
 }

@@ -59,6 +59,7 @@ const fields = {
     .trim()
     .min(1, 'Write what QA should ask Claude.')
     .max(4000, 'Keep the QA prompt under 4,000 characters.'),
+  multiRepoFolder: z.string().trim().min(1, 'Name the folder that holds your multi-repo projects.'),
   prRequestChannel: z
     .string()
     .refine((value) => value.trim() === '' || CHANNEL.test(value.trim()), 'Name a Slack channel, such as pr-requests.')
@@ -89,6 +90,7 @@ const storedSchema = z.object({
   terminalApp: fields.terminalApp.catch(DEFAULT_SETTINGS.terminalApp),
   pickUpSkill: fields.pickUpSkill.catch(DEFAULT_SETTINGS.pickUpSkill),
   qaPrompt: fields.qaPrompt.catch(DEFAULT_SETTINGS.qaPrompt),
+  multiRepoFolder: fields.multiRepoFolder.catch(DEFAULT_SETTINGS.multiRepoFolder),
   prRequestChannel: fields.prRequestChannel.catch(DEFAULT_SETTINGS.prRequestChannel),
   repoFolders: fields.repoFolders.catch([...DEFAULT_SETTINGS.repoFolders]),
   workspaceMap: fields.workspaceMap.catch(DEFAULT_SETTINGS.workspaceMap),

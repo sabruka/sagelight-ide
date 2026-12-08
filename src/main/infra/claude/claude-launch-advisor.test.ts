@@ -35,14 +35,18 @@ const signal = new AbortController().signal;
 describe('ClaudeLaunchAdvisor', () => {
   it('asks the launch-planner agent, with no tools, on the source model, and returns its pick and prompt', async () => {
     const runner = fakeRunner({
-      folder: '/Users/me/git/web',
+      folders: ['/Users/me/git/web'],
       why: 'The checkout e2e is in web.',
       prompt: ' Look at it. ',
     });
 
     const advice = await new ClaudeLaunchAdvisor(deps(runner)).advise(request(), signal);
 
-    expect(advice).toEqual({ folder: '/Users/me/git/web', why: 'The checkout e2e is in web.', prompt: 'Look at it.' });
+    expect(advice).toEqual({
+      folders: ['/Users/me/git/web'],
+      why: 'The checkout e2e is in web.',
+      prompt: 'Look at it.',
+    });
     const [query] = runner.queries;
     expect(query).toMatchObject({
       systemPrompt: 'launch-planner system prompt',
@@ -56,21 +60,34 @@ describe('ClaudeLaunchAdvisor', () => {
   });
 
   it('drops a folder that is not in the repo list', async () => {
-    const runner = fakeRunner({ folder: '/etc', why: 'Because.', prompt: null });
+    const runner = fakeRunner({ folders: ['/etc'], why: 'Because.', prompt: null });
 
     const advice = await new ClaudeLaunchAdvisor(deps(runner)).advise(request({ wantsPrompt: false }), signal);
 
-    expect(advice).toEqual({ folder: null, why: "Claude named a folder that isn't in the repo list.", prompt: null });
+    expect(advice).toEqual({ folders: [], why: "Claude named a folder that isn't in the repo list.", prompt: null });
     expect(runner.queries[0]?.prompt).toContain('No prompt is needed');
   });
 
   it('ignores a prompt it was not asked for, and an empty one', async () => {
-    const unasked = fakeRunner({ folder: null, why: 'No match.', prompt: 'Do things.' });
-    const empty = fakeRunner({ folder: null, why: 'No match.', prompt: '   ' });
+    const unasked = fakeRunner({ folders: [], why: 'No match.', prompt: 'Do things.' });
+    const empty = fakeRunner({ folders: [], why: 'No match.', prompt: '   ' });
 
     expect((await new ClaudeLaunchAdvisor(deps(unasked)).advise(request({ wantsPrompt: false }), signal)).prompt).toBe(
       null,
     );
     expect((await new ClaudeLaunchAdvisor(deps(empty)).advise(request(), signal)).prompt).toBeNull();
+  });
+
+  it('keeps every listed folder of a ticket that spans repos, and drops one not in the list', async () => {
+    const runner = fakeRunner({
+      folders: ['/Users/me/git/web', '/tmp/x', '/Users/me/git/api'],
+      why: 'Both.',
+      prompt: null,
+    });
+
+    const advice = await new ClaudeLaunchAdvisor(deps(runner)).advise(request({ wantsPrompt: false }), signal);
+
+    expect(advice.folders).toEqual(['/Users/me/git/web', '/Users/me/git/api']);
+    expect(advice.why).toBe('Both.');
   });
 });

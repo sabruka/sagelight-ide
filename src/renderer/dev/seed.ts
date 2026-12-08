@@ -567,6 +567,7 @@ export const seedSettings = (scenario: FakeScenario): AppSettings => ({
   pickUpSkill: '/personal_scripts:pick-up-ticket',
   qaPrompt:
     'QA <TICKET> using the description as a guide on what needs to be satisfied. Prioritize production if possible. Let me know if you need credentials.',
+  multiRepoFolder: '~/git/multirepo_projects',
   prRequestChannel: scenario === 'first-run' ? '' : 'pr-requests',
   repoFolders: scenario === 'first-run' ? ['~/git', '~/src', '~/git_personal'] : ['~/git'],
   workspaceMap:

@@ -5,6 +5,7 @@ export const launches: LaunchesApi = {
   plan: (input) => ipcRenderer.invoke(IPC.launches.plan, input),
   launch: (token) => ipcRenderer.invoke(IPC.launches.launch, token),
   launchElsewhere: (token) => ipcRenderer.invoke(IPC.launches.launchElsewhere, token),
+  createProject: (input) => ipcRenderer.invoke(IPC.launches.createProject, input),
   discard: (token) => ipcRenderer.invoke(IPC.launches.discard, token),
   sessions: () => ipcRenderer.invoke(IPC.launches.sessions),
   resume: (input) => ipcRenderer.invoke(IPC.launches.resume, input),

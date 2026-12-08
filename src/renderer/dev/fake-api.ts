@@ -211,6 +211,7 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
       folderLabel: folder?.replace(HOME, '~') ?? null,
       why: folder ? 'The fake planner matched the workspace key.' : 'The fake planner found nothing to match.',
       app: settings.terminalApp,
+      project: null,
     };
     plans.set(made.token, made);
     return made;
@@ -308,6 +309,12 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
       launchElsewhere: async (token) => {
         await wait(LATENCY_MS);
         return opened(token, `${HOME}/git/picked-by-hand`);
+      },
+      createProject: async ({ token, name }) => {
+        await wait(LATENCY_MS);
+        if (!/^[A-Za-z0-9._-]+$/.test(name))
+          throw new Error('Name it with letters, digits, dots, dashes or underscores.');
+        return opened(token, `${HOME}/git/multirepo_projects/${name}`);
       },
       discard: (token) =>
         act(() => {

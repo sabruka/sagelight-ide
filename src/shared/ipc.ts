@@ -79,6 +79,11 @@ export interface LaunchesApi {
   /** Asks for a folder, remembers it for the item's project or repo, and opens Claude there. Null if cancelled. */
   launchElsewhere(token: LaunchToken): Promise<LaunchResult | null>;
   /** Forgets a plan the owner turned down. */
+  /**
+   * For a plan whose item needs several repos and no project folder links them: makes `name` under the multi-repo
+   * folder, links each repo's clone in it, and opens Claude there. Rejects, making nothing, when a repo has no clone.
+   */
+  createProject(input: { token: LaunchToken; name: string }): Promise<LaunchResult>;
   discard(token: LaunchToken): Promise<void>;
   /** The Claude sessions Sagelight started that are still open in the worker app. Empty when it can't tell. */
   sessions(): Promise<OpenSessions>;
@@ -130,6 +135,7 @@ export const IPC = {
     plan: 'launches:plan',
     launch: 'launches:launch',
     launchElsewhere: 'launches:launchElsewhere',
+    createProject: 'launches:createProject',
     discard: 'launches:discard',
     sessions: 'launches:sessions',
     resume: 'launches:resume',

@@ -18,7 +18,9 @@ import type { ItemLookup, LaunchAdvice, LaunchAdvisor, LocalRepo, SettingsStore 
 import { briefPrompt, renderBrief, writeBrief } from './briefs';
 import { CLAUDE_FLAGS } from './claude-flags';
 import type { LaunchRecords } from './launch-records';
-import { tildify } from './repos';
+import { jiraKeysOf, projectsOf } from '@shared/jira-keys';
+import { createProjectFolder, findProjectFolders, nodeProjectFs, type ProjectFs } from './project-folders';
+import { expandHome, tildify } from './repos';
 import type { SessionProbe, TerminalAppLauncher } from './terminal-apps';
 
 /** Start covers Jira tickets (the owner's skill) and Slack messages (Claude's prompt); QA covers Jira. */
@@ -52,6 +54,8 @@ export interface LaunchServiceDeps {
   home: string;
   /** How long Claude may take to pick the repo. */
   adviceTimeoutMs?: number;
+  /** Where multi-repo project folders are found and made; the real disk by default. */
+  projectFs?: ProjectFs;
 }
 
 interface Pending {
@@ -97,15 +101,17 @@ export class LaunchService {
         : ticket
           ? `${settings.pickUpSkill} ${item.externalId}`
           : (advice.prompt ?? briefPrompt(writeBrief(this.deps.briefsDir, token, renderBrief(item))));
+    const { folder, why, project } = this.placeOf(item, advice);
     const plan: LaunchPlan = {
       token,
       itemId,
       purpose,
       title: launchTitle(item, purpose),
-      folder: advice.folder,
-      folderLabel: advice.folder === null ? null : tildify(advice.folder, this.deps.home),
-      why: advice.why,
+      folder,
+      folderLabel: folder === null ? null : tildify(folder, this.deps.home),
+      why,
       app: settings.terminalApp,
+      project,
     };
     this.remember({ plan, item, prompt });
     return plan;
@@ -124,11 +130,32 @@ export class LaunchService {
     const picked = await this.deps.pickFolder(`Choose the folder for ${pending.plan.title}`);
     if (picked === null) return null;
     const key = pending.item.workspaceKey;
-    if (key !== null) {
+    // A multi-repo folder saved under the Jira project would become every ticket's fallback there.
+    if (key !== null && pending.plan.project === null) {
       const { workspaceMap } = this.deps.settings.get();
       this.deps.settings.update({ workspaceMap: { ...workspaceMap, [key]: picked } });
     }
     return this.open(pending, picked);
+  }
+
+  /**
+   * Makes the multi-repo project folder `name`, with a link to the local clone of each repo the plan needs, and opens
+   * Claude there. Rejects, making nothing, when a repo has no clone or the name is taken.
+   */
+  async createProject(token: LaunchToken, name: string): Promise<LaunchResult> {
+    const pending = this.take(token);
+    const project = pending.plan.project;
+    if (project === null || !project.canCreate) throw new Error('This launch has no project folder to create.');
+    const { repoFolders, multiRepoFolder } = this.deps.settings.get();
+    const clones = this.deps.repos(repoFolders);
+    const linked = project.needed.map((repo) => {
+      const clone = clones.find((candidate) => candidate.origin?.toLowerCase() === repo);
+      if (!clone) throw new Error(`${repo} isn't cloned under ${repoFolders.join(', ')}.`);
+      return clone;
+    });
+    const root = expandHome(multiRepoFolder, this.deps.home);
+    const folder = createProjectFolder(root, name.trim(), linked, this.deps.projectFs ?? nodeProjectFs);
+    return this.open(pending, folder);
   }
 
   discard(token: LaunchToken): void {
@@ -184,7 +211,7 @@ export class LaunchService {
     const repos = this.deps.repos(repoFolders);
     if (repos.length === 0 && !wantsPrompt) {
       const none = `No git repos in ${repoFolders.join(', ') || 'the repo folders (Settings → Start)'}.`;
-      return { folder: fallback, why: fallback ? `${none}${usingSaved}` : none, prompt: null };
+      return { folders: fallback ? [fallback] : [], why: fallback ? `${none}${usingSaved}` : none, prompt: null };
     }
     try {
       const signal = AbortSignal.timeout(this.deps.adviceTimeoutMs ?? ADVICE_TIMEOUT_MS);
@@ -192,12 +219,44 @@ export class LaunchService {
         { item, purpose, repos, savedFolders: workspaceMap, wantsPrompt },
         signal,
       );
-      if (advice.folder !== null || fallback === null) return advice;
-      return { ...advice, folder: fallback, why: `${advice.why}${usingSaved}` };
+      if (advice.folders.length > 0 || fallback === null) return advice;
+      return { ...advice, folders: [fallback], why: `${advice.why}${usingSaved}` };
     } catch (error) {
       const failed = `Claude couldn't pick a repo: ${message(error)}.`;
-      return { folder: fallback, why: fallback ? `${failed}${usingSaved}` : failed, prompt: null };
+      return { folders: fallback ? [fallback] : [], why: fallback ? `${failed}${usingSaved}` : failed, prompt: null };
     }
+  }
+
+  /**
+   * The repos an item needs: those of the PRs in Intake naming its Jira key, and those Claude picked; `owner/repo`,
+   * lowercase, distinct, sorted.
+   */
+  private neededRepos(item: IntakeItem, advice: LaunchAdvice): string[] {
+    const projects = projectsOf([item]);
+    const [key] = jiraKeysOf(item, projects);
+    const fromPrs = key
+      ? this.deps
+          .allItems()
+          .filter((other) => other.kind === 'github-pr' && jiraKeysOf(other, projects).includes(key))
+          .flatMap((other) => (other.workspaceKey ? [other.workspaceKey] : []))
+      : [];
+    const clones = this.deps.repos(this.deps.settings.get().repoFolders);
+    const fromAdvice = advice.folders.flatMap(
+      (folder) => clones.find((clone) => clone.folder === folder)?.origin ?? [],
+    );
+    return [...new Set([...fromPrs, ...fromAdvice].map((repo) => repo.toLowerCase()))].sort();
+  }
+
+  /** One repo: Claude's pick. Two or more: the project folder linking them all, or none yet. */
+  private placeOf(item: IntakeItem, advice: LaunchAdvice): Pick<LaunchPlan, 'folder' | 'why' | 'project'> {
+    const needed = this.neededRepos(item, advice);
+    if (needed.length < 2) return { folder: advice.folders[0] ?? null, why: advice.why, project: null };
+    const root = expandHome(this.deps.settings.get().multiRepoFolder, this.deps.home);
+    const [match] = findProjectFolders(root, needed, this.deps.projectFs ?? nodeProjectFs);
+    const repos = needed.join(' and ');
+    return match
+      ? { folder: match.folder, why: `It links ${repos}.`, project: { needed, canCreate: false } }
+      : { folder: null, why: `No project folder links ${repos}.`, project: { needed, canCreate: true } };
   }
 
   private async open({ plan, prompt }: Pending, folder: string): Promise<LaunchResult> {
