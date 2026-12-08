@@ -73,3 +73,9 @@ export type PullRequestAction = { type: 'merge'; method: MergeMethod } | { type:
 /** The question the inline confirm asks: "Squash and merge acme/web#88 into main?", "Close acme/web#88 without merging?" */
 export const confirmQuestion = (item: IntakeItem, action: PullRequestAction): string =>
   action.type === 'merge' ? mergeQuestion(item, action.method) : `Close ${item.externalId} without merging?`;
+
+/** "Mark acme/web#88 ready for review and post it to #pr-requests?" */
+export const markReadyQuestion = (pr: IntakeItem, channel: string): string =>
+  channel === ''
+    ? `Mark ${pr.externalId} ready for review? (No PR request channel set, so nothing is posted.)`
+    : `Mark ${pr.externalId} ready for review and post it to #${channel}?`;

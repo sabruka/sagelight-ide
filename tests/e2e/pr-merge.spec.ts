@@ -176,3 +176,24 @@ test('ignoring every approver in Settings re-reads GitHub, and the PR is blocked
   await expect(pr).not.toContainText('alex-invented');
   await expect(pr).toContainText('Your open PR');
 });
+
+test('Mark Ready for Review on the owner’s draft asks, marks it ready, and says the post failed with Claude off', async () => {
+  await page.evaluate(() => window.sagelight.settings.update({ prRequestChannel: 'pr-requests' }));
+  const draft = row('WIP: split the settings page');
+  await select('WIP: split the settings page');
+  await primaryOf('WIP: split the settings page').click();
+
+  const confirm = draft.getByRole('group', { name: 'Confirm mark ready' });
+  await expect(confirm).toContainText('Mark acme/web#91 ready for review and post it to #pr-requests?');
+  expect(ghCalls().filter((call) => call.startsWith('pr ready'))).toEqual([]);
+
+  await confirm.getByRole('button', { name: 'Confirm' }).click();
+
+  const error = draft.getByRole('alert');
+  await expect(error).toContainText("Marked ready, but couldn't post to #pr-requests");
+  await expect(error).toContainText('Claude is off');
+  await expect(error.getByRole('button', { name: 'Retry post' })).toBeVisible();
+  expect(ghCalls().filter((call) => call.startsWith('pr ready'))).toEqual([
+    'pr ready https://github.com/acme/web/pull/91',
+  ]);
+});

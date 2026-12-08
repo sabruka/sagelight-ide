@@ -5,11 +5,13 @@ interface InlineErrorProps {
   title: string;
   message: string;
   onRetry?: () => void;
+  /** The retry button's label; "Retry" by default. */
+  retryLabel?: string;
   onDismiss?: () => void;
 }
 
 /** A failed call, shown where it happened. Never blocks the rest of the view. */
-export function InlineError({ title, message, onRetry, onDismiss }: InlineErrorProps) {
+export function InlineError({ title, message, onRetry, retryLabel = 'Retry', onDismiss }: InlineErrorProps) {
   return (
     <div
       role="alert"
@@ -22,7 +24,7 @@ export function InlineError({ title, message, onRetry, onDismiss }: InlineErrorP
       </div>
       {onRetry && (
         <Button icon="refresh" onClick={onRetry}>
-          Retry
+          {retryLabel}
         </Button>
       )}
       {onDismiss && <Button variant="ghost" icon="x" aria-label="Dismiss" title="Dismiss" onClick={onDismiss} />}

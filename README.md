@@ -35,8 +35,8 @@ make run
 
 ## Start: open Claude on an item
 
-Each Jira ticket and Slack message in Intake leads with one primary button, with a **+** joined to its right (it does
-nothing yet; it will hold the other actions). Enter runs the primary button too.
+Each Jira ticket, Slack message and PR in Intake leads with one primary button, "Label ▷", with a **+** joined to its
+right for the row's other actions. Enter runs the primary button too.
 
 | The row | Primary button |
 | --- | --- |
@@ -69,6 +69,14 @@ running Claude Code. In iTerm, it is the tab Sagelight opened, while it still ru
 and asks to confirm before it merges with the repo's first allowed method.
 
 On macOS, the first iTerm launch asks you to let Sagelight control iTerm.
+
+### PR rows
+
+A PR leads with **Merge**, with the repo's first allowed method; the **+** offers the other methods and, on your own PR,
+**Close without merging**. When GitHub would refuse the merge, Merge is disabled and hovering it says why. Your own draft
+leads with **Mark Ready for Review** instead: after you confirm, Sagelight runs `gh pr ready` and posts the PR title, as a
+link, to the **Primary PR request channel** in Settings → GitHub, through your Claude Slack connector. With no channel
+set, it posts nothing. If the post fails, the row says so and offers **Retry post**; the PR stays ready.
 
 ## Version History
 

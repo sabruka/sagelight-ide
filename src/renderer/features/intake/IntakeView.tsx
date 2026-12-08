@@ -116,8 +116,15 @@ function Intake({ snapshot, focus, collapsed, navigate }: IntakeProps) {
     sagelight.intake.refresh().catch((error: unknown) => setRefreshError(errorMessage(error)));
   };
 
-  /** Runs one row action. Success closes the row's panel; failure keeps it and shows the error on the row. */
-  async function run(entry: IntakeEntry, action: () => Promise<string | null>, thenSelect?: ItemId) {
+  /**
+   * Runs one row action. Success closes the row's panel and shows what the action returns: a line, or a notice such as
+   * a half-done write with its retry. Failure keeps the panel and shows the error on the row.
+   */
+  async function run(
+    entry: IntakeEntry,
+    action: () => Promise<string | Omit<RowNotice, 'itemId'> | null>,
+    thenSelect?: ItemId,
+  ) {
     if (busyId) return;
     const id = entry.item.id;
     setBusyId(id);
@@ -125,7 +132,13 @@ function Intake({ snapshot, focus, collapsed, navigate }: IntakeProps) {
     try {
       const done = await action();
       setOpen(null);
-      setNotice(done ? { itemId: id, tone: 'info', text: done } : null);
+      setNotice(
+        done === null
+          ? null
+          : typeof done === 'string'
+            ? { itemId: id, tone: 'info', text: done }
+            : { itemId: id, ...done },
+      );
       if (thenSelect) setSelectedId(thenSelect);
     } catch (error) {
       setNotice({ itemId: id, tone: 'error', text: errorMessage(error) });
@@ -222,8 +235,14 @@ function Intake({ snapshot, focus, collapsed, navigate }: IntakeProps) {
           // A ticket's linked PR; the row's own PR needs no `pr`, so it leaves the list once merged.
           pr: action.pr.id === itemId ? undefined : action.pr,
         });
-      } else if (action.kind === 'merge-blocked' || action.kind === 'mark-ready') {
-        // Merge-blocked does nothing; Mark Ready arrives in Task 5 of the 2026-12-07 plan.
+      } else if (action.kind === 'mark-ready') {
+        const { pr } = action;
+        sagelight.settings.get().then(
+          ({ prRequestChannel: channel }) => actions.openPanel(itemId, { kind: 'ready-confirm', pr, channel }),
+          (error: unknown) => setNotice({ itemId, tone: 'error', text: errorMessage(error) }),
+        );
+      } else if (action.kind === 'merge-blocked') {
+        // Disabled: its hover card says why.
       } else {
         void run(entry, async () => {
           try {
@@ -261,6 +280,27 @@ function Intake({ snapshot, focus, collapsed, navigate }: IntakeProps) {
         pr ? undefined : neighbourOf(entry),
       );
     },
+    markReady: (entry, pr) =>
+      void run(entry, async () => {
+        const result = await sagelight.pullRequests.markReady({ itemId: pr.id });
+        switch (result.posted) {
+          case 'none':
+            return `Marked ${pr.externalId} ready for review.`;
+          case 'yes':
+            return `Marked ${pr.externalId} ready and posted it to #${result.channel}.`;
+          case 'failed':
+            return {
+              tone: 'error',
+              text: `Marked ready, but couldn't post to #${result.channel}: ${result.message}`,
+              retry: { label: 'Retry post', run: () => actions.retryPost(entry, pr, result.channel) },
+            };
+        }
+      }),
+    retryPost: (entry, pr, channel) =>
+      void run(entry, async () => {
+        await sagelight.pullRequests.announce({ itemId: pr.id });
+        return `Posted ${pr.externalId} to #${channel}.`;
+      }),
     openLink: (entry) =>
       void run(entry, async () => {
         await sagelight.intake.openExternal(entry.item.id);
