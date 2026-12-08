@@ -19,10 +19,10 @@ export type ItemKind = (typeof ITEM_KINDS)[number];
 /** `alerts` covers Datadog monitors and incidents and Sentry issues for the owner's teams. */
 export const SOURCE_IDS = ['jira', 'slack', 'github', 'alerts'] as const;
 /**
- * Off until we learn why the Slack scout marks nearly every message as needing the owner: a refresh skips the Slack
- * scan, and Intake hides Slack messages and the Slack chip. Messages the owner adds still show.
+ * Off: a refresh skips the Slack scan, and Intake hides Slack messages, the Slack chip and the Slack filter; messages
+ * the owner adds still show. It was off while Slack review requests outranked all other work (README, "Slack is off").
  */
-export const SLACK_SHOWN = false;
+export const SLACK_SHOWN = true;
 export type SourceId = (typeof SOURCE_IDS)[number];
 
 export type Horizon = 'short' | 'long';

@@ -1,11 +1,12 @@
-// The Pinned group with Slack off (SLACK_SHOWN), end to end in background mode with a throwaway profile. Intake is
-// seeded with Slack messages the scout scored and one the owner added, and auto-refresh is off, so the list stays as
-// seeded.
+// The Pinned group and the Slack confidence threshold, end to end in background mode with a throwaway profile, with
+// Slack on or off as SLACK_SHOWN says. Intake is seeded with Slack messages the scout scored and one the owner added,
+// and auto-refresh is off, so the list stays as seeded.
 
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { SLACK_SHOWN } from '../../src/shared/domain';
 import { item, seedAdded, seedIntake } from './seed';
 
 const root = join(import.meta.dirname, '..', '..');
@@ -14,12 +15,14 @@ const SURE = 'Dana: can you approve the rollout plan today?';
 const MAYBE = 'Lee: does anyone know why the nightly export failed?';
 const AT_THRESHOLD = 'Kim: thoughts on the new lint rule?';
 const ADDED = 'Sam: the deploy checklist you asked about';
+const TEAM_SURE = 'Ira: can someone review the invented billing PR?';
 let scratch: string;
 let app: ElectronApplication;
 let page: Page;
 
-const slack = (id: string, title: string, certainty: number, certaintyReason: string) =>
-  item('slack', id, title, null, { isDm: false, onCall: false, reviewRequest: false, certainty, certaintyReason });
+const slack = (id: string, title: string, certainty: number, certaintyReason: string, isDm = false) =>
+  item('slack', id, title, null, { isDm, onCall: false, reviewRequest: false, certainty, certaintyReason });
+const tab = (name: string) => page.getByRole('navigation').getByRole('button', { name });
 
 const intakeList = () => page.getByRole('list', { name: 'Intake items' });
 /** Intake top to bottom: `# Label` for a group header, the row's title for a row. */
@@ -40,7 +43,8 @@ test.beforeAll(async () => {
     item('jira', 'PLAT-7', TICKET, 'PLAT'),
     slack('C1-1765100000.0001', MAYBE, 60, 'A general question in a channel the owner reads.'),
     slack('C1-1765100000.0002', AT_THRESHOLD, 50, 'A team-wide question.'),
-    slack('D1-1765100000.0003', SURE, 95, 'Dana asks the owner by name, unanswered.'),
+    slack('D1-1765100000.0003', SURE, 95, 'Dana asks the owner in a DM, unanswered.', true),
+    slack('C1-1765100000.0005', TEAM_SURE, 100, 'A review asked of the whole channel.'),
   ]);
   seedAdded(join(userData, 'sagelight.db'), [slack('C2-1765100000.0004', ADDED, 30, 'Added by the owner.')]);
   writeFileSync(
@@ -57,7 +61,33 @@ test.afterAll(async () => {
   rmSync(scratch, { recursive: true, force: true });
 });
 
+test('a DM Claude is 95% sure of sits under Pinned after what you added; a channel-wide ask never does, however sure', async () => {
+  test.skip(!SLACK_SHOWN, 'Slack is off');
+  // 50% is not above the default threshold of 50, so that message stays out.
+  await expect.poll(listed).toEqual(['# Pinned', ADDED, SURE, '# Everything else', TICKET, MAYBE, TEAM_SURE]);
+  const badge = page.getByRole('listitem', { name: SURE }).getByText('95%', { exact: true });
+  await expect(badge).toBeVisible();
+  await badge.hover();
+  await expect(page.getByRole('tooltip')).toHaveText('Dana asks the owner in a DM, unanswered.');
+});
+
+test('raising the Slack confidence threshold to 96 hides the 95% message without a refresh', async () => {
+  test.skip(!SLACK_SHOWN, 'Slack is off');
+  await tab('Settings').click();
+  const threshold = page.getByLabel('Slack confidence threshold');
+  await expect(threshold).toHaveValue('50');
+  await threshold.fill('96');
+  await threshold.press('Enter');
+  await expect
+    .poll(() => page.evaluate(() => window.sagelight.settings.get().then((s) => s.slackCertaintyThreshold)))
+    .toBe(96);
+
+  await tab('Intake').click();
+  await expect.poll(listed).toEqual(['# Pinned', ADDED, '# Everything else', TICKET, TEAM_SURE]);
+});
+
 test('Slack messages stay hidden, even one Claude is 95% sure of, while one the owner added shows under Pinned', async () => {
+  test.skip(SLACK_SHOWN, 'Slack is on');
   await expect.poll(listed).toEqual(['# Pinned', ADDED, '# Everything else', TICKET]);
   await expect(page.getByRole('list', { name: 'Sources' }).getByText('Slack', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('radio', { name: 'Slack' })).toHaveCount(0);

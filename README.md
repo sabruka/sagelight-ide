@@ -45,9 +45,9 @@ menu. **Stop** ends a question that runs long; one question runs at a time.
 
 ## Slack certainty and Pinned
 
-**Slack is off for now.** Review requests kept ranking above all other work, so a refresh skips the Slack scan, and
-Intake hides Slack messages, the Slack chip and the Slack filter. Messages you add from the prompt bar still show.
-`SLACK_SHOWN` in `src/shared/domain.ts` turns it back on. The causes, and the fixes below, are in place:
+**Slack review requests once ranked above all other work.** `SLACK_SHOWN` in `src/shared/domain.ts` turns Slack off
+(no Slack scan; Slack messages, the Slack chip and the Slack filter hidden; messages you add still show). The causes,
+and their fixes:
 
 - People approve and merge on GitHub without answering in Slack, so a review request looked unanswered for a week. Now
   the scout gives each review request's PR link, and Sagelight asks GitHub (`gh pr view`, no Claude usage). It drops the

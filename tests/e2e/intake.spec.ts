@@ -7,7 +7,7 @@ import Database from 'better-sqlite3';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { IntakeSnapshot, ItemId } from '@shared/domain';
+import { SLACK_SHOWN, type IntakeSnapshot, type ItemId } from '@shared/domain';
 
 const root = join(import.meta.dirname, '..', '..');
 const fixture = join(root, 'src', 'main', 'infra', 'github', 'fixtures', 'search.json');
@@ -42,13 +42,13 @@ test.afterAll(async () => {
   rmSync(scratch, { recursive: true, force: true });
 });
 
-test('refresh reports GitHub ok and Jira as an error, skips Slack, and the app stays up', async () => {
+test('refresh reports GitHub ok and Jira as an error, Slack as an error or skipped while off, and the app stays up', async () => {
   await page.evaluate(() => window.sagelight.intake.refresh());
   const s = await snapshot();
 
   expect(s.sources.github).toMatchObject({ state: 'ok' });
   expect(s.sources.jira).toMatchObject({ state: 'error' });
-  expect(s.sources.slack).toMatchObject({ state: 'idle' });
+  expect(s.sources.slack).toMatchObject({ state: SLACK_SHOWN ? 'error' : 'idle' });
   expect(s).toMatchObject({ refreshing: false, rankedBy: 'heuristic' });
   expect(s.rankingNotice).toContain('Claude ranking failed');
   expect(s.entries.map((e) => e.item.externalId).sort()).toEqual([
