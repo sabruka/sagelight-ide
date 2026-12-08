@@ -33,6 +33,16 @@ make run
 
 `make run` installs dependencies on first use, then starts Sagelight in development mode.
 
+## The "> " prompt bar
+
+The field at the bottom of Intake asks Claude about your work (press `/` to focus it): "what is waiting on me?", "is
+PLAT-482 blocked?", "add the thread where Dana asked about the rollout". Claude reads Jira and Slack through your
+connectors, never writes to them, and answers in a panel above the bar. When you ask it to add a ticket or message, it
+lands in **Pinned** with an **added** badge and stays across refreshes until you pick **Remove from Intake** in its **+**
+menu. **Stop** ends a question that runs long; one question runs at a time.
+
+![The prompt bar's answer](docs/screenshots/intake-prompt-answer.png)
+
 ## Slack certainty and Pinned
 
 The Slack scout scores each message by how sure it is the message needs you, 0–100, with a one-line reason: an

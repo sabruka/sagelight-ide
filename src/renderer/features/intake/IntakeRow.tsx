@@ -54,6 +54,8 @@ export interface RowActions {
   hover: (id: ItemId) => void;
   toggleDetails: (id: ItemId) => void;
   openPanel: (id: ItemId, panel: RowPanel) => void;
+  /** Forgets an item the owner added through the prompt bar. */
+  removeAdded: (entry: IntakeEntry) => void;
   closePanel: () => void;
   bump: (entry: IntakeEntry, direction: BumpDirection, reason: string, toEdge: boolean) => void;
   park: (entry: IntakeEntry, reason: string | null) => void;
@@ -108,8 +110,8 @@ export function IntakeRow(props: IntakeRowProps) {
   const toggle = (next: RowPanel) =>
     panel?.kind === next.kind ? actions.closePanel() : actions.openPanel(item.id, next);
   const pickMore = (action: MoreAction) => {
-    // Remove arrives with added items (Part 6 of the 2026-12-07 plan).
-    if (action.type !== 'remove') actions.openPanel(item.id, { kind: 'pr-confirm', action });
+    if (action.type === 'remove') actions.removeAdded(entry);
+    else actions.openPanel(item.id, { kind: 'pr-confirm', action });
   };
 
   return (
@@ -149,6 +151,11 @@ export function IntakeRow(props: IntakeRowProps) {
           {changedSincePark && (
             <Badge tone="info" title="Changed at its source since you parked it">
               changed
+            </Badge>
+          )}
+          {entry.addedAt !== null && (
+            <Badge tone="info" title={`You added it ${formatRelative(entry.addedAt, now)}`}>
+              added
             </Badge>
           )}
           {isReadyToPickUp(item.metadata) && <Badge tone="good">Ready to pick up</Badge>}
@@ -234,7 +241,7 @@ export function IntakeRow(props: IntakeRowProps) {
               onRun={() => actions.primary(entry, primary)}
               more={
                 <MoreMenu
-                  actions={moreActions(item, primary, null)}
+                  actions={moreActions(item, primary, entry.addedAt)}
                   open={panel?.kind === 'more'}
                   disabled={busy}
                   onToggle={() => toggle({ kind: 'more' })}

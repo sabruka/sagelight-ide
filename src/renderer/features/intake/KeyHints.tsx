@@ -12,6 +12,7 @@ const HINTS: readonly { commands: readonly [IntakeCommand, ...IntakeCommand[]]; 
   { commands: ['open'] },
   { commands: ['toggle-details'] },
   { commands: ['refresh'] },
+  { commands: ['ask'] },
 ];
 
 export function KeyHints() {

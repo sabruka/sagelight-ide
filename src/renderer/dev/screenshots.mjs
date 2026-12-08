@@ -44,6 +44,13 @@ const SHOTS = {
     await row.getByRole('button', { name: 'Start' }).click();
     await row.getByRole('group', { name: 'Confirm the folder' }).waitFor();
   },
+  // The "> " bar: the fake answers, and adds WEB-412 to Pinned.
+  'intake-prompt-answer': async (page) => {
+    await page.keyboard.press('/');
+    await page.keyboard.type('what is top, and add the checkout double-submit ticket');
+    await page.keyboard.press('Enter');
+    await page.getByRole('region', { name: "Claude's answer" }).waitFor();
+  },
 };
 
 /** Picks a theme the way the owner does: Settings, Appearance, then a card. */

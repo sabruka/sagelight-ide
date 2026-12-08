@@ -18,7 +18,15 @@ import type {
 } from '@shared/domain';
 import type { SagelightApi, Unsubscribe } from '@shared/ipc';
 import { mergeAvailability, offersClose } from '../features/intake/merge';
-import { refreshedEntries, seed, seedPrerequisites, seedSettings, type FakeScenario, type SeedEntry } from './seed';
+import {
+  assistantAddition,
+  refreshedEntries,
+  seed,
+  seedPrerequisites,
+  seedSettings,
+  type FakeScenario,
+  type SeedEntry,
+} from './seed';
 
 const LATENCY_MS = 120;
 /** How long each source "takes" during a refresh, so the running state is visible. */
@@ -289,9 +297,29 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
     assistant: {
       ask: async ({ prompt }) => {
         await wait(LATENCY_MS * 8);
+        const addition = assistantAddition(clock());
+        const adds = /\badd\b/i.test(prompt) && !rows.has(addition.id);
+        if (adds) {
+          rows.set(addition.id, {
+            item: addition,
+            ranking: { score: 70, horizon: 'short', rationale: 'You added it from the prompt bar.' },
+            visibility: { state: 'active' },
+            changedSincePark: false,
+            addedAt: iso(clock()),
+          });
+          order = [addition.id, ...order];
+          publish();
+        }
         return {
-          answer: `The fake API has no Claude, so nothing was looked up.\nYou asked: ${prompt}`,
-          added: 0,
+          answer: [
+            'PLAT-482 is at the top: the Safari login timeout is due tomorrow and blocks the 4.2 release.',
+            '',
+            'Also waiting on you:',
+            '- Ravi Patel asked about the on-call handoff doc in a DM (100%).',
+            '- northwind/api#1287 needs your review; Mira is blocked on it.',
+            ...(adds ? ['', 'I found WEB-412, the double-submit on checkout, and added it.'] : []),
+          ].join('\n'),
+          added: adds ? 1 : 0,
           dropped: 0,
         };
       },

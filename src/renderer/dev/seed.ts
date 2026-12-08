@@ -624,3 +624,18 @@ export const seedPrerequisites = (): Prerequisite[] => [
   { id: 'claude', ok: true, detail: 'version 2.4.1, logged in', fixHint: null },
   { id: 'gh', ok: false, detail: 'gh is installed but not logged in', fixHint: 'gh auth login' },
 ];
+
+/** What the fake prompt bar adds when asked to add something: a ticket the seed does not hold. */
+export const assistantAddition = (now: Date): IntakeItem =>
+  entry(now, {
+    kind: 'jira',
+    externalId: 'WEB-412',
+    title: 'Checkout button submits twice on slow networks',
+    summary: 'Double charges on 3G: the button stays enabled until the payment call returns.',
+    workspaceKey: 'WEB',
+    metadata: { key: 'WEB-412', status: 'To Do', priority: 'High', sprint: null, due: null, assignment: 'assigned' },
+    updatedAgo: 3 * 60 * MINUTE,
+    horizon: 'short',
+    score: 70,
+    rationale: 'You added it from the prompt bar.',
+  }).item;
