@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { IntakeItem, MergeMethod } from '@shared/domain';
-import { confirmQuestion, markReadyQuestion, mergeAvailability, offersClose } from './merge';
+import { confirmQuestion, markReadyQuestion, mergeAvailability, offersClose, unansweredComments } from './merge';
 import { testItem } from './test-entries';
 
 const pr = (metadata: IntakeItem['metadata']): IntakeItem =>
@@ -57,18 +57,18 @@ describe('mergeAvailability', () => {
     });
   });
 
-  it('blocks a PR with comments still waiting on its author, naming who left them', () => {
+  it('offers the merge on a PR with comments still waiting on its author: the row says so, Merge stays open', () => {
     expect(
       mergeAvailability(pr({ mergeState: 'clean', approvedBy: 'jo-lee', unanswered: 1, unansweredFrom: 'wongbsn' })),
-    ).toEqual({ blocked: '1 unanswered comment from wongbsn' });
-    expect(
-      mergeAvailability(
-        pr({ mergeState: 'clean', approvedBy: 'jo-lee', unanswered: 3, unansweredFrom: 'wongbsn,emmafattori14' }),
-      ),
-    ).toEqual({ blocked: '3 unanswered comments from wongbsn, emmafattori14' });
-    expect(mergeAvailability(pr({ mergeState: 'clean', unanswered: 0, unansweredFrom: '' }))).toEqual({
-      methods: ['squash', 'rebase'],
-    });
+    ).toEqual({ methods: ['squash', 'rebase'] });
+  });
+
+  it('describes unanswered comments, naming who left them', () => {
+    expect(unansweredComments({ unanswered: 1, unansweredFrom: 'wongbsn' })).toBe('1 unanswered comment from wongbsn');
+    expect(unansweredComments({ unanswered: 3, unansweredFrom: 'wongbsn,emmafattori14' })).toBe(
+      '3 unanswered comments from wongbsn, emmafattori14',
+    );
+    expect(unansweredComments({ unanswered: 0, unansweredFrom: '' })).toBeNull();
   });
 
   it('offers the merge once someone else approved too, or when no ignored reviewer approved', () => {
@@ -94,6 +94,12 @@ describe('confirmQuestion', () => {
     expect(confirmQuestion(pr({}), merge('squash'))).toBe('Squash and merge acme/web#88 into main?');
     expect(confirmQuestion(pr({ baseRef: 'release/4.2' }), merge('merge'))).toBe('Merge acme/web#88 into release/4.2?');
     expect(confirmQuestion(pr({}), merge('rebase'))).toBe('Rebase and merge acme/web#88 into main?');
+  });
+
+  it('for a merge, first says when comments still wait on the author', () => {
+    expect(confirmQuestion(pr({ unanswered: 2, unansweredFrom: 'wongbsn' }), { type: 'merge', method: 'squash' })).toBe(
+      '2 unanswered comments from wongbsn. Squash and merge acme/web#88 into main?',
+    );
   });
 
   it('for a close, says it will not merge', () => {
