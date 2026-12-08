@@ -92,6 +92,8 @@ interface IntakeRowProps {
   outline: number | null;
   /** Where the row sits among its set's neighbouring rows, so one outline wraps them all. */
   outlineEdge: SetEdge | null;
+  /** The owner is actively working on it (focus.ts `workingOn`): a green light left of the rank. */
+  working: boolean;
   /** Merge, Mark Ready for Review, Resume, QA or Start; null when the row has none. */
   primary: PrimaryAction | null;
   actions: RowActions;
@@ -110,6 +112,7 @@ export function IntakeRow(props: IntakeRowProps) {
     planning,
     outline,
     outlineEdge,
+    working,
     primary,
     actions,
   } = props;
@@ -146,6 +149,14 @@ export function IntakeRow(props: IntakeRowProps) {
       className={`relative border-b border-line-soft px-3 pt-1.5 ${selected ? 'bg-raised' : hovered ? 'bg-panel' : ''}`}
     >
       {selected && <span aria-hidden="true" className="absolute inset-y-0 left-0 w-0.5 bg-accent-400" />}
+      {working && (
+        <span
+          role="img"
+          aria-label="You're working on this"
+          title="You're working on this"
+          className="absolute top-3 left-1 size-2 rounded-full bg-good shadow-[0_0_6px_var(--color-good)]"
+        />
+      )}
 
       <div className="flex h-5 items-center gap-2">
         <span className="w-5 shrink-0 text-right text-micro text-fg-faint tabular-nums">

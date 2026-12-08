@@ -1,7 +1,14 @@
 // Focus modes: Pinned first, then the selected kinds of work, then everything else.
 // A stable partition of the entries the filters let through, so ranking and bumps still order each group.
 
-import { FOCUS_IDS, type FocusId, type IntakeEntry, type IntakeGroupId, type IsoDate } from '@shared/domain';
+import {
+  FOCUS_IDS,
+  type FocusId,
+  type IntakeEntry,
+  type IntakeGroupId,
+  type IsoDate,
+  type OpenSessions,
+} from '@shared/domain';
 
 export interface FocusGroup {
   id: IntakeGroupId;
@@ -22,6 +29,21 @@ const NOT_STARTED = new Set(['to do', 'todo', 'backlog', 'open', 'new', 'ready',
 
 const started = ({ item }: IntakeEntry) =>
   typeof item.metadata.status === 'string' && !NOT_STARTED.has(item.metadata.status.trim().toLowerCase());
+
+/** Jira statuses that mean the work is over. */
+const FINISHED = new Set(['done', 'closed', 'resolved', "won't do", 'cancelled', 'canceled']);
+
+/**
+ * Something the owner is actively working on, lit green on its row: a Jira ticket assigned to them (one stored without
+ * an assignment counts) that has started and is not finished, a PR they wrote or are asked to review, or any item with a Claude session still open.
+ */
+export const workingOn = (entry: IntakeEntry, sessions: OpenSessions): boolean => {
+  const { item } = entry;
+  if ((sessions[item.id]?.length ?? 0) > 0) return true;
+  if (item.kind === 'github-pr') return item.metadata.role === 'author' || item.metadata.role === 'review-requested';
+  if (item.kind !== 'jira' || item.metadata.assignment === 'unassigned' || !started(entry)) return false;
+  return !FINISHED.has(String(item.metadata.status).trim().toLowerCase());
+};
 
 /** Features tiers: sprint work under way, then sprint work not started, then everything else. */
 const featureTier = (entry: IntakeEntry): number => (inSprint(entry) ? (started(entry) ? 0 : 1) : 2);
