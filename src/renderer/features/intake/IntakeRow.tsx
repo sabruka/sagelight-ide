@@ -84,13 +84,15 @@ interface IntakeRowProps {
   now: Date;
   /** Start or QA is finding the folder for this row. */
   planning: boolean;
+  /** The related set it belongs to (a ticket and the PRs naming its key), or null. */
+  outline: number | null;
   /** Merge, Mark Ready for Review, Resume, QA or Start; null when the row has none. */
   primary: PrimaryAction | null;
   actions: RowActions;
 }
 
 export function IntakeRow(props: IntakeRowProps) {
-  const { entry, selected, hovered, expanded, panel, busy, notice, now, planning, primary, actions } = props;
+  const { entry, selected, hovered, expanded, panel, busy, notice, now, planning, outline, primary, actions } = props;
   const { item, ranking, visibility, changedSincePark } = entry;
   const kind = KIND_PRESENTATION[item.kind];
   const hidden = isHidden(entry);
@@ -114,6 +116,8 @@ export function IntakeRow(props: IntakeRowProps) {
       ref={ref}
       aria-current={selected || undefined}
       aria-label={item.title}
+      data-set={outline ?? undefined}
+      data-set-color={outline === null ? undefined : outline % SET_COLORS}
       onClick={() => actions.select(item.id)}
       // Pointer state, not CSS :hover, which stray mouse events far outside the window clear (IntakeView, `stray`).
       onPointerEnter={() => actions.hover(item.id)}
@@ -321,6 +325,9 @@ export function IntakeRow(props: IntakeRowProps) {
     </li>
   );
 }
+
+/** How many outline colours the themes define (`--set-0`…`--set-5`); sets past that reuse them. */
+const SET_COLORS = 6;
 
 const PURPOSE_HINT: Record<LaunchPurpose, string> = { 'pick-up': 'open Claude on', qa: 'open Claude to QA' };
 

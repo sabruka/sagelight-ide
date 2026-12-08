@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { IntakeEntry } from '@shared/domain';
-import { gatherSets, relatedSets } from './related';
+import { gatherGroups, relatedSets } from './related';
 import { testEntry } from './test-entries';
 
 const PROJECTS = new Set(['PLAT']);
@@ -39,12 +39,40 @@ describe('relatedSets', () => {
   });
 });
 
-describe('gatherSets', () => {
+describe('gatherGroups', () => {
   it('moves each set up to sit after its first member, keeping the rest in order', () => {
     const x = ticket('PLAT-7');
     const y = testEntry('alert', 'dd:2');
     const z = testEntry('alert', 'dd:3');
     const list = [a, x, y, t1, z];
-    expect(ids(gatherSets(list, relatedSets(list, PROJECTS)))).toEqual(['web#1', 'PLAT-1', 'PLAT-7', 'dd:2', 'dd:3']);
+    const [rest] = gatherGroups([{ id: 'rest', entries: list }], relatedSets(list, PROJECTS));
+    expect(ids(rest!.entries)).toEqual(['web#1', 'PLAT-1', 'PLAT-7', 'dd:2', 'dd:3']);
+  });
+
+  it('moves a set into its first member’s group, leaving rows of groups that stay put', () => {
+    const lone = testEntry('alert', 'dd:9');
+    const groups = [
+      { id: 'pinned' as const, entries: [c] },
+      { id: 'features' as const, entries: [t1, lone] },
+      { id: 'rest' as const, entries: [alert, a] },
+    ];
+    const sets = relatedSets([c, t1, lone, alert, a], PROJECTS);
+
+    const gathered = gatherGroups(groups, sets, (group) => group.id === 'pinned');
+
+    expect(gathered.map((group) => [group.id, ids(group.entries)])).toEqual([
+      ['pinned', ['api#3']],
+      ['features', ['PLAT-1', 'web#1', 'dd:9']],
+      ['rest', ['dd:1']],
+    ]);
+  });
+
+  it('drops a group the move empties', () => {
+    const groups = [
+      { id: 'features' as const, entries: [t1] },
+      { id: 'rest' as const, entries: [a] },
+    ];
+    const gathered = gatherGroups(groups, relatedSets([t1, a], PROJECTS));
+    expect(gathered.map((group) => [group.id, ids(group.entries)])).toEqual([['features', ['PLAT-1', 'web#1']]]);
   });
 });

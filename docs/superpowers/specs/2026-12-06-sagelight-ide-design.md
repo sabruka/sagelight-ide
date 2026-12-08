@@ -259,6 +259,8 @@ Settings → **On-Call** holds `onCall.channels` (Slack channel names; a leading
 ```
 Filters across the top of Intake: kind (Jira / Slack / GitHub), horizon (short / long) and Hidden. Card actions: ↑ ↓ · Park · Snooze · the primary action and its + (Jira and Slack: Merge PR, Resume, QA or Start, §6.8; PRs: Merge or Mark Ready for Review, the + holding the other merge methods and, on the owner's own, Close without merging, §6.4) · Open link.
 
+- **Related sets:** a Jira ticket and the PRs whose title or branch names its key (keys count only for Jira projects in Intake) share an inset ring in one of six theme colours and sit together, in rank order, where the set's first row would be, inside that row's focus group. A PR naming two keys joins both sets into one. Sets count only the rows the filters show; Pinned rows stay put. A display rule only: ranking and storage do not change (`related.ts`).
+
 The top bar holds the app glyph and name, then the **Intake** and **Settings** tabs (Cmd/Ctrl+1 and Cmd/Ctrl+2); a **Work** tab may go between them later. The app opens on Intake, and Intake and Settings get the window's full height.
 
 ## 7. Tooling and repo layout (builder's defaults, stated)
