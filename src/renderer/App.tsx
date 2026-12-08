@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react';
 import { viewForKey, type ViewId } from './shell/navigation';
 import { TopBar } from './shell/TopBar';
 import { VIEWS } from './shell/views';
+import { usePetFromSettings } from './features/pet/current-pet';
 import { useThemeFromSettings } from './theme/current-theme';
 
 export function App() {
   const [active, setActive] = useState<ViewId>('intake');
   const ActiveView = VIEWS[active].Component;
   useThemeFromSettings();
+  usePetFromSettings();
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

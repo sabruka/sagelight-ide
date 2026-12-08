@@ -153,6 +153,18 @@ describe('PersistentSettingsStore', () => {
     expect(settingsPatchSchema.parse({ prRequestChannel: '' })).toEqual({ prRequestChannel: '' });
   });
 
+  it('shows no pet until the owner picks one, keeps the pick by id, and clears it with null', () => {
+    const kv = mapStore();
+    expect(new PersistentSettingsStore(kv, cipher()).get().pet).toBeNull();
+
+    new PersistentSettingsStore(kv, cipher()).update(settingsPatchSchema.parse({ pet: ' Flicker ' }));
+    expect(new PersistentSettingsStore(kv, cipher()).get().pet).toBe('flicker');
+
+    new PersistentSettingsStore(kv, cipher()).update(settingsPatchSchema.parse({ pet: null }));
+    expect(new PersistentSettingsStore(kv, cipher()).get().pet).toBeNull();
+    expect(() => settingsPatchSchema.parse({ pet: 'flicker_default' })).toThrow();
+  });
+
   it('shows Slack messages above 50% certainty until the owner says otherwise', () => {
     expect(new PersistentSettingsStore(mapStore(), cipher()).get().slackCertaintyThreshold).toBe(50);
   });
@@ -244,6 +256,7 @@ describe('PersistentSettingsStore', () => {
       pickUpSkill: '/personal_scripts:pick-up-ticket',
       qaPrompt: DEFAULT_SETTINGS.qaPrompt,
       repoFolders: ['~/git', '~/src', '~/git_personal'],
+      pet: null,
     };
     expect(store.get()).toEqual({ ...kept, ...start, hasApiKey: false });
 

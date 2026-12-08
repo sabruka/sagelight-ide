@@ -1,3 +1,5 @@
+import { Pet } from '../features/pet/Pet';
+import { useCurrentPet } from '../features/pet/current-pet';
 import { VIEW_IDS, viewShortcut, type ViewId } from './navigation';
 import { VIEWS } from './views';
 
@@ -6,8 +8,9 @@ interface TopBarProps {
   onSelect: (id: ViewId) => void;
 }
 
-/** The app's name on the left, then one tab per view. */
+/** The app's name on the left, then one tab per view, and the owner's pet, if they picked one, on the right. */
 export function TopBar({ active, onSelect }: TopBarProps) {
+  const pet = useCurrentPet();
   return (
     <header
       data-surface="chrome"
@@ -41,6 +44,11 @@ export function TopBar({ active, onSelect }: TopBarProps) {
           );
         })}
       </nav>
+      {pet && (
+        <div className="ml-auto flex items-center">
+          <Pet key={pet} id={pet} size={36} />
+        </div>
+      )}
     </header>
   );
 }

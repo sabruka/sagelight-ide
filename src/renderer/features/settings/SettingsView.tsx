@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { TERMINAL_APPS, type AppSettings, type Prerequisite, type SettingsPatch } from '@shared/domain';
 import { sagelight } from '../../api';
 import { currentTheme } from '../../theme/current-theme';
+import { currentPet } from '../pet/current-pet';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
 import { InlineError } from '../../ui/InlineError';
@@ -26,6 +27,7 @@ export function SettingsView() {
   const saved = (settings: AppSettings) => {
     replace(settings);
     currentTheme.set(settings.theme);
+    currentPet.set(settings.pet);
   };
   return (
     <div className="flex min-h-0 flex-1 flex-col">

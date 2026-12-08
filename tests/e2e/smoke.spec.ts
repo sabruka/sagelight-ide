@@ -26,5 +26,14 @@ test('renders the top bar and exposes every API area', async () => {
   }
 
   const areas = await page.evaluate(() => Object.keys(window.sagelight).sort());
-  expect(areas).toEqual(['assistant', 'feedback', 'intake', 'itemState', 'launches', 'pullRequests', 'settings']);
+  expect(areas).toEqual([
+    'assistant',
+    'feedback',
+    'intake',
+    'itemState',
+    'launches',
+    'pets',
+    'pullRequests',
+    'settings',
+  ]);
 });

@@ -261,9 +261,26 @@ export interface AppSettings {
    * Matched ignoring case and a `[bot]` suffix.
    */
   ignoredReviewers: readonly string[];
+  /** The VPet in the top bar, by its id (`flicker`); null shows none. */
+  pet: string | null;
   /** Read-only view: whether an API key is stored in the keychain. */
   hasApiKey: boolean;
 }
+
+// ---------- Pets ----------
+
+/** A VPet found as `<VPET>_<ACTION>_<FRAME>.png` files in the bundled pets or the owner's own pets folder. */
+export interface PetSummary {
+  /** The `<VPET>` part, lowercase. */
+  id: string;
+  /** How the game writes it: the id in capitals. */
+  name: string;
+  /** Every `<ACTION>` it has frames for, sorted. */
+  actions: readonly string[];
+}
+
+/** Each action's frames, in order, as PNG data URLs. */
+export type PetFrames = Readonly<Record<string, readonly string[]>>;
 
 export type SettingsPatch = Partial<Omit<AppSettings, 'hasApiKey'>>;
 

@@ -141,6 +141,17 @@ ranks like one with changes requested. Merge stays available.
 Close without merging asks first: **Close PR** closes it, **Close PR with Comment** opens a box for a comment that GitHub
 posts on the PR as it closes (`gh pr close --comment`; ⌘↵ sends it), and **Cancel** closes nothing.
 
+## Pets
+
+Pick a VPet in **Settings → Appearance → Pet** and it plays in the top bar's right corner, switching to a new action every
+few seconds; click it to make it switch now. The 68 pets of [rpi_vpet](../rpi_vpet) ship in `resources/pets`, ported by
+`node scripts/port-vpets.mjs ~/git_personal/rpi_vpet/pets`.
+
+A pet is just PNG frames named `<VPET>_<ACTION>_<FRAME>.png` (`flicker_dance_0.png`, `flicker_dance_1.png`…), played 250
+ms a frame. Add your own pets and actions to `~/Library/Application Support/Sagelight/pets/`, in any subfolder; they show
+up the next time you open Settings. An action there replaces the bundled one of the same name. `default` is the idle,
+which a pet that has one goes back to about half the time.
+
 ## Version History
 
 // Add things here as we release new versions.
