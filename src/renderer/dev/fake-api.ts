@@ -109,9 +109,9 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
   const publish = () => snapshots.emit(snapshot());
 
   /** A mutation that lands after an IPC-like delay; a bad id rejects the promise. */
-  async function act(change: () => void): Promise<void> {
+  async function act<T = void>(change: () => T): Promise<T> {
     await wait(LATENCY_MS);
-    change();
+    return change();
   }
 
   function addFeedback(id: ItemId, direction: BumpDirection, reason: string) {
@@ -282,6 +282,18 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
           if (!offersClose(row(itemId).item)) throw new Error('Sagelight closes only your own PRs.');
           removePr(itemId);
         }),
+      markReady: ({ itemId }) =>
+        act(() => {
+          const { item } = row(itemId);
+          if (item.metadata.draft !== true || item.metadata.role !== 'author') {
+            throw new Error(`${item.externalId} is not your draft, so Sagelight will not mark it ready.`);
+          }
+          update(itemId, { item: { ...item, metadata: { ...item.metadata, draft: false } } });
+          publish();
+          const channel = settings.prRequestChannel;
+          return channel === '' ? { posted: 'none' as const } : { posted: 'yes' as const, channel };
+        }),
+      announce: () => act(() => {}),
     },
     launches: {
       plan: async ({ itemId, purpose }) => {

@@ -73,6 +73,13 @@ export interface PullRequestActions {
   merge(pr: PullRequest, method: MergeMethod, signal: AbortSignal): Promise<void>;
   /** Closes without merging: no comment, and the branch stays. */
   close(pr: PullRequest, signal: AbortSignal): Promise<void>;
+  /** Takes a draft out of draft. */
+  markReady(pr: PullRequest, signal: AbortSignal): Promise<void>;
+}
+
+/** Posts one message, exactly as given, to a Slack channel. */
+export interface PrAnnouncer {
+  announce(input: { channel: string; text: string }, signal: AbortSignal): Promise<void>;
 }
 
 // ---------- Persistence ----------

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { closablePullRequest, mergeablePullRequest } from '../../domain/pull-requests';
+import { closablePullRequest, mergeablePullRequest, readyablePullRequest } from '../../domain/pull-requests';
 import { makeItem } from '../../domain/testing/items';
 import { ExecError, type Exec } from './exec';
 import { GhPullRequestActions } from './gh-pull-request-actions';
@@ -32,6 +32,16 @@ describe('GhPullRequestActions', () => {
       ['gh', 'pr', 'merge', URL, '--merge'],
       ['gh', 'pr', 'merge', URL, '--rebase'],
     ]);
+    expect(spy.mock.calls[0]?.[2]?.signal).toBe(signal);
+  });
+
+  it('runs gh pr ready <url>', async () => {
+    const { spy, subject } = actions();
+    const signal = new AbortController().signal;
+
+    await subject.markReady(readyablePullRequest({ ...item, metadata: { role: 'author', draft: true } }), signal);
+
+    expect(argv(spy)).toEqual([['gh', 'pr', 'ready', URL]]);
     expect(spy.mock.calls[0]?.[2]?.signal).toBe(signal);
   });
 

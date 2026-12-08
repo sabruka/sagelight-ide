@@ -139,6 +139,19 @@ describe('PersistentSettingsStore', () => {
     });
   });
 
+  it('posts ready PRs to no channel until the owner names one', () => {
+    expect(new PersistentSettingsStore(mapStore(), cipher()).get().prRequestChannel).toBe('');
+  });
+
+  it('persists the PR request channel without a leading #, and refuses a name Slack would not take', () => {
+    const kv = mapStore();
+    new PersistentSettingsStore(kv, cipher()).update(settingsPatchSchema.parse({ prRequestChannel: ' #pr-requests ' }));
+    expect(new PersistentSettingsStore(kv, cipher()).get().prRequestChannel).toBe('pr-requests');
+
+    expect(() => settingsPatchSchema.parse({ prRequestChannel: 'pr requests' })).toThrow();
+    expect(settingsPatchSchema.parse({ prRequestChannel: '' })).toEqual({ prRequestChannel: '' });
+  });
+
   it('collects review requests from #gg-devs unless the owner says otherwise', () => {
     expect(new PersistentSettingsStore(mapStore(), cipher()).get().support).toEqual({ channels: ['gg-devs'] });
   });
@@ -158,6 +171,7 @@ describe('PersistentSettingsStore', () => {
       pickUpSkill: _skill,
       qaPrompt: _qa,
       repoFolders: _folders,
+      prRequestChannel: _channel,
       ...older
     } = DEFAULT_SETTINGS;
     const kv = mapStore({ settings: { ...older, workspaceMap: { PLAT: '/tmp/src' } } });
@@ -205,6 +219,7 @@ describe('PersistentSettingsStore', () => {
       ...kept
     } = stored;
     const start = {
+      prRequestChannel: '',
       terminalApp: 'herdr',
       pickUpSkill: '/personal_scripts:pick-up-ticket',
       qaPrompt: DEFAULT_SETTINGS.qaPrompt,

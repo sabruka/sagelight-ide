@@ -4,7 +4,7 @@ import type { PullRequest } from '../../domain/pull-requests';
 import { execFileText, type Exec } from './exec';
 
 /**
- * Merges and closes with `gh pr` (never a shell). A failure rejects with gh's stderr, which Intake shows on the row.
+ * Merges, closes and marks ready with `gh pr` (never a shell). A failure rejects with gh's stderr, which Intake shows on the row.
  * No --admin, --auto, --delete-branch or --comment: branch protection and the repo's own settings decide the rest.
  */
 export class GhPullRequestActions implements PullRequestActions {
@@ -16,5 +16,9 @@ export class GhPullRequestActions implements PullRequestActions {
 
   async close(pr: PullRequest, signal: AbortSignal): Promise<void> {
     await this.exec('gh', ['pr', 'close', pr.url], { signal });
+  }
+
+  async markReady(pr: PullRequest, signal: AbortSignal): Promise<void> {
+    await this.exec('gh', ['pr', 'ready', pr.url], { signal });
   }
 }
