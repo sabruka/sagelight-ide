@@ -14,6 +14,8 @@ import {
 import { isInside, isStrayPointer } from './pointer';
 
 const MARGIN_PX = 8;
+/** Between the trigger and the card. */
+const GAP_PX = 4;
 
 interface TriggerProps {
   'aria-describedby'?: string;
@@ -30,12 +32,22 @@ interface HoverCardProps {
   align?: 'start' | 'end';
 }
 
-/** Places the card below its trigger, or above when it would spill out of the window. */
-function place(panel: HTMLDivElement | null) {
+/**
+ * Places the card below its trigger, or above when it would spill out of the bottom, and slides it sideways to stay
+ * inside the window. Fixed to the window, so no scrolling list or panel around the trigger cuts it off.
+ */
+function place(panel: HTMLDivElement | null, align: 'start' | 'end') {
   const anchor = panel?.parentElement;
   if (!panel || !anchor) return;
-  const fitsBelow = anchor.getBoundingClientRect().bottom + panel.offsetHeight + MARGIN_PX <= window.innerHeight;
+  const trigger = anchor.getBoundingClientRect();
+  const { offsetWidth: width, offsetHeight: height } = panel;
+  const fitsBelow = trigger.bottom + GAP_PX + height + MARGIN_PX <= window.innerHeight;
   panel.dataset.side = fitsBelow ? 'below' : 'above';
+  const top = fitsBelow ? trigger.bottom + GAP_PX : trigger.top - GAP_PX - height;
+  const wanted = align === 'end' ? trigger.right - width : trigger.left;
+  const left = Math.max(MARGIN_PX, Math.min(wanted, window.innerWidth - MARGIN_PX - width));
+  panel.style.top = `${Math.max(MARGIN_PX, top)}px`;
+  panel.style.left = `${left}px`;
 }
 
 /**
@@ -99,10 +111,10 @@ export function HoverCard({ content, children, align = 'start' }: HoverCardProps
       {trigger}
       {open && (
         <div
-          ref={place}
+          ref={(panel) => place(panel, align)}
           id={id}
           role="tooltip"
-          className={`absolute top-full z-30 mt-1 w-max max-w-sm rounded-md bg-raised px-2.5 py-2 text-meta text-fg shadow-xl ring-1 shadow-black/50 ring-line select-text data-[side=above]:top-auto data-[side=above]:bottom-full data-[side=above]:mt-0 data-[side=above]:mb-1 ${align === 'end' ? 'right-0' : 'left-0'}`}
+          className="fixed z-50 w-max max-w-[min(24rem,calc(100vw-16px))] rounded-md bg-raised px-2.5 py-2 text-meta text-fg shadow-xl ring-1 shadow-black/50 ring-line select-text"
         >
           {content}
         </div>
