@@ -600,7 +600,7 @@ export const seedSettings = (scenario: FakeScenario): AppSettings => ({
   qaPrompt:
     'QA <TICKET> using the description as a guide on what needs to be satisfied. Prioritize production if possible. Let me know if you need credentials.',
   multiRepoFolder: '~/git/multirepo_projects',
-  prRequestChannel: scenario === 'first-run' ? '' : 'pr-requests',
+  reviewChannel: scenario === 'first-run' ? 'gg-devs' : 'eng-reviews',
   slackCertaintyThreshold: 50,
   repoFolders: scenario === 'first-run' ? ['~/git', '~/src', '~/git_personal'] : ['~/git'],
   workspaceMap:
@@ -611,7 +611,6 @@ export const seedSettings = (scenario: FakeScenario): AppSettings => ({
   theme: 'default',
   focus: [],
   collapsedGroups: [],
-  support: { channels: scenario === 'first-run' ? ['gg-devs'] : ['eng-reviews'] },
   onCall:
     scenario === 'first-run'
       ? { channels: ['ask-grownups-growth-squad'], teams: [] }

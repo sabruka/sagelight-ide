@@ -129,28 +129,33 @@ describe('PersistentSettingsStore', () => {
     ]);
   });
 
-  it('persists the review channels for the next launch, names or ids, without a leading #', () => {
-    const kv = mapStore();
-    new PersistentSettingsStore(kv, cipher()).update(
-      settingsPatchSchema.parse({ support: { channels: ['#team-reviews', 'C0INVENTED9'] } }),
-    );
-
-    expect(new PersistentSettingsStore(kv, cipher()).get().support).toEqual({
-      channels: ['team-reviews', 'C0INVENTED9'],
-    });
+  it('uses #gg-devs as the review channel until the owner names another', () => {
+    expect(new PersistentSettingsStore(mapStore(), cipher()).get().reviewChannel).toBe('gg-devs');
   });
 
-  it('posts ready PRs to no channel until the owner names one', () => {
-    expect(new PersistentSettingsStore(mapStore(), cipher()).get().prRequestChannel).toBe('');
+  it('persists the review channel without a leading #, and refuses a name Slack would not take', () => {
+    const kv = mapStore();
+    new PersistentSettingsStore(kv, cipher()).update(settingsPatchSchema.parse({ reviewChannel: ' #team-reviews ' }));
+    expect(new PersistentSettingsStore(kv, cipher()).get().reviewChannel).toBe('team-reviews');
+
+    expect(() => settingsPatchSchema.parse({ reviewChannel: 'team reviews' })).toThrow();
+    expect(settingsPatchSchema.parse({ reviewChannel: '' })).toEqual({ reviewChannel: '' });
   });
 
-  it('persists the PR request channel without a leading #, and refuses a name Slack would not take', () => {
-    const kv = mapStore();
-    new PersistentSettingsStore(kv, cipher()).update(settingsPatchSchema.parse({ prRequestChannel: ' #pr-requests ' }));
-    expect(new PersistentSettingsStore(kv, cipher()).get().prRequestChannel).toBe('pr-requests');
-
-    expect(() => settingsPatchSchema.parse({ prRequestChannel: 'pr requests' })).toThrow();
-    expect(settingsPatchSchema.parse({ prRequestChannel: '' })).toEqual({ prRequestChannel: '' });
+  it.each([
+    ['the PR request channel', { prRequestChannel: 'pr-requests', support: { channels: ['gg-devs'] } }, 'pr-requests'],
+    [
+      'the first review channel',
+      { prRequestChannel: '', support: { channels: ['team-reviews', 'x'] } },
+      'team-reviews',
+    ],
+    ['none, the default', { prRequestChannel: '', support: { channels: [] } }, ''],
+  ])('reads the one review channel from a file with the two old settings: %s', (_label, old, expected) => {
+    const kv = mapStore({ settings: { ...DEFAULT_SETTINGS, reviewChannel: undefined, ...old } });
+    const store = new PersistentSettingsStore(kv, cipher());
+    expect(store.get().reviewChannel).toBe(expected);
+    expect(store.get()).not.toHaveProperty('support');
+    expect(store.get()).not.toHaveProperty('prRequestChannel');
   });
 
   it('shows no pet until the owner picks one, keeps the pick by id, and clears it with null', () => {
@@ -179,10 +184,6 @@ describe('PersistentSettingsStore', () => {
     expect(settingsPatchSchema.parse({ slackCertaintyThreshold: 0 })).toEqual({ slackCertaintyThreshold: 0 });
   });
 
-  it('collects review requests from #gg-devs unless the owner says otherwise', () => {
-    expect(new PersistentSettingsStore(mapStore(), cipher()).get().support).toEqual({ channels: ['gg-devs'] });
-  });
-
   it('ignores reviews from wott-pr-approver unless the owner says otherwise', () => {
     expect(new PersistentSettingsStore(mapStore(), cipher()).get().ignoredReviewers).toEqual(['wott-pr-approver']);
   });
@@ -192,13 +193,12 @@ describe('PersistentSettingsStore', () => {
       focus: _focus,
       onCall: _onCall,
       collapsedGroups: _collapsed,
-      support: _support,
+      reviewChannel: _review,
       ignoredReviewers: _ignored,
       terminalApp: _app,
       pickUpSkill: _skill,
       qaPrompt: _qa,
       repoFolders: _folders,
-      prRequestChannel: _channel,
       multiRepoFolder: _multi,
       slackCertaintyThreshold: _threshold,
       ...older
@@ -208,7 +208,7 @@ describe('PersistentSettingsStore', () => {
     expect(new PersistentSettingsStore(kv, cipher()).get()).toMatchObject({
       focus: [],
       collapsedGroups: [],
-      support: { channels: ['gg-devs'] },
+      reviewChannel: 'gg-devs',
       onCall: DEFAULT_SETTINGS.onCall,
       ignoredReviewers: ['wott-pr-approver'],
       terminalApp: 'herdr',
@@ -241,6 +241,7 @@ describe('PersistentSettingsStore', () => {
     const store = new PersistentSettingsStore(kv, cipher());
 
     const {
+      support: _support,
       agentsDir: _agents,
       projectsDir: _projects,
       notifications: _notifications,
@@ -250,7 +251,7 @@ describe('PersistentSettingsStore', () => {
     } = stored;
     const start = {
       multiRepoFolder: '~/git/multirepo_projects',
-      prRequestChannel: '',
+      reviewChannel: 'gg-devs',
       slackCertaintyThreshold: 50,
       terminalApp: 'herdr',
       pickUpSkill: '/personal_scripts:pick-up-ticket',
@@ -270,7 +271,7 @@ describe('PersistentSettingsStore', () => {
         ...DEFAULT_SETTINGS,
         focus: ['naps'],
         collapsedGroups: 'rest',
-        support: { channels: [42] },
+        reviewChannel: 'two words',
         onCall: { channels: 'ops', teams: [] },
         ignoredReviewers: [''],
         terminalApp: 'warp',
@@ -283,7 +284,7 @@ describe('PersistentSettingsStore', () => {
     expect(new PersistentSettingsStore(kv, cipher()).get()).toMatchObject({
       focus: [],
       collapsedGroups: [],
-      support: DEFAULT_SETTINGS.support,
+      reviewChannel: DEFAULT_SETTINGS.reviewChannel,
       onCall: DEFAULT_SETTINGS.onCall,
       ignoredReviewers: DEFAULT_SETTINGS.ignoredReviewers,
       terminalApp: DEFAULT_SETTINGS.terminalApp,

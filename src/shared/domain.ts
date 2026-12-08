@@ -149,6 +149,7 @@ export const CORE_AGENTS = [
   'launch-planner',
   'intake-assistant',
   'ticket-closer',
+  'review-request-scout',
 ] as const;
 export type CoreAgentName = (typeof CORE_AGENTS)[number];
 
@@ -222,11 +223,6 @@ export interface OnCallSettings {
   teams: readonly string[];
 }
 
-export interface SupportSettings {
-  /** Slack channel names (without `#`) or ids; their requests for a review count as support work. */
-  channels: readonly string[];
-}
-
 export interface AppSettings {
   models: { fetch: string; rank: string };
   /** Where Start opens Claude. */
@@ -237,8 +233,12 @@ export interface AppSettings {
   qaPrompt: string;
   /** Where multi-repo project folders live (`~` allowed): one folder per project, a symlink per repo. */
   multiRepoFolder: string;
-  /** The Slack channel (name or id) Mark Ready for Review posts the PR to; '' posts nothing. */
-  prRequestChannel: string;
+  /**
+   * The team's Slack channel for PR reviews (name without `#`, or id); '' for none. Mark Ready for Review and Copy
+   * Review Request Message write for it, and the Slack scout reads it for requests: others' asking the owner, and any
+   * asking for review of a PR in Intake.
+   */
+  reviewChannel: string;
   /** Intake shows a Slack message only when its certainty (0–100) is higher than this. */
   slackCertaintyThreshold: number;
   /** Folders holding the owner's clones (`~` allowed). Start looks one level down for the repo that fits an item. */
@@ -255,7 +255,6 @@ export interface AppSettings {
   focus: readonly FocusId[];
   /** Intake groups the owner collapsed, in INTAKE_GROUP_IDS order. */
   collapsedGroups: readonly IntakeGroupId[];
-  support: SupportSettings;
   onCall: OnCallSettings;
   /**
    * GitHub logins whose approvals do not count, such as an auto-approver: a PR only they approved is not approved.

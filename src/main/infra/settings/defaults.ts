@@ -8,7 +8,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   qaPrompt:
     'QA <TICKET> using the description as a guide on what needs to be satisfied. Prioritize production if possible. Let me know if you need credentials.',
   multiRepoFolder: '~/git/multirepo_projects',
-  prRequestChannel: '',
+  // #gg-devs (C0AD8RZAEM6): where the owner's team asks each other for reviews.
+  reviewChannel: 'gg-devs',
   slackCertaintyThreshold: 50,
   repoFolders: ['~/git', '~/src', '~/git_personal'],
   workspaceMap: {},
@@ -16,8 +17,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'default',
   focus: [],
   collapsedGroups: [],
-  // #gg-devs (C0AD8RZAEM6): where the owner's team asks each other for reviews.
-  support: { channels: ['gg-devs'] },
   // The owner asked for #ask-grownups-growth; the channel's real name has -squad on the end.
   onCall: { channels: ['ask-grownups-growth-squad'], teams: [] },
   // An org account that approves PRs on its own; the owner wants a person's approval before a PR reads as ready.

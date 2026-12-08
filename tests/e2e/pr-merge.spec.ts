@@ -207,6 +207,7 @@ test('Copy Review Request Message copies the PR title linked to the PR, and says
     await page.getByRole('menuitem', { name: /^Copy Review Request Message/ }).click();
   };
 
+  await page.evaluate(() => window.sagelight.settings.update({ reviewChannel: '' }));
   await copy();
   await expect(row(title).getByRole('status')).toHaveText(
     'Copied a review request for acme/billing#412. Paste it in Slack.',
@@ -216,12 +217,12 @@ test('Copy Review Request Message copies the PR title linked to the PR, and says
     text: `${title} https://github.com/acme/billing/pull/412`,
   });
 
-  await page.evaluate(() => window.sagelight.settings.update({ prRequestChannel: 'pr-requests' }));
+  await page.evaluate(() => window.sagelight.settings.update({ reviewChannel: 'pr-requests' }));
   await copy();
   await expect(row(title).getByRole('status')).toHaveText(
     'Copied a review request for acme/billing#412. Paste it in #pr-requests.',
   );
-  await page.evaluate(() => window.sagelight.settings.update({ prRequestChannel: '' }));
+  await page.evaluate(() => window.sagelight.settings.update({ reviewChannel: '' }));
 });
 
 test('ignoring every approver in Settings re-reads GitHub, and the PR is blocked from merge until a person approves', async () => {
@@ -260,7 +261,7 @@ test('ignoring every approver in Settings re-reads GitHub, and the PR is blocked
 });
 
 test('Mark Ready for Review on the owner’s draft asks, marks it ready, and copies a review request message', async () => {
-  await page.evaluate(() => window.sagelight.settings.update({ prRequestChannel: 'pr-requests' }));
+  await page.evaluate(() => window.sagelight.settings.update({ reviewChannel: 'pr-requests' }));
   const draft = row('WIP: split the settings page');
   await select('WIP: split the settings page');
   await primaryOf('WIP: split the settings page').click();

@@ -45,6 +45,15 @@ export interface RegisteredSource {
   cost: 'free' | 'claude';
 }
 
+/**
+ * Claude work that rides along with a full refresh but returns no items, such as reading the review channel. Runs
+ * beside the sources, under the same timeout; a failure is logged and fails nothing else.
+ */
+export interface ClaudeJob {
+  name: string;
+  run(signal: AbortSignal): Promise<void>;
+}
+
 export interface Timers {
   /** Runs `run` every `ms` until the returned function is called. */
   every(ms: number, run: () => void): () => void;
@@ -52,6 +61,7 @@ export interface Timers {
 
 export interface IntakeServiceDeps {
   sources: readonly RegisteredSource[];
+  claudeJobs?: readonly ClaudeJob[];
   prioritizer: Prioritizer;
   /** Used when `prioritizer` fails or times out. */
   fallback: Prioritizer;
@@ -208,16 +218,26 @@ export class IntakeService implements ItemLookup {
   private async runRefresh(kind: RefreshKind): Promise<void> {
     const sources = this.deps.sources.filter((s) => kind === 'full' || s.cost === 'free').map((s) => s.source);
     this.dispatch({ type: 'refresh-started', kind, sourceIds: sources.map((s) => s.id), at: this.now() });
-    await Promise.all(
-      sources.map(async (source) => {
+    const jobs = kind === 'full' ? (this.deps.claudeJobs ?? []) : [];
+    await Promise.all([
+      ...sources.map(async (source) => {
         const outcome = await this.fetchFrom(source);
         this.dispatch({ type: 'source-finished', sourceId: source.id, outcome, at: this.now() });
       }),
-    );
+      ...jobs.map((job) => this.runJob(job)),
+    ]);
     if (this.lifetime.signal.aborted) return;
     if (kind === 'free') return this.dispatch({ type: 'refresh-finished', at: this.now() });
     const { result, notice } = await this.rank();
     this.dispatch({ type: 'ranking-applied', result, notice, at: this.now() });
+  }
+
+  private async runJob(job: ClaudeJob): Promise<void> {
+    try {
+      await this.withTimeout((signal) => job.run(signal), this.deps.sourceTimeoutMs ?? 90_000);
+    } catch (error) {
+      console.error(`[intake] ${job.name} failed: ${messageOf(error)}`);
+    }
   }
 
   private async fetchFrom(source: ItemSource): Promise<SourceOutcome> {

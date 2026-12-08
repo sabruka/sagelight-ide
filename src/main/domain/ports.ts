@@ -257,3 +257,10 @@ export interface SettingsStore {
 export interface Clock {
   now(): Date;
 }
+
+/** When the review channel last asked for review of each PR, by its GitHub link (`https://github.com/o/r/pull/7`). */
+export interface ReviewRequestLog {
+  /** Keeps the latest time per PR. */
+  record(requests: readonly { url: string; at: IsoDate }[]): void;
+  latest(): ReadonlyMap<string, IsoDate>;
+}

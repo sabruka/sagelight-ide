@@ -41,6 +41,17 @@ describe('metadataHighlights', () => {
     ]);
   });
 
+  it('shows Review requested, after Needs approval, while the review channel asked for it in the last 48 hours', () => {
+    const hoursAgo = (hours: number) => new Date(now.getTime() - hours * 3_600_000).toISOString();
+    expect(texts({ ci: 'passing', approvals: 0, reviewDecision: null, reviewRequestedAt: hoursAgo(47) })).toEqual([
+      'CI passing:good',
+      'Needs approval:bad',
+      'Review requested:info',
+    ]);
+    expect(texts({ approvals: 1, reviewDecision: 'approved', reviewRequestedAt: hoursAgo(49) })).toEqual([]);
+    expect(texts({ status: 'In Review', reviewRequestedAt: hoursAgo(1) })).toEqual(['In Review:neutral']);
+  });
+
   it('draws DRAFT as a grey badge, not plain text', () => {
     const draft = metadataHighlights({ approvals: 1, reviewDecision: 'approved', draft: true }, now);
     expect(draft).toEqual([{ key: 'draft', text: 'DRAFT', tone: 'neutral', badge: true }]);

@@ -96,7 +96,7 @@ function Prerequisites() {
   );
 }
 
-type SectionId = 'claude' | 'refresh' | 'github' | 'slack' | 'support' | 'on-call' | 'start';
+type SectionId = 'claude' | 'refresh' | 'github' | 'slack' | 'on-call' | 'start';
 
 const TERMINAL_APP_OPTIONS = TERMINAL_APPS.map((value) => ({ value, label: TERMINAL_APP_LABEL[value] }));
 
@@ -151,7 +151,6 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
   const channels = onCall.channels.join(', ');
   const teams = onCall.teams.join(', ');
   const ignoredReviewers = settings.ignoredReviewers.join(', ');
-  const reviewChannels = settings.support.channels.join(', ');
   const repoFolders = settings.repoFolders.join(', ');
 
   return (
@@ -220,15 +219,15 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
           />
         </Field>
         <Field
-          label="Primary PR request channel"
-          description="Where to paste a copied review request: Sagelight names it after it copies one. A channel name or id."
+          label="Review channel"
+          description="Your team's Slack channel for PR reviews, a name or id. A copied review request says to paste it here; a Claude refresh reads it for PRs asked to be reviewed in the last 48 hours (Review requested on the row), and others' requests of you show under the Support focus."
         >
           <TextField
-            key={settings.prRequestChannel}
-            label="Primary PR request channel"
-            value={settings.prRequestChannel}
-            placeholder="pr-requests"
-            onCommit={(text) => void update('github', { prRequestChannel: text })}
+            key={settings.reviewChannel}
+            label="Review channel"
+            value={settings.reviewChannel}
+            placeholder="team-reviews"
+            onCommit={(text) => void update('github', { reviewChannel: text })}
             className="w-full font-mono"
           />
         </Field>
@@ -251,22 +250,6 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
               void update('slack', { slackCertaintyThreshold: text === '' ? Number.NaN : Number(text) })
             }
             className="w-20 font-mono"
-          />
-        </Field>
-      </Section>
-
-      <Section title="Support" {...sectionProps('support')}>
-        <Field
-          label="Review channels"
-          description="Requests for a review here show under the Support focus after a Claude refresh, as do DMs and mentions asking for one. Channel names or ids, comma-separated."
-        >
-          <TextField
-            key={reviewChannels}
-            label="Review channels"
-            value={reviewChannels}
-            placeholder="team-reviews"
-            onCommit={(text) => void update('support', { support: { channels: splitNames(text) } })}
-            className="w-full font-mono"
           />
         </Field>
       </Section>

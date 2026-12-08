@@ -51,7 +51,7 @@ const NO_FOLDER = 'No folder picked, so nothing started.';
 const opened = ({ app, title, folder }: LaunchResult): string =>
   `Opened ${title} in ${TERMINAL_APP_LABEL[app]}, in ${folder}.`;
 const resumed = ({ app, title }: ResumeResult): string => `Switched to ${title} in ${TERMINAL_APP_LABEL[app]}.`;
-/** Where to paste a copied review request: the Primary PR request channel, when one is set. */
+/** Where to paste a copied review request: the review channel, when one is set. */
 const pasteIn = (channel: string): string => (channel === '' ? 'Paste it in Slack.' : `Paste it in #${channel}.`);
 
 /** A text field or menu owns every key; a focused button or link owns Enter and Space. */

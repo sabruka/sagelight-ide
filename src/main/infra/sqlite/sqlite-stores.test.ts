@@ -10,6 +10,7 @@ import { SqliteAddedItemStore } from './sqlite-added-item-store';
 import { SqliteFeedbackStore } from './sqlite-feedback-store';
 import { SqliteIntakeRepository } from './sqlite-intake-repository';
 import { SqliteItemStateStore } from './sqlite-item-state-store';
+import { SqliteReviewRequestLog } from './sqlite-review-request-log';
 
 let dir: string;
 let path: string;
@@ -57,7 +58,7 @@ describe('database', () => {
 
     const reopened = db();
 
-    expect(reopened.pragma('user_version', { simple: true })).toBe(2);
+    expect(reopened.pragma('user_version', { simple: true })).toBe(3);
     expect(new SqliteIntakeRepository(reopened).loadLatestRefresh()?.items).toHaveLength(2);
   });
 });
@@ -226,5 +227,28 @@ describe('SqliteAddedItemStore', () => {
     store.remove('jira:NOPE-1' as ItemId);
 
     expect(store.all()).toEqual([{ item: pr, addedAt: at }]);
+  });
+});
+
+describe('SqliteReviewRequestLog', () => {
+  const web = 'https://github.com/acme/web/pull/7';
+  const api = 'https://github.com/acme/api/pull/9';
+
+  it('keeps the latest request per PR, across reopening', () => {
+    new SqliteReviewRequestLog(db()).record([
+      { url: web, at: iso('2026-12-07T09:00:00Z') },
+      { url: api, at: iso('2026-12-06T09:00:00Z') },
+    ]);
+    new SqliteReviewRequestLog(db()).record([
+      { url: web, at: iso('2026-12-05T09:00:00Z') },
+      { url: api, at: iso('2026-12-07T12:00:00Z') },
+    ]);
+
+    expect(new SqliteReviewRequestLog(db()).latest()).toEqual(
+      new Map([
+        [web, '2026-12-07T09:00:00.000Z'],
+        [api, '2026-12-07T12:00:00.000Z'],
+      ]),
+    );
   });
 });

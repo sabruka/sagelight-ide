@@ -105,21 +105,16 @@ const SLACK_ID = /^[CG][A-Z0-9]{6,}$/;
 /** `#gg-devs` for a name; an id as it is. */
 const channelRef = (channel: string) => (SLACK_ID.test(channel) ? channel : `#${channel}`);
 
-/** The review-request part of the prompt. DMs and mentions that ask for a review count with or without channels. */
-const reviewAsk = (channels: readonly string[], since: string) => {
+/** The review-request part of the prompt. DMs and mentions that ask for a review count with or without a channel. */
+const reviewAsk = (channel: string, since: string) => {
   const flag =
     'Set "reviewRequest" to true for these, and for DMs and mentions that ask the owner for a review; false for the rest.';
-  return channels.length === 0
+  return channel === ''
     ? 'Set "reviewRequest" to true for DMs and mentions that ask the owner for a review of a PR, doc, spike or design; false for the rest. For a request to review a GitHub pull request, set "prUrl" to its link.'
-    : `Also collect review requests: messages and thread replies posted since ${since} in ${channels.map(channelRef).join(', ')} that ask for a review of a PR, doc, spike or design, were not written by the owner, and that the owner has neither answered (no reply from the owner after it in its thread) nor reacted to. Read each channel from ${since} with slack_read_channel, then read the thread of each message with replies with slack_read_thread: a request is often a reply, such as "ready for review again". Report the request itself, even when it is a reply, but only when at least one holds: it @mentions the owner, the owner posted earlier in its thread, or nobody else has answered it yet (no reply after it from anyone but the owner and the sender, and no reaction). Set "ownerInThread" and "answeredByOthers" for every message you report. For a request to review a GitHub pull request, set "prUrl" to that PR's link from the message or its thread; Sagelight checks GitHub, so report the request even when the PR may be done. ${flag}`;
+    : `Also collect review requests: messages and thread replies posted since ${since} in ${channelRef(channel)} that ask for a review of a PR, doc, spike or design, were not written by the owner, and that the owner has neither answered (no reply from the owner after it in its thread) nor reacted to. Read each channel from ${since} with slack_read_channel, then read the thread of each message with replies with slack_read_thread: a request is often a reply, such as "ready for review again". Report the request itself, even when it is a reply, but only when at least one holds: it @mentions the owner, the owner posted earlier in its thread, or nobody else has answered it yet (no reply after it from anyone but the owner and the sender, and no reaction). Set "ownerInThread" and "answeredByOthers" for every message you report. For a request to review a GitHub pull request, set "prUrl" to that PR's link from the message or its thread; Sagelight checks GitHub, so report the request even when the PR may be done. ${flag}`;
 };
 
-const prompt = (
-  today: string,
-  since: string,
-  onCall: readonly string[],
-  review: readonly string[],
-) => `Today is ${today}.
+const prompt = (today: string, since: string, onCall: readonly string[], review: string) => `Today is ${today}.
 
 Find the Slack messages waiting on the owner: direct messages to the owner, and messages that @mention the owner, sent since ${since}, that the owner has not answered (no reply from the owner in the thread, or in the channel after the message). Set "mention" to true for a message that @mentions the owner.
 
@@ -217,12 +212,12 @@ export class ClaudeSlackSource implements ItemSource {
     const agent = scout(this.deps.catalog, 'slack-scout');
     const now = this.deps.clock.now();
     const since = new Date(now.getTime() - LOOKBACK_DAYS * 86_400_000);
-    const { models, onCall, support } = this.deps.settings.get();
+    const { models, onCall, reviewChannel } = this.deps.settings.get();
     const output = await runValidated(
       this.deps.runner,
       {
         systemPrompt: agent.prompt,
-        prompt: prompt(localDate(now), localDate(since), onCall.channels, support.channels),
+        prompt: prompt(localDate(now), localDate(since), onCall.channels, reviewChannel),
         model: models.fetch,
         allowedTools: agent.tools,
         maxTurns: MAX_TURNS,
@@ -234,7 +229,7 @@ export class ClaudeSlackSource implements ItemSource {
     if (workspaceUrl === null) return [];
     const channels = {
       onCall: new Set(onCall.channels.map(channelKey)),
-      review: new Set(support.channels.map(channelKey)),
+      review: new Set(reviewChannel === '' ? [] : [channelKey(reviewChannel)]),
     };
     const kept = output.messages.filter(
       (message) => message.certainty >= MIN_REPORTED_CERTAINTY && wanted(message, channels),

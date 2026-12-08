@@ -192,6 +192,26 @@ describe('refresh', () => {
     expect(intake.snapshot()).toMatchObject({ rankedBy: 'heuristic', refreshing: false });
   });
 
+  it('runs the Claude jobs beside the sources on a full refresh only, and a failing one fails nothing', async () => {
+    const github = source('github', [review]);
+    const runs: string[] = [];
+    const { intake } = service({
+      sources: [{ source: github, cost: 'free' }],
+      claudeJobs: [
+        { name: 'ok', run: async () => void runs.push('ok') },
+        { name: 'broken', run: () => Promise.reject(new Error('Slack is down')) },
+      ],
+    });
+
+    await intake.refresh('free');
+    expect(runs).toEqual([]);
+
+    await intake.refresh();
+    expect(runs).toEqual(['ok']);
+    expect(intake.snapshot()).toMatchObject({ refreshing: false, rankingNotice: null });
+    expect(intake.snapshot().entries.map((entry) => entry.item.externalId)).toEqual([review.externalId]);
+  });
+
   it('joins a refresh already running, and queues a full refresh behind a free one', async () => {
     const github = source('github', [review]);
     const jira = source('jira', [ticket]);

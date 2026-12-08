@@ -56,6 +56,12 @@ const MIGRATIONS: readonly string[] = [
     added_at TEXT NOT NULL
   );
   `,
+  `
+  CREATE TABLE review_requests (
+    pr_url TEXT PRIMARY KEY,
+    requested_at TEXT NOT NULL
+  );
+  `,
 ];
 
 /** Opens (creating if needed) the app database and brings its schema up to date. Safe to call on every start. */

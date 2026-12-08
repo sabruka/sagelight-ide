@@ -62,6 +62,9 @@ export interface Highlight {
   badge?: true;
 }
 
+/** How long Review requested shows after the review channel asked for a PR's review. */
+const REVIEW_REQUEST_SHOWN_MS = 48 * 3_600_000;
+
 const text = (value: MetadataValue | undefined): string | null =>
   typeof value === 'string' && value.trim() !== '' ? value.trim() : typeof value === 'number' ? String(value) : null;
 
@@ -99,6 +102,10 @@ export function metadataHighlights(metadata: Metadata, now: Date): Highlight[] {
   if (ci) highlights.push({ key: 'ci', ...CI_HIGHLIGHT[ci] });
   if (isPr && metadata.approvals === 0 && metadata.reviewDecision !== 'approved') {
     highlights.push({ key: 'approval', text: 'Needs approval', tone: 'bad' });
+  }
+  const requestedAt = isPr ? text(metadata.reviewRequestedAt) : null;
+  if (requestedAt && now.getTime() - Date.parse(requestedAt) < REVIEW_REQUEST_SHOWN_MS) {
+    highlights.push({ key: 'review-requested', text: 'Review requested', tone: 'info' });
   }
   const channel = text(metadata.channel);
   if (channel) highlights.push({ key: 'channel', text: channel, tone: 'neutral' });
