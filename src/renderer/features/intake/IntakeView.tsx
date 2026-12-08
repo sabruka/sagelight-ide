@@ -15,6 +15,7 @@ import { Icon } from '../../ui/Icon';
 import { InlineError } from '../../ui/InlineError';
 import { PageHeader } from '../../ui/PageHeader';
 import { errorMessage } from '../../ui/remote';
+import { isInside, isStrayPointer } from '../../ui/pointer';
 import { useNow } from '../../ui/useNow';
 import { FilterBar } from './FilterBar';
 import { focusGroups, shownEntries, shownGroups, showsGroupHeaders, type ShownGroup } from './focus';
@@ -36,21 +37,6 @@ const NO_FOLDER = 'No folder picked, so nothing started.';
 const opened = ({ app, title, folder }: LaunchResult): string =>
   `Opened ${title} in ${TERMINAL_APP_LABEL[app]}, in ${folder}.`;
 const resumed = ({ app, title }: ResumeResult): string => `Switched to ${title} in ${TERMINAL_APP_LABEL[app]}.`;
-
-/**
- * Whether a pointer position lies far outside the window. On the owner's Mac, Chromium interleaves the real mouse
- * moves over a row with trusted leaves about 900 px above the window while the pointer stays on the row; those cleared
- * the row's hover (CSS :hover too), so its actions flickered and vanished. A real exit lands near an edge.
- */
-const STRAY_PX = 100;
-const stray = (x: number, y: number): boolean =>
-  x < -STRAY_PX || y < -STRAY_PX || x > window.innerWidth + STRAY_PX || y > window.innerHeight + STRAY_PX;
-
-/** Whether a point lies inside an element's box. */
-const inside = (element: Element, x: number, y: number): boolean => {
-  const box = element.getBoundingClientRect();
-  return x >= box.left && x < box.right && y >= box.top && y < box.bottom;
-};
 
 /** A text field or menu owns every key; a focused button or link owns Enter and Space. */
 function ownsKey(event: KeyboardEvent): boolean {
@@ -359,7 +345,7 @@ function Intake({ snapshot, focus, collapsed, navigate }: IntakeProps) {
             // Only a leave that ends outside the list, near the window, clears the hovered row.
             onPointerLeave={(event) => {
               const { clientX: x, clientY: y } = event;
-              if (!inside(event.currentTarget, x, y) && !stray(x, y)) setHoveredId(null);
+              if (!isInside(event.currentTarget, x, y) && !isStrayPointer(x, y)) setHoveredId(null);
             }}
           >
             {groups.map((group) => (
