@@ -10,6 +10,12 @@ import { Section } from '../settings/fields';
 import { clearSummary, confirmClear, formatBytes, type Noun } from './format';
 
 const DAY_MS = 86_400_000;
+
+/** A section's fold: open until the owner folds it. */
+function useFold() {
+  const [collapsed, setCollapsed] = useState(false);
+  return { collapsed, onToggle: () => setCollapsed((was) => !was) };
+}
 const DEFAULT_DAYS = 7;
 const WORKTREE: Noun = { one: 'worktree', many: 'worktrees' };
 const ENTRY: Noun = { one: 'entry', many: 'entries' };
@@ -169,12 +175,14 @@ const loadTemp = () => sagelight.maintenance.tempFiles();
 const loadDocker = () => sagelight.maintenance.docker();
 
 function WorktreesSection() {
+  const fold = useFold();
   const { state, reload, retry } = useRemote(loadWorktrees);
   const clear = useCallback((olderThanDays: number) => sagelight.maintenance.clearWorktrees({ olderThanDays }), []);
   const report = state.status === 'ready' ? state.value : null;
   return (
     <Section
       title="Claude worktrees"
+      collapsible={fold}
       actions={
         report && (
           <span data-testid="total" className="text-micro text-fg-muted tabular-nums">
@@ -218,12 +226,14 @@ function WorktreesSection() {
 }
 
 function TempSection() {
+  const fold = useFold();
   const { state, reload, retry } = useRemote(loadTemp);
   const clear = useCallback((olderThanDays: number) => sagelight.maintenance.clearTempFiles({ olderThanDays }), []);
   const report = state.status === 'ready' ? state.value : null;
   return (
     <Section
       title="Claude temp files"
+      collapsible={fold}
       actions={
         report && (
           <span className="text-micro text-fg-muted tabular-nums">{`${report.entries.length} ${report.entries.length === 1 ? 'entry' : 'entries'} · ${formatBytes(report.totalBytes)}`}</span>
@@ -264,6 +274,7 @@ function TempSection() {
 }
 
 function DockerSection() {
+  const fold = useFold();
   const { state, reload, retry } = useRemote(loadDocker);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -285,7 +296,7 @@ function DockerSection() {
   };
   const report: DockerReport | null = state.status === 'ready' ? state.value : null;
   return (
-    <Section title="Docker">
+    <Section title="Docker" collapsible={fold}>
       {state.status === 'loading' && <p className="py-2.5 text-meta text-fg-faint">Asking Docker…</p>}
       {state.status === 'error' && <InlineError title="Couldn't ask Docker" message={state.message} onRetry={retry} />}
       {report && !report.available && <p className="py-2.5 text-meta text-fg-muted">{report.reason}</p>}
