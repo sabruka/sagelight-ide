@@ -50,6 +50,10 @@ export const JIRA_KEY = /^[A-Z][A-Z0-9_]*-\d+$/;
 export type JiraMetadata = {
   key: string;
   status: string;
+  /** Jira's category for the status, whatever the board calls it; null when unknown. */
+  statusCategory: 'to-do' | 'in-progress' | 'done' | null;
+  /** The ticket's Flagged field is set. */
+  flagged: boolean;
   priority: string | null;
   sprint: string | null;
   /** `YYYY-MM-DD` */
