@@ -68,6 +68,25 @@ if (!process.env.SAGELIGHT_REAL_PATH) {
   process.env.SAGELIGHT_CLAUDE ??= 'off';
   // Copy Review Request Message and Mark Ready copy to this file, never to the owner's clipboard.
   process.env.SAGELIGHT_FAKE_CLIPBOARD ??= join(sandbox, 'clipboard.json');
+  // Workspace Maintenance lists and clears this folder, never the owner's Claude temp folder.
+  process.env.SAGELIGHT_CLAUDE_TMP ??= join(sandbox, 'claude-tmp');
+  // `docker system df` answers from SAGELIGHT_FAKE_DOCKER_DF, else Docker is not running; `docker image prune` frees
+  // nothing real. With SAGELIGHT_FAKE_DOCKER_LOG set, each call appends its argv to that file.
+  writeFileSync(
+    join(bin, 'docker'),
+    [
+      '#!/bin/sh',
+      'if [ -n "$SAGELIGHT_FAKE_DOCKER_LOG" ]; then echo "$*" >> "$SAGELIGHT_FAKE_DOCKER_LOG"; fi',
+      'case "$1" in',
+      '  system) if [ -n "$SAGELIGHT_FAKE_DOCKER_DF" ]; then exec cat "$SAGELIGHT_FAKE_DOCKER_DF"; fi',
+      '    echo "Cannot connect to the Docker daemon (fake)." >&2; exit 1;;',
+      '  image) echo "Total reclaimed space: 1.5GB"; exit 0;;',
+      'esac',
+      'exit 1',
+      '',
+    ].join('\n'),
+    { mode: 0o755 },
+  );
   // Close Ticket as Won't Do records here instead of writing to Jira.
   process.env.SAGELIGHT_FAKE_JIRA_WRITES ??= join(sandbox, 'jira-writes.jsonl');
   for (const key of Object.keys(process.env)) if (/^(CLAUDECODE|CLAUDE_CODE_.*)$/.test(key)) delete process.env[key];

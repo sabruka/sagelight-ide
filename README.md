@@ -153,6 +153,24 @@ move it to the Won't Do status. That run may do nothing else: no other ticket, n
 leaves Intake once Jira confirms. **Select Path** in Start's folder confirm opens the folder picker at the folder Claude
 suggested.
 
+## Workspace Maintenance
+
+The **Workspace Maintenance** tab, next to Intake, shows what Claude leaves on disk, and clears the old parts:
+
+1. **Claude worktrees**: the git worktrees Claude made in your repo folders (Settings → Start), with each one's branch,
+   when it was last used and its size, and the total. A worktree counts as Claude's when it lives under
+   `.claude/worktrees`, `.worktrees`, Claude's temp folder or `~/.claude`, or sits on a `worktree-agent-` or `claude/`
+   branch; a sibling folder like `~/git/web-feature` on an ordinary branch is yours and isn't listed. Pick a number of
+   days and **Clear worktrees older than N days**: after you confirm, Sagelight runs `git worktree remove` (never
+   `--force`), so git keeps any worktree with changes and says why, and every branch stays. Worktrees whose folder is
+   already gone are pruned.
+2. **Claude temp files**: each session's folder in Claude Code's temp folder (`/private/tmp/claude-<uid>` on macOS),
+   oldest first, with sizes. **Clear files older than N days** deletes the ones untouched for that long; a running
+   session writes as it goes, so it is never that old.
+3. **Docker**: `docker system df`, and **Remove unused images** (`docker image prune --all --force`) after a confirm.
+
+Your Claude transcripts in `~/.claude/projects` are never touched.
+
 ## Pets
 
 Pick a VPet in **Settings → Appearance → Pet** and it plays in the window's top-right corner, as tall as the top bar and the page header together, switching to a new action every
