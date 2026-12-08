@@ -263,6 +263,8 @@ function Intake({ snapshot, focus, collapsed, navigate }: IntakeProps) {
         sagelight.launches.discard(plan.token).catch(() => {});
       } else if (choice === 'yes') {
         void run(entry, () => launched(sagelight.launches.launch(plan.token)));
+      } else if (typeof choice === 'object') {
+        void run(entry, () => launched(sagelight.launches.createProject({ token: plan.token, name: choice.create })));
       } else {
         void run(entry, () => launched(sagelight.launches.launchElsewhere(plan.token)));
       }

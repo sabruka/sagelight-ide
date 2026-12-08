@@ -329,6 +329,19 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
           />
         </Field>
         <Field
+          label="Multi-repo folder"
+          description="When an item needs several repos, Start opens Claude in a folder here that links them all, or offers to create one."
+        >
+          <TextField
+            key={settings.multiRepoFolder}
+            label="Multi-repo folder"
+            value={settings.multiRepoFolder}
+            placeholder="~/git/multirepo_projects"
+            onCommit={(multiRepoFolder) => void update('start', { multiRepoFolder })}
+            className="w-72 font-mono"
+          />
+        </Field>
+        <Field
           label="Saved folders"
           description="A GitHub repo or Jira project key, and a folder you picked for it. Select Path adds one; Claude reads them as hints."
         >
