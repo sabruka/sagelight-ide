@@ -198,8 +198,8 @@ test('Enter, then Yes, opens a Herdr Space in the folder that runs the pick-up s
   expect(space).toMatchObject({ name: 'PLAT-482', folder: platform, focus: true });
   // The sandbox's fake claude is first on PATH, so the Space runs it by its full path.
   expect(space.argv[0]).toMatch(/\/claude$/);
-  expect(space.argv[1]).toMatch(/^--disallowedTools=Bash\(git commit:\*\),Bash\(git push:\*\)/);
-  expect(space.argv.slice(2)).toEqual(['--', '/personal_scripts:pick-up-ticket PLAT-482']);
+  // Sagelight blocks no tools: the owner's own Claude settings decide what the session may run.
+  expect(space.argv.slice(1)).toEqual(['--', '/personal_scripts:pick-up-ticket PLAT-482']);
 });
 
 test('Start on the Slack message finds no folder; Select Path opens Claude on a brief in the picked folder', async () => {
@@ -273,7 +273,7 @@ test('with iTerm picked in Settings, QA on a ticket In QA opens an iTerm tab tha
   const script = /^cd '(.+)' && \/bin\/sh '(.+)'$/.exec(typed);
   expect(script?.[1]).toBe(platform);
   const text = readFileSync(script?.[2] ?? '', 'utf8');
-  expect(text).toContain("'--disallowedTools=Bash(git commit:*)");
+  expect(text).not.toContain('--disallowedTools');
   expect(text).toContain(
     "'QA PLAT-490 using the description as a guide on what needs to be satisfied. Prioritize production if possible. Let me know if you need credentials.'",
   );
