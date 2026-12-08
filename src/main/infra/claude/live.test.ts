@@ -98,15 +98,20 @@ describe.skipIf(process.env.SAGELIGHT_LIVE !== '1')('live Claude run', () => {
     found.push(...items);
   });
 
-  it('Review-request scout', { timeout: 300_000 }, async () => {
+  it('Review-request scout over the PRs GitHub has for the owner', { timeout: 300_000 }, async () => {
+    const prUrls = (await new GhSource().fetch(signal))
+      .filter((item) => item.kind === 'github-pr')
+      .map((item) => item.url);
     const before = usage.length;
     const recorded: Array<{ url: string; at: string }> = [];
     const log = { record: (requests: readonly { url: string; at: string }[]) => recorded.push(...requests) };
-    await new ClaudeReviewRequestScan(deps, { record: (requests) => void log.record(requests) }).run(signal);
+    await new ClaudeReviewRequestScan(deps, { record: (requests) => void log.record(requests) }).run(signal, prUrls);
     const runs = usage.slice(before);
     const cost = runs.reduce((sum, u) => sum + u.costUsd, 0);
     const turns = runs.map((u) => `${u.turns} turns`).join(', ');
-    print(`review requests in #${settings.get().reviewChannel}: ${recorded.length}, ${turns}, $${cost.toFixed(2)}`);
+    print(
+      `review requests in #${settings.get().reviewChannel} for ${prUrls.length} PRs: ${recorded.length}, ${turns}, $${cost.toFixed(2)}`,
+    );
     for (const { url, at } of recorded) print(`  ${url.replace('https://github.com/', '')} at ${at}`);
   });
 

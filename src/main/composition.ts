@@ -17,7 +17,7 @@ import { FsAgentCatalog } from './infra/agents/fs-agent-catalog';
 import { join } from 'node:path';
 import { IPC } from '@shared/ipc';
 import { HeuristicPrioritizer } from './domain/heuristic';
-import { IntakeService } from './domain/intake-service';
+import { IntakeService, intervalTimers } from './domain/intake-service';
 import { broadcast } from './ipc/broadcast';
 import { registerIntakeIpc } from './ipc/intake';
 import { ClaudeAlertSource } from './infra/claude/claude-alert-source';
@@ -26,6 +26,7 @@ import { ClaudePrioritizer } from './infra/claude/claude-prioritizer';
 import { ClaudeSlackSource } from './infra/claude/claude-slack-source';
 import { ClaudeReviewRequestScan } from './infra/claude/claude-review-requests';
 import { withReviewRequests } from './domain/review-requests';
+import { ReviewRequestWatcher } from './domain/review-request-watcher';
 import { SqliteReviewRequestLog } from './infra/sqlite/sqlite-review-request-log';
 import { claudeOff, SdkClaudeRunner } from './infra/claude/sdk-claude-runner';
 import { GhPullRequestActions } from './infra/github/gh-pull-request-actions';
@@ -128,9 +129,8 @@ export function compose(): Composition {
         : []),
       { source: new ClaudeAlertSource(claude), cost: 'claude' },
     ],
-    claudeJobs: [
-      { name: 'review channel', run: (signal) => new ClaudeReviewRequestScan(claude, reviewRequests).run(signal) },
-    ],
+    // A full refresh reads the review channel too; the watcher below also reads it on its own clock.
+    claudeJobs: [{ name: 'review channel', run: (): Promise<void> => reviewWatcher.runNow() }],
     prioritizer: new ClaudePrioritizer(claude),
     fallback: new HeuristicPrioritizer(clock),
     repository: new SqliteIntakeRepository(db),
@@ -155,6 +155,21 @@ export function compose(): Composition {
   );
   disposers.push(() => intake.dispose());
   intake.start();
+  const reviewScan = new ClaudeReviewRequestScan(claude, reviewRequests);
+  const reviewWatcher: ReviewRequestWatcher = new ReviewRequestWatcher({
+    scan: (signal, prUrls) => reviewScan.run(signal, prUrls),
+    prUrls: () =>
+      intake
+        .snapshot()
+        .entries.filter((entry) => entry.item.kind === 'github-pr' && entry.visibility.state === 'active')
+        .map((entry) => entry.item.url),
+    timers: intervalTimers,
+    changed: () => broadcast(IPC.intake.snapshot, withRequests(intake.snapshot())),
+    failed: (message) => console.error(`[review channel] ${message}`),
+  });
+  // e2e runs keep Claude off, so the watcher would only fail.
+  if (process.env.SAGELIGHT_CLAUDE !== 'off') reviewWatcher.start();
+  disposers.push(() => reviewWatcher.dispose());
   const itemLookup: ItemLookup = intake;
   registerIntakeIpc({
     intake: {
