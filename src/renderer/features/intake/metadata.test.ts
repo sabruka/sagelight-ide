@@ -29,6 +29,30 @@ describe('metadataHighlights', () => {
     expect(texts({ due: 'next sprint' })).toEqual(['due next sprint:neutral']);
   });
 
+  it('flags an open PR nobody has approved as Needs approval, after CI, and a draft as DRAFT before both', () => {
+    expect(texts({ ci: 'pending', approvals: 0, reviewDecision: 'review-required', draft: false })).toEqual([
+      'CI running:warn',
+      'Needs approval:bad',
+    ]);
+    expect(texts({ ci: 'passing', approvals: 0, reviewDecision: null, draft: true })).toEqual([
+      'DRAFT:neutral',
+      'CI passing:good',
+      'Needs approval:bad',
+    ]);
+  });
+
+  it('draws DRAFT as a grey badge, not plain text', () => {
+    const draft = metadataHighlights({ approvals: 1, reviewDecision: 'approved', draft: true }, now);
+    expect(draft).toEqual([{ key: 'draft', text: 'DRAFT', tone: 'neutral', badge: true }]);
+  });
+
+  it('says nothing about approval on an approved PR, or on items that are not PRs', () => {
+    expect(texts({ ci: 'passing', approvals: 1, reviewDecision: 'approved', draft: false })).toEqual([
+      'CI passing:good',
+    ]);
+    expect(texts({ status: 'In Progress' })).toEqual(['In Progress:neutral']);
+  });
+
   it('skips empty and non-text values', () => {
     expect(texts({ status: '  ', priority: null, channel: false })).toEqual([]);
   });

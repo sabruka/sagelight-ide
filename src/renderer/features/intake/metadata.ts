@@ -58,6 +58,8 @@ export interface Highlight {
   key: string;
   text: string;
   tone: Tone;
+  /** A neutral fact drawn as a grey badge, like DRAFT, instead of plain text. */
+  badge?: true;
 }
 
 const text = (value: MetadataValue | undefined): string | null =>
@@ -90,8 +92,14 @@ export function metadataHighlights(metadata: Metadata, now: Date): Highlight[] {
   if (severity) highlights.push({ key: 'severity', text: severity, tone: 'neutral' });
   const due = text(metadata.due);
   if (due) highlights.push({ key: 'due', ...dueHighlight(due, now) });
+  // PR metadata always carries `approvals`; nothing else does.
+  const isPr = typeof metadata.approvals === 'number';
+  if (isPr && metadata.draft === true) highlights.push({ key: 'draft', text: 'DRAFT', tone: 'neutral', badge: true });
   const ci = readCi(metadata);
   if (ci) highlights.push({ key: 'ci', ...CI_HIGHLIGHT[ci] });
+  if (isPr && metadata.approvals === 0 && metadata.reviewDecision !== 'approved') {
+    highlights.push({ key: 'approval', text: 'Needs approval', tone: 'bad' });
+  }
   const channel = text(metadata.channel);
   if (channel) highlights.push({ key: 'channel', text: channel, tone: 'neutral' });
   return highlights;
