@@ -60,6 +60,13 @@ test('an approved PR names its approvers, and its expanded row lists them', asyn
 });
 
 /** A row's primary button, and the + joined to it. */
+test('a green light marks the PRs you wrote or are asked to review, and no issue', async () => {
+  const light = (title: string) => row(title).getByRole('img', { name: "You're working on this" });
+  await expect(light('Cache feature flags per request')).toBeVisible();
+  await expect(light('Add retry budget to the invoice exporter')).toBeVisible();
+  await expect(light('Exporter drops rows with unicode names')).toHaveCount(0);
+});
+
 const primaryOf = (name: string) =>
   row(name).getByRole('group', { name: 'Primary action' }).getByRole('button').first();
 const plusOf = (name: string) => row(name).getByRole('button', { name: 'More actions' });

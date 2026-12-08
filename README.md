@@ -57,6 +57,12 @@ above the focus groups, surest first.
 **Settings → Slack → Slack confidence threshold** (default 50) hides Slack messages at or under it. The scout reports
 everything it scores 25 or more, so lowering the threshold shows more without a new refresh.
 
+## What you're working on
+
+A green light left of a row's rank marks what you're actively working on: a Jira ticket assigned to you that has started
+and isn't done (In Progress, In Review, QA…), a PR you wrote or are asked to review, and anything with a Claude session
+still open from Start or QA.
+
 ## Related tickets and PRs
 
 A Jira ticket and the PRs whose title or branch names its key (`PLAT-482 Fix login`, `plat-482-fix-login`) share a

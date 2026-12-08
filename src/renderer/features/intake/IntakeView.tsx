@@ -26,6 +26,7 @@ import {
   shownGroups,
   showsGroupHeaders,
   slackHidden,
+  workingOn,
   type ShownGroup,
   type SlackView,
 } from './focus';
@@ -454,6 +455,7 @@ function Intake({ snapshot, focus, collapsed, slack, navigate }: IntakeProps) {
                       planning={planningId === id}
                       outline={sets.get(id) ?? null}
                       outlineEdge={setEdge(group.entries, index, sets)}
+                      working={workingOn(entry, sessions)}
                       primary={primaryOf(entry)}
                       actions={actions}
                     />

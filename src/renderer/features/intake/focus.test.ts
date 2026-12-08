@@ -5,6 +5,7 @@ import {
   focusGroups,
   isPinned,
   slackHidden,
+  workingOn,
   PINNED_CERTAINTY,
   shownEntries,
   shownGroups,
@@ -264,5 +265,34 @@ describe('slackHidden', () => {
     expect(slackHidden(testEntry('slack', 'C1/99', { metadata: { certainty: 99 } }), off)).toBe(true);
     expect(slackHidden(dm, off)).toBe(true);
     expect(slackHidden(testEntry('jira', 'PLAT-9'), off)).toBe(false);
+  });
+});
+
+describe('workingOn', () => {
+  const ticket = (status: string, assignment = 'assigned') =>
+    testEntry('jira', `PLAT-${status}`, { metadata: { status, assignment } });
+  const pr = (role: string) => testEntry('github-pr', `acme/web#${role}`, { metadata: { role } });
+
+  it('lights your Jira tickets once work has started, until they are done', () => {
+    expect(workingOn(ticket('In Progress'), {})).toBe(true);
+    expect(workingOn(ticket('In Review'), {})).toBe(true);
+    expect(workingOn(ticket('QA'), {})).toBe(true);
+    expect(workingOn(ticket('To Do'), {})).toBe(false);
+    expect(workingOn(ticket('Done'), {})).toBe(false);
+    expect(workingOn(ticket('In Progress', 'unassigned'), {})).toBe(false);
+    // Stored before Jira items carried an assignment: Intake lists only the owner's tickets once work starts.
+    expect(workingOn(testEntry('jira', 'PLAT-1', { metadata: { status: 'In Progress' } }), {})).toBe(true);
+  });
+
+  it('lights PRs you wrote or are asked to review', () => {
+    expect(workingOn(pr('author'), {})).toBe(true);
+    expect(workingOn(pr('review-requested'), {})).toBe(true);
+  });
+
+  it('lights anything with a Claude session still open, and nothing else', () => {
+    const alert = testEntry('alert', 'datadog-monitor:1');
+    expect(workingOn(alert, {})).toBe(false);
+    expect(workingOn(alert, { [alert.item.id]: ['pick-up'] })).toBe(true);
+    expect(workingOn(ticket('To Do'), { [ticket('To Do').item.id]: [] })).toBe(false);
   });
 });
