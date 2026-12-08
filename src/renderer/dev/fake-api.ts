@@ -8,6 +8,7 @@ import type {
   IntakeItem,
   IntakeSnapshot,
   IsoDate,
+  OwnerPin,
   ItemId,
   ItemVisibility,
   LaunchPlan,
@@ -64,6 +65,7 @@ interface Row {
   visibility: ItemVisibility;
   changedSincePark: boolean;
   addedAt: IsoDate | null;
+  pin?: OwnerPin;
 }
 
 const toRow = (entry: SeedEntry): Row => ({
@@ -111,7 +113,7 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
     return {
       ...status,
       entries: ordered.map((id, index) => {
-        const { item, ranking, visibility, changedSincePark, addedAt } = row(id);
+        const { item, ranking, visibility, changedSincePark, addedAt, pin } = row(id);
         const active = feedback.filter((entry) => entry.itemId === id && entry.active);
         return {
           item,
@@ -120,6 +122,7 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
           feedback: active,
           changedSincePark,
           addedAt,
+          ...(pin && { pin }),
         };
       }),
     };
@@ -262,6 +265,11 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
           if (row(id).addedAt === null) return;
           rows.delete(id);
           order = order.filter((other) => other !== id);
+        }),
+      setPinned: ({ itemId, pinned }) =>
+        act(() => {
+          update(itemId, { pin: { pinned, at: new Date().toISOString() as IsoDate } });
+          publish();
         }),
     },
     feedback: {

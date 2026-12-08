@@ -11,6 +11,7 @@ import { SqliteFeedbackStore } from './sqlite-feedback-store';
 import { SqliteIntakeRepository } from './sqlite-intake-repository';
 import { SqliteItemStateStore } from './sqlite-item-state-store';
 import { SqliteReviewRequestLog } from './sqlite-review-request-log';
+import { SqlitePinStore } from './sqlite-pin-store';
 
 let dir: string;
 let path: string;
@@ -58,7 +59,7 @@ describe('database', () => {
 
     const reopened = db();
 
-    expect(reopened.pragma('user_version', { simple: true })).toBe(3);
+    expect(reopened.pragma('user_version', { simple: true })).toBe(4);
     expect(new SqliteIntakeRepository(reopened).loadLatestRefresh()?.items).toHaveLength(2);
   });
 });
@@ -248,6 +249,24 @@ describe('SqliteReviewRequestLog', () => {
       new Map([
         [web, '2026-12-07T09:00:00.000Z'],
         [api, '2026-12-07T12:00:00.000Z'],
+      ]),
+    );
+  });
+});
+
+describe('SqlitePinStore', () => {
+  const web = 'github-pr:acme/web#7' as ItemId;
+  const ticket = 'jira:PLAT-1' as ItemId;
+
+  it("keeps the owner's latest pin or unpin per item, across reopening", () => {
+    new SqlitePinStore(db()).set(web, true, iso('2026-12-07T09:00:00Z'));
+    new SqlitePinStore(db()).set(ticket, true, iso('2026-12-07T10:00:00Z'));
+    new SqlitePinStore(db()).set(ticket, false, iso('2026-12-07T11:00:00Z'));
+
+    expect(new SqlitePinStore(db()).all()).toEqual(
+      new Map([
+        [web, { pinned: true, at: '2026-12-07T09:00:00.000Z' }],
+        [ticket, { pinned: false, at: '2026-12-07T11:00:00.000Z' }],
       ]),
     );
   });

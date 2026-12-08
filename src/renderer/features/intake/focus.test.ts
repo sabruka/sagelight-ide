@@ -243,6 +243,29 @@ describe('the Pinned group', () => {
       ['rest', ids(ticket)],
     ]);
   });
+
+  const pinned = (entry: IntakeEntry, on: boolean, at: string): IntakeEntry => ({
+    ...entry,
+    pin: { pinned: on, at: at as IsoDate },
+  });
+
+  it('pins any row the owner pins, and unpins what they unpin, an added item or a sure Slack ask included', () => {
+    expect(isPinned(pinned(testEntry('alert', 'dd:1'), true, '2026-12-03T10:00:00.000Z'))).toBe(true);
+    expect(isPinned(pinned(sure, false, '2026-12-03T10:00:00.000Z'))).toBe(false);
+    const added = { ...testEntry('jira', 'PLAT-30'), addedAt: '2026-12-01T10:00:00.000Z' as IsoDate };
+    expect(isPinned(pinned(added, false, '2026-12-03T10:00:00.000Z'))).toBe(false);
+  });
+
+  it("orders the owner's pins with what they added, newest first, above the surest Slack message", () => {
+    const added = { ...testEntry('jira', 'PLAT-31'), addedAt: '2026-12-02T10:00:00.000Z' as IsoDate };
+    const early = pinned(testEntry('alert', 'dd:2'), true, '2026-12-01T10:00:00.000Z');
+    const late = pinned(testEntry('github-pr', 'web#9'), true, '2026-12-03T10:00:00.000Z');
+
+    expect(shape(focusGroups([sure, early, ticket, added, late], []))).toEqual([
+      ['pinned', ids(late, added, early, sure)],
+      ['rest', ids(ticket)],
+    ]);
+  });
 });
 
 describe('slackHidden', () => {

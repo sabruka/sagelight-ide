@@ -92,3 +92,43 @@ test('Slack messages stay hidden, even one Claude is 95% sure of, while one the 
   await expect(page.getByRole('list', { name: 'Sources' }).getByText('Slack', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('radio', { name: 'Slack' })).toHaveCount(0);
 });
+
+/** The rows under the Pinned header, top to bottom. */
+const pinnedRows = async () => {
+  const rows = await listed();
+  const start = rows.indexOf('# Pinned');
+  if (start === -1) return [];
+  const end = rows.findIndex((row, index) => index > start && row?.startsWith('# '));
+  return rows.slice(start + 1, end === -1 ? undefined : end);
+};
+const pinOf = (title: string) =>
+  page.evaluate(
+    (name) =>
+      window.sagelight.intake.getSnapshot().then((s) => s.entries.find((e) => e.item.title === name)?.pin?.pinned),
+    title,
+  );
+
+test('Pin puts any row under Pinned, newest pin first, and its button turns to Unpin', async () => {
+  const ticket = page.getByRole('listitem', { name: TICKET });
+  await ticket.click();
+  await ticket.getByRole('button', { name: 'Pin' }).click();
+
+  await expect.poll(pinnedRows).toEqual([TICKET, ADDED]);
+  await expect(ticket.getByRole('button', { name: 'Unpin' })).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => pinOf(TICKET)).toBe(true);
+});
+
+test('Shift-P unpins the selected row, even one the owner added, and Unpin takes a pinned row back out', async () => {
+  await page.getByRole('listitem', { name: ADDED }).click();
+  await page.keyboard.press('Shift+P');
+  await expect.poll(pinnedRows).toEqual([TICKET]);
+  await expect.poll(() => pinOf(ADDED)).toBe(false);
+
+  const ticket = page.getByRole('listitem', { name: TICKET });
+  await ticket.click();
+  await ticket.getByRole('button', { name: 'Unpin' }).click();
+  await expect.poll(pinnedRows).toEqual([]);
+  const added = page.getByRole('listitem', { name: ADDED });
+  await added.click();
+  await expect(added.getByRole('button', { name: 'Pin' })).toHaveAttribute('aria-pressed', 'false');
+});

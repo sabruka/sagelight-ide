@@ -28,6 +28,8 @@ import { ClaudeReviewRequestScan } from './infra/claude/claude-review-requests';
 import { withReviewRequests } from './domain/review-requests';
 import { ReviewRequestWatcher } from './domain/review-request-watcher';
 import { SqliteReviewRequestLog } from './infra/sqlite/sqlite-review-request-log';
+import { SqlitePinStore } from './infra/sqlite/sqlite-pin-store';
+import { withPins } from './domain/pins';
 import { claudeOff, SdkClaudeRunner } from './infra/claude/sdk-claude-runner';
 import { GhPullRequestActions } from './infra/github/gh-pull-request-actions';
 import { GhSource } from './infra/github/gh-source';
@@ -54,7 +56,7 @@ import { AssistantDesk } from './ipc/assistant-desk';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { SLACK_SHOWN, type IntakeSnapshot, type LaunchToken } from '@shared/domain';
+import { SLACK_SHOWN, type IntakeSnapshot, type IsoDate, type LaunchToken } from '@shared/domain';
 import { ClaudeLaunchAdvisor } from './infra/claude/claude-launch-advisor';
 import { JsonLaunchRecords } from './infra/launch/launch-records';
 import { LaunchService } from './infra/launch/launch-service';
@@ -114,7 +116,10 @@ export function compose(): Composition {
   const claude = { runner, catalog: agentCatalog, settings, clock };
   // When the review channel last asked for review of each PR; joined onto PR rows as each snapshot goes out.
   const reviewRequests = new SqliteReviewRequestLog(db);
-  const withRequests = (snapshot: IntakeSnapshot) => withReviewRequests(snapshot, reviewRequests.latest());
+  // The owner's pins and unpins, joined the same way.
+  const pins = new SqlitePinStore(db);
+  const withRequests = (snapshot: IntakeSnapshot) =>
+    withPins(withReviewRequests(snapshot, reviewRequests.latest()), pins.all());
   const intake = new IntakeService({
     sources: [
       { source: new GhSource({ ignoredReviewers: () => settings.get().ignoredReviewers }), cost: 'free' },
@@ -177,6 +182,10 @@ export function compose(): Composition {
       refresh: (kind) => intake.refresh(kind),
       get: (id) => intake.get(id),
       removeAdded: (id) => intake.removeAdded(id),
+      setPinned: (id, pinned) => {
+        pins.set(id, pinned, clock.now().toISOString() as IsoDate);
+        broadcast(IPC.intake.snapshot, withRequests(intake.snapshot()));
+      },
     },
   });
 
