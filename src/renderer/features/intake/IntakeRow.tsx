@@ -1,3 +1,4 @@
+import type { SetEdge } from './related';
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { BumpDirection, IntakeEntry, IntakeItem, ItemId, LaunchPlan, LaunchPurpose } from '@shared/domain';
 import { Badge } from '../../ui/Badge';
@@ -89,13 +90,29 @@ interface IntakeRowProps {
   planning: boolean;
   /** The related set it belongs to (a ticket and the PRs naming its key), or null. */
   outline: number | null;
+  /** Where the row sits among its set's neighbouring rows, so one outline wraps them all. */
+  outlineEdge: SetEdge | null;
   /** Merge, Mark Ready for Review, Resume, QA or Start; null when the row has none. */
   primary: PrimaryAction | null;
   actions: RowActions;
 }
 
 export function IntakeRow(props: IntakeRowProps) {
-  const { entry, selected, hovered, expanded, panel, busy, notice, now, planning, outline, primary, actions } = props;
+  const {
+    entry,
+    selected,
+    hovered,
+    expanded,
+    panel,
+    busy,
+    notice,
+    now,
+    planning,
+    outline,
+    outlineEdge,
+    primary,
+    actions,
+  } = props;
   const { item, ranking, visibility, changedSincePark } = entry;
   const kind = KIND_PRESENTATION[item.kind];
   const hidden = isHidden(entry);
@@ -121,6 +138,7 @@ export function IntakeRow(props: IntakeRowProps) {
       aria-label={item.title}
       data-set={outline ?? undefined}
       data-set-color={outline === null ? undefined : outline % SET_COLORS}
+      data-set-edge={outlineEdge ?? undefined}
       onClick={() => actions.select(item.id)}
       // Pointer state, not CSS :hover, which stray mouse events far outside the window clear (IntakeView, `stray`).
       onPointerEnter={() => actions.hover(item.id)}

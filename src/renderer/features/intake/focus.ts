@@ -53,14 +53,21 @@ const certaintyOf = ({ item }: IntakeEntry): number | null =>
 export const isPinned = (entry: IntakeEntry): boolean =>
   addedAt(entry) !== null || (certaintyOf(entry) ?? 0) >= PINNED_CERTAINTY;
 
+/** Settings → Slack, as Intake applies it. */
+export interface SlackView {
+  show: boolean;
+  threshold: number;
+}
+
 /**
- * A Slack message the scout scored at or under the owner's threshold. One stored without a score, or one the owner
- * added, always shows.
+ * A Slack message Intake hides: every one while Slack is off, else one the scout scored at or under the owner's
+ * threshold. One stored without a score shows while Slack is on; one the owner added always shows.
  */
-export const belowThreshold = (entry: IntakeEntry, threshold: number): boolean => {
-  if (addedAt(entry) !== null) return false;
+export const slackHidden = (entry: IntakeEntry, slack: SlackView): boolean => {
+  if (entry.item.kind !== 'slack' || addedAt(entry) !== null) return false;
+  if (!slack.show) return true;
   const certainty = certaintyOf(entry);
-  return certainty !== null && certainty <= threshold;
+  return certainty !== null && certainty <= slack.threshold;
 };
 
 /** Added items first, newest first; then the surest; then the newest. */

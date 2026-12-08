@@ -1,4 +1,4 @@
-import { SOURCE_IDS, type IntakeSnapshot, type SourceId } from '@shared/domain';
+import { SLACK_SHOWN, SOURCE_IDS, type IntakeSnapshot, type SourceId } from '@shared/domain';
 import type { ViewId } from '../../shell/navigation';
 import { Button } from '../../ui/Button';
 import { HoverCard } from '../../ui/HoverCard';
@@ -32,7 +32,7 @@ export function IntakeHeader(props: IntakeHeaderProps) {
     <>
       <PageHeader title="Intake" meta={activeCount}>
         <ul aria-label="Sources" className="flex items-center gap-1">
-          {SOURCE_IDS.map((id) => (
+          {SOURCE_IDS.filter((id) => SLACK_SHOWN || id !== 'slack').map((id) => (
             <SourceChip key={id} id={id} snapshot={snapshot} now={now} onSetup={() => navigate('settings')} />
           ))}
         </ul>

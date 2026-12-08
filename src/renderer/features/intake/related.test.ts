@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { IntakeEntry } from '@shared/domain';
-import { gatherGroups, relatedSets } from './related';
+import { gatherGroups, relatedSets, setEdge } from './related';
 import { testEntry } from './test-entries';
 
 const PROJECTS = new Set(['PLAT']);
@@ -74,5 +74,22 @@ describe('gatherGroups', () => {
     ];
     const gathered = gatherGroups(groups, relatedSets([t1, a], PROJECTS));
     expect(gathered.map((group) => [group.id, ids(group.entries)])).toEqual([['features', ['PLAT-1', 'web#1']]]);
+  });
+});
+
+describe('setEdge', () => {
+  const sets = new Map([
+    [t1.item.id, 0],
+    [a.item.id, 0],
+    [t2.item.id, 1],
+  ]);
+  const lone = ticket('PLAT-7');
+
+  it('outlines a run of set members once: top on the first, bottom on the last, sides between', () => {
+    const rows = [t1, a, ticket('PLAT-1b')];
+    const runs = [t1, a, lone, t2];
+    expect(runs.map((_, index) => setEdge(runs, index, sets))).toEqual(['first', 'last', null, 'only']);
+    const three = new Map([...sets, [rows[2]!.item.id, 0]]);
+    expect(rows.map((_, index) => setEdge(rows, index, three))).toEqual(['first', 'middle', 'last']);
   });
 });

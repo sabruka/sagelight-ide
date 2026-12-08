@@ -45,6 +45,10 @@ menu. **Stop** ends a question that runs long; one question runs at a time.
 
 ## Slack certainty and Pinned
 
+**Slack is off for now.** The scout marks nearly every message as needing you, so until that is fixed a refresh
+skips the Slack scan, and Intake hides Slack messages, the Slack chip and the Slack filter. Messages you add from the
+prompt bar still show. `SLACK_SHOWN` in `src/shared/domain.ts` turns it back on.
+
 The Slack scout scores each message by how sure it is the message needs you, 0–100, with a one-line reason: an
 unanswered DM or @mention scores 100; a question in a review channel you might know, about 60. Each Slack row shows the
 score as a badge (**95%**); hover it for the reason. Messages at 80% or more sit in **Pinned** at the top of Intake,
@@ -56,7 +60,7 @@ everything it scores 25 or more, so lowering the threshold shows more without a 
 ## Related tickets and PRs
 
 A Jira ticket and the PRs whose title or branch names its key (`PLAT-482 Fix login`, `plat-482-fix-login`) share a
-coloured outline and sit together in Intake, where the highest-ranked of them would be. They stay separate rows: a
+single coloured outline, drawn around the whole group, and sit together in Intake, where the highest-ranked of them would be. They stay separate rows: a
 ticket can have several PRs in several repos.
 
 ## Start: open Claude on an item

@@ -42,13 +42,13 @@ test.afterAll(async () => {
   rmSync(scratch, { recursive: true, force: true });
 });
 
-test('refresh reports GitHub ok, Jira and Slack as errors, and the app stays up', async () => {
+test('refresh reports GitHub ok and Jira as an error, skips Slack, and the app stays up', async () => {
   await page.evaluate(() => window.sagelight.intake.refresh());
   const s = await snapshot();
 
   expect(s.sources.github).toMatchObject({ state: 'ok' });
   expect(s.sources.jira).toMatchObject({ state: 'error' });
-  expect(s.sources.slack).toMatchObject({ state: 'error' });
+  expect(s.sources.slack).toMatchObject({ state: 'idle' });
   expect(s).toMatchObject({ refreshing: false, rankedBy: 'heuristic' });
   expect(s.rankingNotice).toContain('Claude ranking failed');
   expect(s.entries.map((e) => e.item.externalId).sort()).toEqual([

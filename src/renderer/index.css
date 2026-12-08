@@ -48,7 +48,9 @@
   --color-kind-issue: var(--kind-issue);
 }
 
-/* A row in a related set: an inset ring in its set's colour (IntakeRow sets data-set-color). */
+/* A related set: one outline in its set's colour around its neighbouring rows. IntakeRow sets data-set-color, and
+   data-set-edge says which edges of the outline the row draws: both sides always, the top on the first, the bottom on
+   the last. An overlay draws it, reaching over the row's bottom divider so the sides run unbroken. */
 [data-set-color='0'] {
   --set: var(--set-0);
 }
@@ -68,7 +70,28 @@
   --set: var(--set-5);
 }
 [data-set-color] {
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--set) 70%, transparent);
+  --set-line: color-mix(in srgb, var(--set) 70%, transparent);
+  --set-sides: inset 1.5px 0 0 0 var(--set-line), inset -1.5px 0 0 0 var(--set-line);
+}
+[data-set-color]::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 -1px;
+  pointer-events: none;
+  box-shadow: var(--set-sides);
+}
+[data-set-edge='only']::after {
+  box-shadow: inset 0 0 0 1.5px var(--set-line);
+}
+[data-set-edge='first']::after {
+  box-shadow:
+    var(--set-sides),
+    inset 0 1.5px 0 0 var(--set-line);
+}
+[data-set-edge='last']::after {
+  box-shadow:
+    var(--set-sides),
+    inset 0 -1.5px 0 0 var(--set-line);
 }
 
 /* Three text sizes, shared by every theme. */

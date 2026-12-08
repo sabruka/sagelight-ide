@@ -1,4 +1,4 @@
-import { ITEM_KINDS } from '@shared/domain';
+import { ITEM_KINDS, SLACK_SHOWN } from '@shared/domain';
 import { Segmented } from '../../ui/Segmented';
 import { ToggleChip } from '../../ui/ToggleChip';
 import { HORIZON_LABEL, KIND_PRESENTATION } from './presentation';
@@ -6,7 +6,10 @@ import type { IntakeFilters } from './selectors';
 
 const KIND_OPTIONS = [
   { value: 'all', label: 'All' },
-  ...ITEM_KINDS.map((kind) => ({ value: kind, label: KIND_PRESENTATION[kind].plural })),
+  ...ITEM_KINDS.filter((kind) => SLACK_SHOWN || kind !== 'slack').map((kind) => ({
+    value: kind,
+    label: KIND_PRESENTATION[kind].plural,
+  })),
 ] as const;
 
 const HORIZON_OPTIONS = [
