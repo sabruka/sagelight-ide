@@ -51,6 +51,28 @@ describe('heuristic ranking', () => {
     expect(assess(pr({ approvedBy: '', ci: null }), now).rationale).toBe('Approved');
   });
 
+  it('raises an approved PR with unanswered comments to a change request, naming who waits', () => {
+    const pr = makeItem('github-pr', 'acme/api#3', {
+      metadata: {
+        role: 'author',
+        draft: false,
+        reviewDecision: 'approved',
+        approvedBy: 'jo-lee',
+        ci: 'passing',
+        unanswered: 2,
+        unansweredFrom: 'wongbsn,emmafattori14',
+      },
+    });
+    const changes = makeItem('github-pr', 'acme/api#4', {
+      metadata: { role: 'author', draft: false, reviewDecision: 'changes-requested' },
+    });
+
+    expect(assess(pr, now)).toMatchObject({
+      score: assess(changes, now).score,
+      rationale: 'Approved (jo-lee), but 2 comments wait on you (wongbsn, emmafattori14)',
+    });
+  });
+
   it('lifts overdue Jira work above higher-priority work that is not due', () => {
     const overdue = makeItem('jira', 'PLAT-1', { metadata: { priority: 'Medium', due: '2026-12-04' } });
     const high = makeItem('jira', 'PLAT-2', { metadata: { priority: 'High' } });

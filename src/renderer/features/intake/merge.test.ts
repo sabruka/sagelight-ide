@@ -57,6 +57,20 @@ describe('mergeAvailability', () => {
     });
   });
 
+  it('blocks a PR with comments still waiting on its author, naming who left them', () => {
+    expect(
+      mergeAvailability(pr({ mergeState: 'clean', approvedBy: 'jo-lee', unanswered: 1, unansweredFrom: 'wongbsn' })),
+    ).toEqual({ blocked: '1 unanswered comment from wongbsn' });
+    expect(
+      mergeAvailability(
+        pr({ mergeState: 'clean', approvedBy: 'jo-lee', unanswered: 3, unansweredFrom: 'wongbsn,emmafattori14' }),
+      ),
+    ).toEqual({ blocked: '3 unanswered comments from wongbsn, emmafattori14' });
+    expect(mergeAvailability(pr({ mergeState: 'clean', unanswered: 0, unansweredFrom: '' }))).toEqual({
+      methods: ['squash', 'rebase'],
+    });
+  });
+
   it('offers the merge once someone else approved too, or when no ignored reviewer approved', () => {
     const merges = { methods: ['squash', 'rebase'] };
 

@@ -4,6 +4,7 @@ import { fingerprint } from '../../domain/fingerprint';
 import type { CiState, GithubIssueMetadata, GithubPrMetadata, ReviewDecision } from '../../domain/metadata';
 import { SourceNeedsSetupError, type ItemSource } from '../../domain/ports';
 import { ExecError, execFileText, type Exec } from './exec';
+import { commentsQuery, loginKey, parseComments, unansweredFrom } from './unanswered-comments';
 
 // One round trip for all three searches. `user-review-requested` leaves out team review requests, which are
 // usually CODEOWNERS fan-out rather than work waiting on the owner.
@@ -155,17 +156,31 @@ function base(node: PrNode | IssueNode, kind: 'github-pr' | 'github-issue', meta
   } satisfies IntakeItem;
 }
 
-/** `wott-pr-approver`, `Wott-PR-Approver` and `wott-pr-approver[bot]` name the same reviewer. */
-const reviewerKey = (login: string): string => login.toLowerCase().replace(/\[bot\]$/, '');
+const reviewerKey = loginKey;
 
-function pullRequest(node: PrNode, role: GithubPrMetadata['role'], ignored: ReadonlySet<string>): IntakeItem {
-  const rollup = node.commits.nodes[0]?.commit.statusCheckRollup;
+/** Approvers that count and ignored ones, and GitHub's decision without the ignored approvals. */
+function review(node: PrNode, ignored: ReadonlySet<string>) {
   const latest = approvers(node.latestOpinionatedReviews.nodes);
   const approvedBy = latest.filter((login) => !ignored.has(reviewerKey(login)));
   const ignoredApprovers = latest.filter((login) => ignored.has(reviewerKey(login)));
   const decision = node.reviewDecision ? REVIEW[node.reviewDecision]! : null;
   // GitHub counted the ignored approvals; without them, nobody has approved yet.
   const onlyIgnored = approvedBy.length === 0 && ignoredApprovers.length > 0;
+  return {
+    approvedBy,
+    ignoredApprovers,
+    decision: decision === 'approved' && onlyIgnored ? ('review-required' as const) : decision,
+  };
+}
+
+function pullRequest(
+  node: PrNode,
+  role: GithubPrMetadata['role'],
+  ignored: ReadonlySet<string>,
+  waiting: readonly string[] = [],
+): IntakeItem {
+  const rollup = node.commits.nodes[0]?.commit.statusCheckRollup;
+  const { approvedBy, ignoredApprovers, decision } = review(node, ignored);
   const { squashMergeAllowed, mergeCommitAllowed, rebaseMergeAllowed } = node.repository;
   const allowed: Record<MergeMethod, boolean> = {
     squash: squashMergeAllowed,
@@ -178,12 +193,14 @@ function pullRequest(node: PrNode, role: GithubPrMetadata['role'], ignored: Read
     role,
     author: node.author?.login ?? null,
     ci: rollup ? CI[rollup.state]! : null,
-    reviewDecision: decision === 'approved' && onlyIgnored ? 'review-required' : decision,
+    reviewDecision: decision,
     draft: node.isDraft,
     comments: node.comments.totalCount,
     approvedBy: approvedBy.join(','),
     approvals: approvedBy.length,
     ignoredApprovers: ignoredApprovers.join(','),
+    unanswered: waiting.length,
+    unansweredFrom: [...new Set(waiting)].join(','),
     mergeState: node.mergeStateStatus.toLowerCase(),
     mergeMethods: MERGE_METHODS.filter((method) => allowed[method]).join(','),
     baseRef: node.baseRefName,
@@ -241,11 +258,40 @@ export class GhSource implements ItemSource {
     // Search lags a merge by a while, but `state` is live: a PR merged a moment ago leaves on this refresh.
     const open = (n: PrNode | null): n is PrNode => n?.state === 'OPEN';
     const ignored = new Set(this.ignoredReviewers().map(reviewerKey));
+    const reviewing = data.reviewRequested.nodes.filter(open);
+    const authored = data.authored.nodes.filter(open);
+    const approved = [...reviewing, ...authored].filter((n) => review(n, ignored).decision === 'approved');
+    const waiting = await this.unanswered(approved, ignored, signal);
     const items = [
-      ...data.reviewRequested.nodes.filter(open).map((n) => pullRequest(n, 'review-requested', ignored)),
-      ...data.authored.nodes.filter(open).map((n) => pullRequest(n, 'author', ignored)),
+      ...reviewing.map((n) => pullRequest(n, 'review-requested', ignored, waiting.get(n.url))),
+      ...authored.map((n) => pullRequest(n, 'author', ignored, waiting.get(n.url))),
       ...data.assigned.nodes.flatMap((n) => (n ? [issue(n)] : [])),
     ];
     return [...new Map(items.map((item) => [item.id, item])).values()];
+  }
+
+  /** Who each approved PR waits on, by URL. Empty when GitHub cannot say: a PR then shows nothing unanswered. */
+  private async unanswered(
+    prs: readonly PrNode[],
+    ignored: ReadonlySet<string>,
+    signal: AbortSignal,
+  ): Promise<Map<string, string[]>> {
+    const unique = [...new Map(prs.map((pr) => [pr.url, pr])).values()];
+    if (unique.length === 0) return new Map();
+    const asked = unique.map((pr) => ({ repo: pr.repository.nameWithOwner, number: pr.number }));
+    try {
+      const { stdout } = await this.exec('gh', ['api', 'graphql', '-f', `query=${commentsQuery(asked)}`], { signal });
+      const answers = parseComments(stdout, unique.length);
+      return new Map(
+        unique.flatMap((pr, index) => {
+          const comments = answers[index];
+          return comments ? [[pr.url, unansweredFrom(comments, ignored)] as const] : [];
+        }),
+      );
+    } catch (error) {
+      if (signal.aborted) throw error;
+      console.warn('[github] could not read comments on approved PRs', error);
+      return new Map();
+    }
   }
 }
