@@ -15,7 +15,7 @@ export type DesktopCall =
   | { type: 'showWindow'; title: string }
   | { type: 'openExternal'; url: string }
   | { type: 'openPath'; path: string }
-  | { type: 'pickFolder'; title: string }
+  | { type: 'pickFolder'; title: string; startAt?: string }
   | { type: 'terminalApp'; file: string; args: readonly string[] };
 
 function record(call: DesktopCall): void {
@@ -41,14 +41,15 @@ export const desktop = {
     await shell.openPath(path);
   },
 
-  /** Null when the owner cancels. In background mode, returns SAGELIGHT_PICK_FOLDER (or null). */
-  async pickFolder(title: string, parent?: BrowserWindow): Promise<string | null> {
+  /** Opens at `startAt` when given. Null when the owner cancels. In background mode, returns SAGELIGHT_PICK_FOLDER (or null). */
+  async pickFolder(title: string, parent?: BrowserWindow, startAt?: string): Promise<string | null> {
     if (isBackground()) {
-      record({ type: 'pickFolder', title });
+      record({ type: 'pickFolder', title, ...(startAt && { startAt }) });
       return process.env.SAGELIGHT_PICK_FOLDER ?? null;
     }
     const options = {
       title,
+      ...(startAt && { defaultPath: startAt }),
       properties: ['openDirectory', 'createDirectory'] as Array<'openDirectory' | 'createDirectory'>,
     };
     const result = parent ? await dialog.showOpenDialog(parent, options) : await dialog.showOpenDialog(options);
