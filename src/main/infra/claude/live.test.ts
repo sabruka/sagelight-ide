@@ -21,6 +21,7 @@ import { ClaudeJiraSource } from './claude-jira-source';
 import { ClaudePrioritizer } from './claude-prioritizer';
 import { GhReviewLookup } from '../github/gh-review-lookup';
 import { ClaudeSlackSource } from './claude-slack-source';
+import { ClaudeReviewRequestScan } from './claude-review-requests';
 import { SdkClaudeRunner, type RunUsage } from './sdk-claude-runner';
 
 const AGENTS_DIR = join(import.meta.dirname, '..', '..', '..', '..', 'resources', 'agents');
@@ -95,6 +96,18 @@ describe.skipIf(process.env.SAGELIGHT_LIVE !== '1')('live Claude run', () => {
     }
     expectContractItems('slack', items);
     found.push(...items);
+  });
+
+  it('Review-request scout', { timeout: 300_000 }, async () => {
+    const before = usage.length;
+    const recorded: Array<{ url: string; at: string }> = [];
+    const log = { record: (requests: readonly { url: string; at: string }[]) => recorded.push(...requests) };
+    await new ClaudeReviewRequestScan(deps, { record: (requests) => void log.record(requests) }).run(signal);
+    const runs = usage.slice(before);
+    const cost = runs.reduce((sum, u) => sum + u.costUsd, 0);
+    const turns = runs.map((u) => `${u.turns} turns`).join(', ');
+    print(`review requests in #${settings.get().reviewChannel}: ${recorded.length}, ${turns}, $${cost.toFixed(2)}`);
+    for (const { url, at } of recorded) print(`  ${url.replace('https://github.com/', '')} at ${at}`);
   });
 
   it.skipIf(teams.length === 0)('Alert scout', { timeout: 300_000 }, async () => {
