@@ -306,7 +306,8 @@ export function ReadyConfirm({ pr, channel, ...rest }: ReadyConfirmProps) {
   );
 }
 
-export type LaunchChoice = 'yes' | 'select-path' | 'no';
+/** `create` makes the multi-repo project folder of that name and opens Claude there. */
+export type LaunchChoice = 'yes' | 'select-path' | 'no' | { create: string };
 
 interface LaunchConfirmProps {
   plan: LaunchPlan;
@@ -316,10 +317,13 @@ interface LaunchConfirmProps {
 
 /**
  * The folder check after Start or QA, under the row: "Open Claude in ~/git/web?" Yes opens it, Select Path
- * picks another folder and opens that, No drops it. Enter says yes, Escape says no.
+ * picks another folder and opens that, No drops it. Enter says yes, Escape says no. When the item needs several repos
+ * and no project folder links them yet, it offers to create one under a name the owner types; Enter creates it.
  */
 export function LaunchConfirm({ plan, busy, onChoose }: LaunchConfirmProps) {
   const app = TERMINAL_APP_LABEL[plan.app];
+  const creating = plan.folder === null && plan.project?.canCreate === true;
+  const [name, setName] = useState('');
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -329,8 +333,15 @@ export function LaunchConfirm({ plan, busy, onChoose }: LaunchConfirmProps) {
       event.preventDefault();
     }
   };
-  const question =
-    plan.folderLabel === null ? `No repo found for ${plan.title}.` : `Open Claude in ${plan.folderLabel}?`;
+  const question = creating
+    ? `${plan.why} Create one?`
+    : plan.folderLabel === null
+      ? `No repo found for ${plan.title}.`
+      : `Open Claude in ${plan.folderLabel}?`;
+  const create = (event: FormEvent) => {
+    event.preventDefault();
+    if (!busy && name.trim() !== '') onChoose({ create: name.trim() });
+  };
 
   return (
     <div
@@ -359,7 +370,7 @@ export function LaunchConfirm({ plan, busy, onChoose }: LaunchConfirmProps) {
         )}
         <Button
           icon="folder"
-          autoFocus={plan.folder === null}
+          autoFocus={plan.folder === null && !creating}
           disabled={busy}
           title={`Pick a folder and open Claude there in ${app}`}
           onClick={() => onChoose('select-path')}
@@ -370,7 +381,31 @@ export function LaunchConfirm({ plan, busy, onChoose }: LaunchConfirmProps) {
           No
         </Button>
       </div>
-      <span className="pl-5 text-micro text-fg-faint">{plan.why}</span>
+      {creating ? (
+        <form onSubmit={create} className="flex items-center gap-1.5 pl-5">
+          <input
+            autoFocus
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            aria-label="Project folder name"
+            placeholder="Project folder name"
+            spellCheck={false}
+            className="h-6 w-56 min-w-0 rounded bg-canvas px-2 text-meta text-fg-strong ring-1 ring-line outline-none placeholder:text-fg-faint focus:ring-accent-500"
+          />
+          <Button
+            type="submit"
+            variant="primary"
+            icon={busy ? 'refresh' : 'plus'}
+            spinning={busy}
+            disabled={name.trim() === ''}
+            title={`Create the folder, link ${plan.project?.needed.join(' and ') ?? 'the repos'} in it, and open Claude there in ${app}`}
+          >
+            {busy ? 'Creating…' : 'Create'}
+          </Button>
+        </form>
+      ) : (
+        <span className="pl-5 text-micro text-fg-faint">{plan.why}</span>
+      )}
     </div>
   );
 }

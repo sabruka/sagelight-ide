@@ -65,6 +65,13 @@ the app comes to the front on the new tab or Space.
    by default. QA runs the **QA prompt**, with `<TICKET>` replaced by the key. Start on a Slack message runs a prompt
    Claude writes from the message; when Claude can't, the message goes to Claude in a brief file instead.
 
+**Work across repos.** When a ticket's PRs in Intake (or Claude's pick) span two or more repos, Start opens Claude in a
+project folder under **Multi-repo folder** (default `~/git/multirepo_projects`) that links them all: a folder holding a
+symlink per repo, such as `orders/web -> ~/git/web`. The row asks **Open Claude in ~/git/multirepo_projects/orders?**
+When no folder links them yet, it reads **No project folder links acme/api and acme/web. Create one?**: type a name and
+press **Create** (or Enter) to make the folder, link each repo's local clone in it, and open Claude there. Sagelight
+writes nothing else into the folder, and never saves it to Saved folders.
+
 Sagelight blocks no tools in the sessions it opens: your own Claude settings decide what a session may run.
 
 **Resume** shows while the session is open, and switches to it. Intake checks every 10 seconds and whenever its window

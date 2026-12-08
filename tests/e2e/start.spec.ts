@@ -4,7 +4,16 @@
 // tab or Herdr Space opens. The sandbox's fake herdr-app answers `ls` from HERDR_LS.
 
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { item, seedIntake } from './seed';
@@ -17,8 +26,10 @@ const ALERT = 'High error rate on payments-api';
 const QA_TICKET = 'Check the new password rules on staging';
 const REVIEW_TICKET = 'Show the order total on the receipt';
 const LINKED_PR = 'Add the order total to the receipt';
+const MULTI_TICKET = 'Show parents their order history';
 
 let scratch: string;
+let home: string;
 let userData: string;
 let platform: string;
 let checkout: string;
@@ -51,6 +62,10 @@ function seedStartIntake(dbFile: string): void {
       baseRef: 'main',
       branch: 'plat-500-order-total',
     }),
+    // A ticket whose PRs span two repos: Start needs a multi-repo project folder.
+    item('jira', 'PLAT-510', MULTI_TICKET, 'PLAT'),
+    item('github-pr', 'acme/web#95', 'PLAT-510: order history page', 'acme/web', { repo: 'acme/web', number: 95 }),
+    item('github-pr', 'acme/api#41', 'PLAT-510: order history endpoint', 'acme/api', { repo: 'acme/api', number: 41 }),
   ];
   seedIntake(dbFile, items);
 }
@@ -88,7 +103,9 @@ test.beforeAll(async () => {
   platform = join(scratch, 'platform');
   checkout = join(scratch, 'checkout');
   herdrLs = join(scratch, 'herdr-ls.json');
-  for (const dir of [userData, platform, checkout]) mkdirSync(dir);
+  // Its own HOME, so the multi-repo test can put repos under ~/git without touching the shared sandbox.
+  home = join(scratch, 'home');
+  for (const dir of [userData, platform, checkout, home]) mkdirSync(dir);
   seedStartIntake(join(userData, 'sagelight.db'));
   // No refresh, so the seeded list stays as it is. PLAT has a saved folder; nothing else does.
   writeFileSync(
@@ -101,6 +118,7 @@ test.beforeAll(async () => {
     args: [root],
     env: {
       ...process.env,
+      HOME: home,
       SAGELIGHT_USER_DATA: userData,
       SAGELIGHT_PICK_FOLDER: checkout,
       SAGELIGHT_FAKE_HERDR_LS: herdrLs,
@@ -289,4 +307,54 @@ test('Merge PR on a ticket In Review merges its linked, approved PR after a conf
 
   await expect(row(REVIEW_TICKET).getByRole('status')).toHaveText('Merged acme/web#90.');
   await expect(row(REVIEW_TICKET)).toHaveAttribute('aria-current', 'true');
+});
+
+test('Start on a ticket whose PRs span two repos creates a project folder linking both, and finds it next time', async () => {
+  // Repos appear only now, so earlier tests still see none under ~/git.
+  for (const [name, origin] of [
+    ['web', 'acme/web'],
+    ['api', 'acme/api'],
+  ] as const) {
+    mkdirSync(join(home, 'git', name, '.git'), { recursive: true });
+    writeFileSync(
+      join(home, 'git', name, '.git', 'config'),
+      `[remote "origin"]\n\turl = git@github.com:${origin}.git\n`,
+    );
+  }
+  const projects = join(home, 'git', 'multirepo_projects');
+  mkdirSync(projects);
+
+  await row(MULTI_TICKET).click({ position: { x: 12, y: 10 } });
+  await row(MULTI_TICKET).getByRole('button', { name: 'Start', exact: true }).click();
+  await expect(confirm(MULTI_TICKET)).toContainText('No project folder links acme/api and acme/web. Create one?');
+  await expect(confirm(MULTI_TICKET).getByRole('button', { name: 'Select Path' })).toBeVisible();
+  await expect(confirm(MULTI_TICKET).getByRole('button', { name: 'No' })).toBeVisible();
+
+  // A bad name says why inline and keeps the field.
+  const name = confirm(MULTI_TICKET).getByRole('textbox', { name: 'Project folder name' });
+  await name.fill('orders/../x');
+  await confirm(MULTI_TICKET).getByRole('button', { name: 'Create' }).click();
+  await expect(row(MULTI_TICKET).getByRole('alert')).toBeVisible();
+  await expect(name).toHaveValue('orders/../x');
+  expect(existsSync(join(projects, 'orders'))).toBe(false);
+
+  await name.fill('orders');
+  await name.press('Enter');
+  // Herdr, or iTerm when the iTerm test ran first and left it picked.
+  await expect(row(MULTI_TICKET).getByRole('status')).toHaveText(
+    /^Opened PLAT-510 in (Herdr|iTerm), in ~\/git\/multirepo_projects\/orders\.$/,
+  );
+  expect(readlinkSync(join(projects, 'orders', 'web'))).toBe(join(home, 'git', 'web'));
+  expect(readlinkSync(join(projects, 'orders', 'api'))).toBe(join(home, 'git', 'api'));
+  expect(terminalAppCalls().some((call) => call.args.join(' ').includes(join(projects, 'orders')))).toBe(true);
+
+  await row(MULTI_TICKET).getByRole('button', { name: 'Start', exact: true }).click();
+  await expect(confirm(MULTI_TICKET)).toContainText('Open Claude in ~/git/multirepo_projects/orders?');
+  await expect(confirm(MULTI_TICKET)).toContainText('It links acme/api and acme/web.');
+  await confirm(MULTI_TICKET).getByRole('button', { name: 'No' }).click();
+
+  // Settings → Start names the folder project folders go in.
+  await page.getByRole('navigation').getByRole('button', { name: 'Settings' }).click();
+  await expect(page.getByRole('textbox', { name: 'Multi-repo folder' })).toHaveValue('~/git/multirepo_projects');
+  await page.getByRole('navigation').getByRole('button', { name: 'Intake' }).click();
 });
