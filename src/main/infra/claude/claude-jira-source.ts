@@ -43,10 +43,13 @@ const outputSchema = z.object({
  * 90 s budget). A short, priority-ordered list keeps the run fast and Intake about the owner's own work.
  */
 const READY_LIMIT = 10;
+/** Parked work: the owner never wants it in Intake. */
+const ICEBOX = 'icebox';
+const iced = (issue: JiraIssue) => issue.status.trim().toLowerCase() === ICEBOX;
 
 const prompt = (today: string) => `Today is ${today}.
 
-Find the Jira work that needs the owner's attention, in two groups:
+Find the Jira work that needs the owner's attention, in two groups. Leave out issues in the Icebox status in both (add \`AND status != Icebox\` to each search):
 
 1. Unresolved issues assigned to the owner. Set "assignment" to "assigned".
 2. Ready to pick up: unassigned issues in the first column (the "To Do" status category) of the owner's open sprint. Find that sprint from the owner's assigned issues (\`sprint in openSprints()\`), then search it, for example \`sprint = <id> AND assignee is EMPTY AND statusCategory = "To Do"\`. Set "assignment" to "unassigned". List at most ${READY_LIMIT}, highest priority first. Skip this group when the owner has no open sprint.
@@ -96,7 +99,7 @@ export function jiraItem(issue: JiraIssue, sprint: string | null): IntakeItem {
 }
 
 /**
- * Assigned unresolved issues plus "ready to pick up" tickets, through the owner's Atlassian connector, each marked
+ * Assigned unresolved issues plus "ready to pick up" tickets, never Icebox ones, through the owner's Atlassian connector, each marked
  * with its open sprint when it is in one.
  */
 export class ClaudeJiraSource implements ItemSource {
@@ -118,8 +121,9 @@ export class ClaudeJiraSource implements ItemSource {
       },
       outputSchema,
     );
-    const assigned = output.issues.filter((issue) => issue.assignment === 'assigned');
-    const ready = output.issues.filter((issue) => issue.assignment === 'unassigned').slice(0, READY_LIMIT);
+    const wanted = output.issues.filter((issue) => !iced(issue));
+    const assigned = wanted.filter((issue) => issue.assignment === 'assigned');
+    const ready = wanted.filter((issue) => issue.assignment === 'unassigned').slice(0, READY_LIMIT);
     const sprintKeys = new Set(output.sprintKeys);
     const items = [...assigned, ...ready].map((issue) => jiraItem(issue, sprintOf(issue, sprintKeys)));
     return [...new Map(items.map((item) => [item.id, item])).values()];
