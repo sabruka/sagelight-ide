@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { PrAnnouncer, PullRequestActions } from './ports';
 import {
+  announceablePullRequest,
   closablePullRequest,
   markReadyAndAnnounce,
   mergeablePullRequest,
@@ -30,6 +31,17 @@ describe('mergeablePullRequest', () => {
 
   it('refuses anything that is not a pull request', () => {
     expect(() => mergeablePullRequest(issue, 'squash')).toThrow('acme/web#7 is not a pull request');
+  });
+});
+
+describe('announceablePullRequest', () => {
+  it('passes any PR, the owner’s or someone else’s: Request Review posts either', () => {
+    expect(announceablePullRequest(ownPr)).toBe(ownPr);
+    expect(announceablePullRequest(review)).toBe(review);
+  });
+
+  it('refuses anything that is not a pull request', () => {
+    expect(() => announceablePullRequest(issue)).toThrow('acme/web#7 is not a pull request');
   });
 });
 

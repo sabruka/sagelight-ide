@@ -41,11 +41,9 @@ export function readyablePullRequest(item: IntakeItem): PullRequest {
   return pr;
 }
 
-/** The PR, or an error unless it is the owner's own: Retry post announces only those. */
+/** The PR, or an error for anything else: Request Review and Retry post post any PR, the owner's or not. */
 export function announceablePullRequest(item: IntakeItem): PullRequest {
-  const pr = pullRequest(item, 'announced');
-  if (pr.metadata.role !== 'author') throw new Error(`${pr.externalId} is not your PR, so Sagelight will not post it.`);
-  return pr;
+  return pullRequest(item, 'announced');
 }
 
 /** Backslashes and brackets, escaped so a title cannot end its markdown link early. */

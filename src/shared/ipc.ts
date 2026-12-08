@@ -75,7 +75,7 @@ export interface PullRequestsApi {
    * the mark fails; a failed post resolves with `posted: 'failed'`, since the PR is ready either way.
    */
   markReady(input: { itemId: ItemId }): Promise<MarkReadyResult>;
-  /** Posts a PR already marked ready to the Primary PR request channel again: Retry post. */
+  /** Posts any PR to the Primary PR request channel to ask for a review: Request Review, and Retry post. */
   announce(input: { itemId: ItemId }): Promise<void>;
 }
 

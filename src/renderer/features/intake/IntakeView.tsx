@@ -322,15 +322,37 @@ function Intake({ snapshot, focus, collapsed, slack, navigate }: IntakeProps) {
             return {
               tone: 'error',
               text: `Marked ready, but couldn't post to #${result.channel}: ${result.message}`,
-              retry: { label: 'Retry post', run: () => actions.retryPost(entry, pr, result.channel) },
+              retry: { label: 'Retry post', run: () => actions.announce(entry, pr, result.channel) },
             };
         }
       }),
-    retryPost: (entry, pr, channel) =>
+    announce: (entry, pr, channel) =>
       void run(entry, async () => {
-        await sagelight.pullRequests.announce({ itemId: pr.id });
-        return `Posted ${pr.externalId} to #${channel}.`;
+        try {
+          await sagelight.pullRequests.announce({ itemId: pr.id });
+          return `Posted ${pr.externalId} to #${channel}.`;
+        } catch (error) {
+          return {
+            tone: 'error',
+            text: `Couldn't post ${pr.externalId} to #${channel}: ${errorMessage(error)}`,
+            retry: { label: 'Retry post', run: () => actions.announce(entry, pr, channel) },
+          };
+        }
       }),
+    requestReview: (entry, pr) => {
+      const itemId = entry.item.id;
+      sagelight.settings.get().then(
+        ({ prRequestChannel: channel }) =>
+          channel === ''
+            ? setNotice({
+                itemId,
+                tone: 'error',
+                text: 'Set a Primary PR request channel in Settings → GitHub, then ask again.',
+              })
+            : actions.openPanel(itemId, { kind: 'review-confirm', pr, channel }),
+        (error: unknown) => setNotice({ itemId, tone: 'error', text: errorMessage(error) }),
+      );
+    },
     removeAdded: (entry) =>
       void run(
         entry,

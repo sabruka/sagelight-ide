@@ -89,11 +89,12 @@ export function primaryAction(
 }
 
 /** What the + next to the primary offers. */
-export type MoreAction = { type: 'merge'; method: MergeMethod } | { type: 'close' } | { type: 'remove' };
+export type MoreAction =
+  { type: 'merge'; method: MergeMethod } | { type: 'request-review' } | { type: 'close' } | { type: 'remove' };
 
 /**
  * The +'s actions: on a PR row, the repo's merge methods the primary doesn't use (none while GitHub would refuse), then
- * Close on the owner's own PR; Remove on an item the owner added (`addedAt`).
+ * Request Review on every PR, then Close on the owner's own PR; Remove on an item the owner added (`addedAt`).
  */
 export function moreActions(item: IntakeItem, primary: PrimaryAction | null, addedAt: IsoDate | null): MoreAction[] {
   const actions: MoreAction[] = [];
@@ -102,6 +103,7 @@ export function moreActions(item: IntakeItem, primary: PrimaryAction | null, add
     if ('methods' in availability && primary?.kind === 'merge') {
       for (const method of availability.methods) if (method !== primary.method) actions.push({ type: 'merge', method });
     }
+    actions.push({ type: 'request-review' });
     if (offersClose(item)) actions.push({ type: 'close' });
   }
   if (addedAt !== null) actions.push({ type: 'remove' });

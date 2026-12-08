@@ -71,7 +71,7 @@ const primaryOf = (name: string) =>
   row(name).getByRole('group', { name: 'Primary action' }).getByRole('button').first();
 const plusOf = (name: string) => row(name).getByRole('button', { name: 'More actions' });
 
-test('Merge leads the PR row; the + offers the other method and Close; Confirm runs gh pr merge <url> --squash, then refreshes GitHub', async () => {
+test('Merge leads the PR row; the + offers the other method, Request Review and Close; Confirm runs gh pr merge <url> --squash, then refreshes GitHub', async () => {
   const pr = row('Cache feature flags per request');
   await select('Cache feature flags per request');
   await expect(primaryOf('Cache feature flags per request')).toHaveText('Merge');
@@ -79,6 +79,7 @@ test('Merge leads the PR row; the + offers the other method and Close; Confirm r
   await plusOf('Cache feature flags per request').click();
   await expect(page.getByRole('menu', { name: 'More actions' }).getByRole('menuitem')).toHaveText([
     /^Rebase and merge/,
+    /^Request Review/,
     /^Close without merging/,
   ]);
   await page.keyboard.press('Escape');
@@ -117,6 +118,7 @@ test('Close without merging, from the + on the owner’s draft, runs gh pr close
   await expect(primaryOf('WIP: split the settings page')).toHaveText('Mark Ready for Review');
   await plusOf('WIP: split the settings page').click();
   await expect(page.getByRole('menu', { name: 'More actions' }).getByRole('menuitem')).toHaveText([
+    /^Request Review/,
     /^Close without merging/,
   ]);
   await page.getByRole('menuitem', { name: /Close without merging/ }).click();
@@ -153,12 +155,11 @@ test('Close PR with Comment asks for the comment, then runs gh pr close <url> --
   expect(closes().at(-1)).toBe('pr close https://github.com/acme/web/pull/91 --comment Superseded by acme/web#95.');
 });
 
-test('someone else’s PR offers no close, and main refuses one asked for anyway', async () => {
+test('someone else’s PR offers Request Review but no close, and main refuses a close asked for anyway', async () => {
   await select('Add retry budget to the invoice exporter');
-  const plus = plusOf('Add retry budget to the invoice exporter');
-  await expect(plus).toHaveAttribute('aria-disabled', 'true');
-  await plus.hover();
-  await expect(page.getByRole('tooltip')).toHaveText('No other actions yet');
+  await plusOf('Add retry budget to the invoice exporter').click();
+  await expect(page.getByRole('menu', { name: 'More actions' }).getByRole('menuitem')).toHaveText([/^Request Review/]);
+  await page.keyboard.press('Escape');
 
   const before = closes().length;
   const refused = await page.evaluate(() =>
@@ -169,6 +170,29 @@ test('someone else’s PR offers no close, and main refuses one asked for anyway
   );
   expect(refused).toContain('acme/billing#412 is not your PR');
   expect(closes()).toHaveLength(before);
+});
+
+test('Request Review asks for a channel first, then confirms and posts the PR there, saying the post failed with Claude off', async () => {
+  const title = 'Add retry budget to the invoice exporter';
+  const pick = async () => {
+    await select(title);
+    await plusOf(title).click();
+    await page.getByRole('menuitem', { name: /^Request Review/ }).click();
+  };
+
+  await pick();
+  await expect(row(title).getByRole('alert')).toContainText('Set a Primary PR request channel in Settings → GitHub');
+
+  await page.evaluate(() => window.sagelight.settings.update({ prRequestChannel: 'pr-requests' }));
+  await pick();
+  const confirm = row(title).getByRole('group', { name: 'Confirm request review' });
+  await expect(confirm).toContainText('Post acme/billing#412 to #pr-requests for review?');
+  await confirm.getByRole('button', { name: 'Confirm' }).click();
+
+  const error = row(title).getByRole('alert');
+  await expect(error).toContainText('Claude is off');
+  await expect(error.getByRole('button', { name: 'Retry post' })).toBeVisible();
+  await page.evaluate(() => window.sagelight.settings.update({ prRequestChannel: '' }));
 });
 
 test('ignoring every approver in Settings re-reads GitHub, and the PR is blocked from merge until a person approves', async () => {
