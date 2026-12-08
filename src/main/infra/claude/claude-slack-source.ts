@@ -7,8 +7,11 @@ import { localDate, runValidated, scout, type ClaudeSourceDeps } from './structu
 
 const TS = /^\d{10}\.\d{6}$/;
 const LOOKBACK_DAYS = 7;
-// One live run over #gg-devs, reading its threads for review requests, took 38 turns; running out fails the whole source.
-const MAX_TURNS = 60;
+// One live run over #gg-devs, reading its threads for review requests, took 38 turns; reading the threads the owner
+// posted in too costs more. Running out fails the whole source.
+const MAX_TURNS = 80;
+/** The scout leaves out what it scores below this; Settings → Slack's threshold hides more without a new run. */
+export const MIN_REPORTED_CERTAINTY = 25;
 
 const messageSchema = z.object({
   channelId: z
@@ -38,6 +41,13 @@ const messageSchema = z.object({
     .describe(
       'True when someone other than the owner and the sender replied after this message in its thread, or reacted to it',
     ),
+  certainty: z
+    .number()
+    .int()
+    .min(0)
+    .max(100)
+    .describe('0 to 100: how sure you are that this message needs the owner, by the anchors in your instructions'),
+  certaintyReason: z.string().min(1).describe('One line: why that certainty'),
 });
 
 type Message = z.infer<typeof messageSchema>;
@@ -85,9 +95,13 @@ const prompt = (
 
 Find the Slack messages waiting on the owner: direct messages to the owner, and messages that @mention the owner, sent since ${since}, that the owner has not answered (no reply from the owner in the thread, or in the channel after the message). Set "mention" to true for a message that @mentions the owner.
 
+Also read the threads the owner has posted in since ${since} (search for the owner's own messages, then read each thread with slack_read_thread), and collect questions there that are waiting on the owner: someone addresses the owner by name, replies to the owner, or asks something the owner is the one to answer.
+
 ${onCallAsk(onCall, since)}
 
 ${reviewAsk(review, since)}
+
+For every message, give "certainty", 0 to 100, how sure you are that it needs the owner, scored by the anchors in your instructions, and "certaintyReason", one line on why. Leave out any message you score below ${MIN_REPORTED_CERTAINTY}.
 
 Give the workspace URL from the permalinks you see. For each message give its channel id and ts exactly as Slack returns them; never invent ids. Answer with the structured output only.`;
 
@@ -129,6 +143,8 @@ function toItem(workspaceUrl: string, message: Message, channels: Channels): Int
     // on-call in an on-call channel; a review request in a review channel, a DM or a mention.
     onCall: message.onCall && inChannels(message, channels.onCall),
     reviewRequest: message.reviewRequest && (message.isDm || message.mention || inChannels(message, channels.review)),
+    certainty: message.certainty,
+    certaintyReason: message.certaintyReason,
   };
   const externalId = `${message.channelId}/${message.ts}`;
   const thread =
@@ -152,8 +168,8 @@ function toItem(workspaceUrl: string, message: Message, channels: Channels): Int
 }
 
 /**
- * Unanswered DMs, @mentions, on-call channel questions and review requests from the last week, through the owner's
- * Slack connector.
+ * Unanswered DMs, @mentions, on-call channel questions, review requests and questions in threads the owner posted in,
+ * from the last week, through the owner's Slack connector; each with how surely it needs the owner.
  */
 export class ClaudeSlackSource implements ItemSource {
   readonly id = 'slack';
@@ -184,7 +200,7 @@ export class ClaudeSlackSource implements ItemSource {
       review: new Set(support.channels.map(channelKey)),
     };
     const items = output.messages
-      .filter((message) => wanted(message, channels))
+      .filter((message) => message.certainty >= MIN_REPORTED_CERTAINTY && wanted(message, channels))
       .map((message) => toItem(workspaceUrl, message, channels));
     return [...new Map(items.map((item) => [item.id, item])).values()];
   }
