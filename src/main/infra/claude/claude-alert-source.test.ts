@@ -17,6 +17,7 @@ const monitor = {
   status: 'Alert',
   severity: 'P2',
   since: '2026-12-07T08:30:00-05:00',
+  draft: false,
 };
 const incident = {
   ...monitor,
@@ -109,6 +110,15 @@ describe('ClaudeAlertSource', () => {
     expect(await source(runner).fetch(signal)).toHaveLength(1);
     expect(runner.queries).toHaveLength(2);
     expect(runner.queries[1]?.prompt).toContain('failed validation');
+  });
+
+  it('leaves out a Datadog monitor still in draft, and asks Claude to', async () => {
+    const runner = fakeRunner({ alerts: [{ ...monitor, id: '77', draft: true }, monitor] });
+
+    const items = await source(runner).fetch(signal);
+
+    expect(items.map((item) => item.externalId)).toEqual(['datadog-monitor:4242']);
+    expect(runner.queries[0]?.prompt).toContain('Leave out monitors in draft');
   });
 
   it('keeps the first 25 alerts, once each', async () => {

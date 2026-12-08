@@ -48,6 +48,9 @@ function outputSchema(teams: readonly [string, ...string[]]) {
         .describe(
           "When it started, ISO 8601 with a timezone: the Sentry issue's firstSeen, the incident's created time, or the monitor's last state change (its created time when the tool shows no other)",
         ),
+      draft: z
+        .boolean()
+        .describe('True for a Datadog monitor still in draft (its draft_status is "draft"); false for anything else'),
     })
     .refine((alert) => ALERT_TYPE[alert.type].id.test(alert.id), {
       message: 'id does not have the shape of this alert type',
@@ -66,7 +69,7 @@ Find what needs these teams right now, in three groups:
 2. Active Datadog incidents for the teams. Search incidents with, for example, \`state:active AND team:<team>\`. Set "type" to "datadog-incident".
 3. Unresolved Sentry issues assigned to the teams and seen in the last 24 hours. Find the organization, then search issues with \`is:unresolved assigned:#<team>\` over the 24h period. Set "type" to "sentry-issue".
 
-List at most ${ALERT_LIMIT}, the most severe first. Give each id exactly as the tool returns it. Answer with the structured output only.`;
+Leave out monitors in draft (draft_status "draft"): they notify no one. List at most ${ALERT_LIMIT}, the most severe first. Give each id exactly as the tool returns it. Answer with the structured output only.`;
 
 function toItem(alert: Alert): IntakeItem {
   const type = ALERT_TYPE[alert.type];
@@ -119,7 +122,8 @@ export class ClaudeAlertSource implements ItemSource {
       },
       outputSchema(teams),
     );
-    const items = output.alerts.map(toItem);
+    // Draft monitors notify no one; the prompt leaves them out, and this drops any Claude lists anyway.
+    const items = output.alerts.filter((alert) => !alert.draft).map(toItem);
     return [...new Map(items.map((item) => [item.id, item])).values()].slice(0, ALERT_LIMIT);
   }
 }
