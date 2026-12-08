@@ -70,6 +70,8 @@ const RULES: Readonly<Record<FocusId, Rule>> = {
 export const PINNED_CERTAINTY = 95;
 
 const addedAt = (entry: IntakeEntry): IsoDate | null => entry.addedAt;
+/** When the owner pinned it themselves, else when they added it: what orders the top of Pinned. */
+const pinnedAt = (entry: IntakeEntry): IsoDate | null => (entry.pin?.pinned ? entry.pin.at : entry.addedAt);
 
 const certaintyOf = ({ item }: IntakeEntry): number | null =>
   item.kind === 'slack' && typeof item.metadata.certainty === 'number' ? item.metadata.certainty : null;
@@ -77,9 +79,12 @@ const certaintyOf = ({ item }: IntakeEntry): number | null =>
 /** A Slack DM to the owner, or a message that @mentions them; not one asked of a channel. */
 const asksOwner = ({ item }: IntakeEntry): boolean => item.metadata.isDm === true || item.metadata.mention === true;
 
-/** Something the owner added, or a Slack message that asks the owner directly and surely needs them. */
+/**
+ * What the owner pinned; failing their own pin or unpin, something they added, or a Slack message that asks them
+ * directly and surely needs them.
+ */
 export const isPinned = (entry: IntakeEntry): boolean =>
-  addedAt(entry) !== null || ((certaintyOf(entry) ?? 0) >= PINNED_CERTAINTY && asksOwner(entry));
+  entry.pin?.pinned ?? (addedAt(entry) !== null || ((certaintyOf(entry) ?? 0) >= PINNED_CERTAINTY && asksOwner(entry)));
 
 /** Settings → Slack, as Intake applies it. */
 export interface SlackView {
@@ -98,11 +103,11 @@ export const slackHidden = (entry: IntakeEntry, slack: SlackView): boolean => {
   return certainty !== null && certainty <= slack.threshold;
 };
 
-/** Added items first, newest first; then the surest; then the newest. */
+/** What the owner pinned or added first, newest first; then the surest; then the newest. */
 const pinnedOrder = (entries: readonly IntakeEntry[]) =>
   entries.toSorted(
     (a, b) =>
-      (addedAt(b) ?? '').localeCompare(addedAt(a) ?? '') ||
+      (pinnedAt(b) ?? '').localeCompare(pinnedAt(a) ?? '') ||
       (certaintyOf(b) ?? 0) - (certaintyOf(a) ?? 0) ||
       b.item.updatedAt.localeCompare(a.item.updatedAt),
   );

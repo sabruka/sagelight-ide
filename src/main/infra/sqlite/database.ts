@@ -62,6 +62,13 @@ const MIGRATIONS: readonly string[] = [
     requested_at TEXT NOT NULL
   );
   `,
+  `
+  CREATE TABLE pins (
+    item_id TEXT PRIMARY KEY,
+    pinned INTEGER NOT NULL,
+    at TEXT NOT NULL
+  );
+  `,
 ];
 
 /** Opens (creating if needed) the app database and brings its schema up to date. Safe to call on every start. */

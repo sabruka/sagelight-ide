@@ -23,6 +23,7 @@ import { useNow } from '../../ui/useNow';
 import { FilterBar } from './FilterBar';
 import {
   focusGroups,
+  isPinned,
   shownEntries,
   shownGroups,
   showsGroupHeaders,
@@ -316,6 +317,11 @@ function Intake({ snapshot, focus, collapsed, slack, navigate }: IntakeProps) {
         const { channel } = await sagelight.pullRequests.copyReviewRequest({ itemId: pr.id });
         return `Copied a review request for ${pr.externalId}. ${pasteIn(channel)}`;
       }),
+    setPinned: (entry, pinned) =>
+      void run(entry, async () => {
+        await sagelight.intake.setPinned({ itemId: entry.item.id, pinned });
+        return null;
+      }),
     removeAdded: (entry) =>
       void run(
         entry,
@@ -352,6 +358,7 @@ function Intake({ snapshot, focus, collapsed, slack, navigate }: IntakeProps) {
     'bump-down': () => openOnSelected({ kind: 'bump', direction: 'down' }),
     park: () => openOnSelected({ kind: 'park' }),
     snooze: () => openOnSelected({ kind: 'snooze' }),
+    pin: onSelected((entry) => actions.setPinned(entry, !isPinned(entry))),
     merge: () => {
       const primary = selected && primaryOf(selected);
       if (selected && primary?.kind === 'merge') actions.primary(selected, primary);

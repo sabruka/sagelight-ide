@@ -13,6 +13,7 @@ import type {
   ItemVisibility,
   LaunchPurpose,
   MergeMethod,
+  OwnerPin,
   PriorityFeedback,
   RankedBy,
   Ranking,
@@ -256,6 +257,12 @@ export interface SettingsStore {
 
 export interface Clock {
   now(): Date;
+}
+
+/** The owner's pin or unpin of each item, latest wins: it overrides Intake's own pinning either way. */
+export interface PinStore {
+  set(itemId: ItemId, pinned: boolean, at: IsoDate): void;
+  all(): ReadonlyMap<ItemId, OwnerPin>;
 }
 
 /** When the review channel last asked for review of each PR, by its GitHub link (`https://github.com/o/r/pull/7`). */

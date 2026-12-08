@@ -13,6 +13,7 @@ export const INTAKE_BINDINGS = {
   'bump-down': { keys: ['d'], label: 'Bump down' },
   park: { keys: ['p'], label: 'Park' },
   snooze: { keys: ['s'], label: 'Snooze' },
+  pin: { keys: ['P'], label: 'Pin' },
   merge: { keys: ['m'], label: 'Merge' },
   start: { keys: ['Enter'], label: 'Primary action' },
   open: { keys: ['o'], label: 'Open link' },
@@ -42,7 +43,13 @@ export function commandForKey(input: KeyInput): IntakeCommand | null {
   return BY_KEY.get(input.key) ?? null;
 }
 
-const KEY_LABELS: Readonly<Record<string, string>> = { ' ': 'Space', Enter: '↵', ArrowDown: '↓', ArrowUp: '↑' };
+const KEY_LABELS: Readonly<Record<string, string>> = {
+  ' ': 'Space',
+  Enter: '↵',
+  ArrowDown: '↓',
+  ArrowUp: '↑',
+  P: '⇧P',
+};
 
 export const keyLabel = (key: string): string => KEY_LABELS[key] ?? key;
 

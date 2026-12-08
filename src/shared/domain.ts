@@ -96,6 +96,14 @@ export interface IntakeEntry {
   changedSincePark: boolean;
   /** When the owner added the item through the prompt bar; null for items only a source returned. Pins the row. */
   addedAt: IsoDate | null;
+  /** The owner's own pin or unpin, overriding Intake's pinning; absent when they never pinned or unpinned it. */
+  pin?: OwnerPin;
+}
+
+/** The owner pinned (true) or unpinned (false) a row, at `at`. */
+export interface OwnerPin {
+  pinned: boolean;
+  at: IsoDate;
 }
 
 export interface IntakeSnapshot {

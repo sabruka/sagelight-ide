@@ -1,12 +1,19 @@
 import { ipcMain } from 'electron';
+import { z } from 'zod';
+import type { ItemId } from '@shared/domain';
 import { IPC } from '@shared/ipc';
 import type { IntakeService } from '../domain/intake-service';
 import { itemIdSchema } from '../domain/schemas';
 import { desktop } from '../platform/desktop';
 
 export interface IntakeIpcDeps {
-  intake: Pick<IntakeService, 'snapshot' | 'refresh' | 'get' | 'removeAdded'>;
+  intake: Pick<IntakeService, 'snapshot' | 'refresh' | 'get' | 'removeAdded'> & {
+    /** Saves the owner's pin or unpin and sends the snapshot out again. */
+    setPinned(itemId: ItemId, pinned: boolean): void;
+  };
 }
+
+const setPinnedSchema = z.object({ itemId: itemIdSchema, pinned: z.boolean() });
 
 export function registerIntakeIpc({ intake }: IntakeIpcDeps): void {
   ipcMain.handle(IPC.intake.getSnapshot, () => intake.snapshot());
@@ -21,4 +28,8 @@ export function registerIntakeIpc({ intake }: IntakeIpcDeps): void {
   ipcMain.handle(IPC.intake.removeAdded, (_event, rawItemId: unknown) =>
     intake.removeAdded(itemIdSchema.parse(rawItemId)),
   );
+  ipcMain.handle(IPC.intake.setPinned, (_event, raw: unknown) => {
+    const { itemId, pinned } = setPinnedSchema.parse(raw);
+    intake.setPinned(itemId, pinned);
+  });
 }

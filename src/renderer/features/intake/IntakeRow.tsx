@@ -15,7 +15,7 @@ import { HoverCard } from '../../ui/HoverCard';
 import { Icon } from '../../ui/Icon';
 import { InlineError } from '../../ui/InlineError';
 import { formatRelative } from '../../ui/time';
-import { PINNED_CERTAINTY } from './focus';
+import { isPinned, PINNED_CERTAINTY } from './focus';
 import { moreActions, primaryPresentation, type MoreAction, type PrimaryAction } from './item-launch';
 import { titleWithShortcut } from './keymap';
 import { unansweredComments, type PullRequestAction } from './merge';
@@ -66,6 +66,8 @@ export interface RowActions {
   openPanel: (id: ItemId, panel: RowPanel) => void;
   /** Forgets an item the owner added through the prompt bar. */
   removeAdded: (entry: IntakeEntry) => void;
+  /** Pins the row to Pinned, or unpins it. */
+  setPinned: (entry: IntakeEntry, pinned: boolean) => void;
   closePanel: () => void;
   bump: (entry: IntakeEntry, direction: BumpDirection, reason: string, toEdge: boolean) => void;
   park: (entry: IntakeEntry, reason: string | null) => void;
@@ -132,6 +134,7 @@ export function IntakeRow(props: IntakeRowProps) {
   const { item, ranking, visibility, changedSincePark } = entry;
   const kind = KIND_PRESENTATION[item.kind];
   const hidden = isHidden(entry);
+  const pinned = isPinned(entry);
   const highlights = metadataHighlights(item.metadata, now);
   const approvers = readApprovers(item.metadata);
   const waiting = readUnanswered(item.metadata);
@@ -272,6 +275,16 @@ export function IntakeRow(props: IntakeRowProps) {
                 title={`${titleWithShortcut('park')}: hide until it changes`}
                 disabled={busy}
                 onClick={() => toggle({ kind: 'park' })}
+              />
+              <Button
+                variant="ghost"
+                icon="pin"
+                aria-label={pinned ? 'Unpin' : 'Pin'}
+                aria-pressed={pinned}
+                title={`${titleWithShortcut('pin')}: ${pinned ? 'take it out of Pinned' : 'keep it under Pinned'}`}
+                className={pinned ? 'text-accent-400' : ''}
+                disabled={busy}
+                onClick={() => actions.setPinned(entry, !pinned)}
               />
               <SnoozeMenu
                 open={panel?.kind === 'snooze'}

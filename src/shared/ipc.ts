@@ -37,6 +37,8 @@ export interface IntakeApi {
   openExternal(itemId: ItemId): Promise<void>;
   /** Forgets an item the owner added: its row goes unless a source still returns it. */
   removeAdded(itemId: ItemId): Promise<void>;
+  /** Pins the row to Pinned, or unpins it, whatever Intake would do on its own. */
+  setPinned(input: { itemId: ItemId; pinned: boolean }): Promise<void>;
 }
 
 export interface AssistantAnswer {
@@ -209,6 +211,7 @@ export const IPC = {
     snapshot: 'intake:snapshot', // main -> renderer event
     openExternal: 'intake:openExternal',
     removeAdded: 'intake:removeAdded',
+    setPinned: 'intake:setPinned',
   },
   feedback: {
     bump: 'feedback:bump',
