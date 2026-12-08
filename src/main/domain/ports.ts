@@ -94,7 +94,7 @@ export interface PullRequestActions {
   markReady(pr: PullRequest, signal: AbortSignal): Promise<void>;
 }
 
-/** Posts one message, exactly as given, to a Slack channel. */
+/** Drafts one message, exactly as given, in a Slack channel, for the owner to send. */
 export interface PrAnnouncer {
   announce(input: { channel: string; text: string }, signal: AbortSignal): Promise<void>;
 }

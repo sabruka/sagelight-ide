@@ -71,11 +71,12 @@ export interface PullRequestsApi {
    */
   close(input: { itemId: ItemId; comment?: string }): Promise<void>;
   /**
-   * Marks the owner's own draft ready with `gh pr ready`, then posts it to the Primary PR request channel. Rejects when
-   * the mark fails; a failed post resolves with `posted: 'failed'`, since the PR is ready either way.
+   * Marks the owner's own draft ready with `gh pr ready`, then drafts a post of it in the Primary PR request channel, for
+   * the owner to send from Slack. Rejects when the mark fails; a failed draft resolves with `posted: 'failed'`, since
+   * the PR is ready either way.
    */
   markReady(input: { itemId: ItemId }): Promise<MarkReadyResult>;
-  /** Posts any PR to the Primary PR request channel to ask for a review: Request Review, and Retry post. */
+  /** Drafts a review request for any PR in the Primary PR request channel: Request Review, and Retry draft. */
   announce(input: { itemId: ItemId }): Promise<void>;
 }
 

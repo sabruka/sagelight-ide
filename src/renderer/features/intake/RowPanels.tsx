@@ -156,7 +156,7 @@ const MORE_ACTION_ITEM = (action: MoreAction): Omit<MenuItem, 'onSelect'> => {
       return {
         id: 'request-review',
         label: 'Request Review',
-        hint: 'Posts it to your PR request channel',
+        hint: 'Drafts a post in your PR request channel',
       };
     case 'close':
       return {
@@ -396,13 +396,13 @@ interface ReadyConfirmProps {
   onCancel: () => void;
 }
 
-/** The second step of Mark Ready for Review, naming the channel it posts to. */
+/** The second step of Mark Ready for Review, naming the channel it drafts a post in. */
 export function ReadyConfirm({ pr, channel, ...rest }: ReadyConfirmProps) {
   return (
     <ConfirmBar
       label="Confirm mark ready"
       question={markReadyQuestion(pr, channel)}
-      busyLabel={channel === '' ? 'Marking ready…' : 'Marking ready and posting…'}
+      busyLabel={channel === '' ? 'Marking ready…' : 'Marking ready and drafting…'}
       icon="check"
       variant="primary"
       {...rest}
@@ -419,13 +419,13 @@ interface ReviewConfirmProps {
   onCancel: () => void;
 }
 
-/** The second step of Request Review, naming the channel it posts to. */
+/** The second step of Request Review, naming the channel it drafts a post in. */
 export function ReviewConfirm({ pr, channel, ...rest }: ReviewConfirmProps) {
   return (
     <ConfirmBar
       label="Confirm request review"
-      question={`Post ${pr.externalId} to #${channel} for review?`}
-      busyLabel="Posting…"
+      question={`Draft a review request for ${pr.externalId} in #${channel}?`}
+      busyLabel="Drafting…"
       icon="check"
       variant="primary"
       {...rest}

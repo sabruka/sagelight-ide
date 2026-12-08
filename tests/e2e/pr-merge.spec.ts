@@ -172,7 +172,7 @@ test('someone else’s PR offers Request Review but no close, and main refuses a
   expect(closes()).toHaveLength(before);
 });
 
-test('Request Review asks for a channel first, then confirms and posts the PR there, saying the post failed with Claude off', async () => {
+test('Request Review asks for a channel first, then confirms and drafts a post there, saying the draft failed with Claude off', async () => {
   const title = 'Add retry budget to the invoice exporter';
   const pick = async () => {
     await select(title);
@@ -186,12 +186,12 @@ test('Request Review asks for a channel first, then confirms and posts the PR th
   await page.evaluate(() => window.sagelight.settings.update({ prRequestChannel: 'pr-requests' }));
   await pick();
   const confirm = row(title).getByRole('group', { name: 'Confirm request review' });
-  await expect(confirm).toContainText('Post acme/billing#412 to #pr-requests for review?');
+  await expect(confirm).toContainText('Draft a review request for acme/billing#412 in #pr-requests?');
   await confirm.getByRole('button', { name: 'Confirm' }).click();
 
   const error = row(title).getByRole('alert');
   await expect(error).toContainText('Claude is off');
-  await expect(error.getByRole('button', { name: 'Retry post' })).toBeVisible();
+  await expect(error.getByRole('button', { name: 'Retry draft' })).toBeVisible();
   await page.evaluate(() => window.sagelight.settings.update({ prRequestChannel: '' }));
 });
 
@@ -230,22 +230,22 @@ test('ignoring every approver in Settings re-reads GitHub, and the PR is blocked
   await expect(pr).toContainText('Your open PR');
 });
 
-test('Mark Ready for Review on the owner’s draft asks, marks it ready, and says the post failed with Claude off', async () => {
+test('Mark Ready for Review on the owner’s draft asks, marks it ready, and says the draft failed with Claude off', async () => {
   await page.evaluate(() => window.sagelight.settings.update({ prRequestChannel: 'pr-requests' }));
   const draft = row('WIP: split the settings page');
   await select('WIP: split the settings page');
   await primaryOf('WIP: split the settings page').click();
 
   const confirm = draft.getByRole('group', { name: 'Confirm mark ready' });
-  await expect(confirm).toContainText('Mark acme/web#91 ready for review and post it to #pr-requests?');
+  await expect(confirm).toContainText('Mark acme/web#91 ready for review and draft a post in #pr-requests?');
   expect(ghCalls().filter((call) => call.startsWith('pr ready'))).toEqual([]);
 
   await confirm.getByRole('button', { name: 'Confirm' }).click();
 
   const error = draft.getByRole('alert');
-  await expect(error).toContainText("Marked ready, but couldn't post to #pr-requests");
+  await expect(error).toContainText("Marked ready, but couldn't draft a post in #pr-requests");
   await expect(error).toContainText('Claude is off');
-  await expect(error.getByRole('button', { name: 'Retry post' })).toBeVisible();
+  await expect(error.getByRole('button', { name: 'Retry draft' })).toBeVisible();
   expect(ghCalls().filter((call) => call.startsWith('pr ready'))).toEqual([
     'pr ready https://github.com/acme/web/pull/91',
   ]);

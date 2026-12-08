@@ -38,7 +38,7 @@ export type RowPanel =
   | { kind: 'pr-confirm'; action: PullRequestAction; pr?: IntakeItem }
   /** Mark Ready for Review on the owner's draft, posting to `channel` ('' posts nothing). */
   | { kind: 'ready-confirm'; pr: IntakeItem; channel: string }
-  /** Request Review on any PR, posting to `channel`. */
+  /** Request Review on any PR, drafting a post in `channel`. */
   | { kind: 'review-confirm'; pr: IntakeItem; channel: string }
   /** Start or QA found a folder: the owner confirms it before Claude opens. */
   | { kind: 'launch'; plan: LaunchPlan };
@@ -47,7 +47,7 @@ export interface RowNotice {
   itemId: ItemId;
   tone: 'error' | 'info';
   text: string;
-  /** Offered on an error: "Retry post". */
+  /** Offered on an error: "Retry draft". */
   retry?: { label: string; run: () => void };
 }
 
@@ -73,7 +73,7 @@ export interface RowActions {
   pullRequest: (entry: IntakeEntry, action: PullRequestAction, pr?: IntakeItem) => void;
   /** Marks the owner's draft ready and posts it, once the owner has confirmed. */
   markReady: (entry: IntakeEntry, pr: IntakeItem) => void;
-  /** Posts the PR to the channel to ask for a review: Request Review and Retry post. A failed post offers Retry post. */
+  /** Drafts a review request for the PR in the channel, for the owner to send: Request Review and Retry draft. A failed draft offers Retry draft. */
   announce: (entry: IntakeEntry, pr: IntakeItem, channel: string) => void;
   /** Request Review: asks for a channel when none is set, else opens its confirm. */
   requestReview: (entry: IntakeEntry, pr: IntakeItem) => void;

@@ -41,7 +41,7 @@ export function readyablePullRequest(item: IntakeItem): PullRequest {
   return pr;
 }
 
-/** The PR, or an error for anything else: Request Review and Retry post post any PR, the owner's or not. */
+/** The PR, or an error for anything else: Request Review and Retry draft draft a post for any PR, the owner's or not. */
 export function announceablePullRequest(item: IntakeItem): PullRequest {
   return pullRequest(item, 'announced');
 }
@@ -50,7 +50,7 @@ export function announceablePullRequest(item: IntakeItem): PullRequest {
 const escapeLinkText = (text: string): string => text.replace(/[\\[\]]/g, (char) => `\\${char}`);
 
 /**
- * The Slack post for a ready PR: its title as a link to it. The Slack connector's send tool takes standard markdown,
+ * The Slack post for a PR: its title as a link to it. The Slack connector's draft tool takes standard markdown,
  * so the link is `[title](url)`, not Slack's own `<url|title>`.
  */
 export const prAnnouncement = (pr: PullRequest): string => `[${escapeLinkText(pr.title)}](${pr.url})`;
@@ -64,11 +64,11 @@ export const normalizeChannel = (value: string): string => value.trim().replace(
 export interface MarkReadyDeps {
   actions: PullRequestActions;
   announcer: PrAnnouncer;
-  /** The Primary PR request channel; '' posts nothing. */
+  /** The Primary PR request channel; '' drafts nothing. */
   channel: string;
 }
 
-/** Marks the PR ready, then posts it to the channel. A failed post is reported, not thrown: the PR is ready either way. */
+/** Marks the PR ready, then drafts a post of it in the channel. A failed draft is reported, not thrown: the PR is ready either way. */
 export async function markReadyAndAnnounce(
   { actions, announcer, channel }: MarkReadyDeps,
   pr: PullRequest,
