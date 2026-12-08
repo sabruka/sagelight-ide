@@ -29,6 +29,7 @@ describe('PersistentSettingsStore', () => {
     expect(new PersistentSettingsStore(mapStore(), cipher()).get()).toMatchObject({
       terminalApp: 'herdr',
       pickUpSkill: '/personal_scripts:pick-up-ticket',
+      qaPrompt: expect.stringMatching(/^QA <TICKET> using the description/),
       repoFolders: ['~/git', '~/src', '~/git_personal'],
     });
   });
@@ -39,6 +40,7 @@ describe('PersistentSettingsStore', () => {
       settingsPatchSchema.parse({
         terminalApp: 'iterm',
         pickUpSkill: ' /start-ticket ',
+        qaPrompt: ' Test <TICKET> on staging. ',
         repoFolders: [' ~/code ', '/srv/repos', '~/code'],
       }),
     );
@@ -46,6 +48,7 @@ describe('PersistentSettingsStore', () => {
     expect(new PersistentSettingsStore(kv, cipher()).get()).toMatchObject({
       terminalApp: 'iterm',
       pickUpSkill: '/start-ticket',
+      qaPrompt: 'Test <TICKET> on staging.',
       repoFolders: ['~/code', '/srv/repos'],
     });
   });
@@ -153,6 +156,7 @@ describe('PersistentSettingsStore', () => {
       ignoredReviewers: _ignored,
       terminalApp: _app,
       pickUpSkill: _skill,
+      qaPrompt: _qa,
       repoFolders: _folders,
       ...older
     } = DEFAULT_SETTINGS;
@@ -203,6 +207,7 @@ describe('PersistentSettingsStore', () => {
     const start = {
       terminalApp: 'herdr',
       pickUpSkill: '/personal_scripts:pick-up-ticket',
+      qaPrompt: DEFAULT_SETTINGS.qaPrompt,
       repoFolders: ['~/git', '~/src', '~/git_personal'],
     };
     expect(store.get()).toEqual({ ...kept, ...start, hasApiKey: false });
@@ -316,6 +321,7 @@ describe('settingsPatchSchema', () => {
     ['a skill without a slash', { pickUpSkill: 'pick-up-ticket' }],
     ['a skill with a space', { pickUpSkill: '/pick-up-ticket; rm -rf ~' }],
     ['an empty repo folder', { repoFolders: ['  '] }],
+    ['a blank QA prompt', { qaPrompt: '   ' }],
   ])('rejects %s', (_label, patch) => {
     expect(settingsPatchSchema.safeParse(patch).success).toBe(false);
   });

@@ -139,16 +139,16 @@ export type CoreAgentName = (typeof CORE_AGENTS)[number];
 
 // ---------- Launching Claude ----------
 
-/** The terminal apps Start opens Claude in. Each manages its own Claude sessions and their status. */
+/**
+ * The worker apps Start opens Claude in. Each manages its own Claude sessions and their status; Sagelight only asks
+ * which ones are open, so it can offer Resume.
+ */
 export const TERMINAL_APPS = ['iterm', 'herdr'] as const;
 export type TerminalApp = (typeof TERMINAL_APPS)[number];
 
-/** Hand-offs give an item to a Claude session that works on its own. */
-export const HANDOFF_KINDS = ['investigate'] as const;
-export type HandoffKind = (typeof HANDOFF_KINDS)[number];
-
-/** Why Claude starts on an item: the owner picked it up (Start), or handed it off. */
-export type LaunchPurpose = 'pick-up' | HandoffKind;
+/** Why Claude starts on an item: the owner picks it up (Start), or QAs a ticket that is In QA. */
+export const LAUNCH_PURPOSES = ['pick-up', 'qa'] as const;
+export type LaunchPurpose = (typeof LAUNCH_PURPOSES)[number];
 
 /**
  * A launch waiting for the owner to confirm the folder. Main keeps the prompt; the renderer only ever sends the
@@ -172,6 +172,14 @@ export interface LaunchResult {
   app: TerminalApp;
   title: string;
   folder: string;
+}
+
+/** The Claude sessions open in the worker app, by item: the purposes each was started for. */
+export type OpenSessions = Readonly<Record<ItemId, readonly LaunchPurpose[]>>;
+
+export interface ResumeResult {
+  app: TerminalApp;
+  title: string;
 }
 
 // ---------- Settings ----------
@@ -205,6 +213,8 @@ export interface AppSettings {
   terminalApp: TerminalApp;
   /** The skill Start runs on a Jira ticket, with the key after it: `/personal_scripts:pick-up-ticket`. */
   pickUpSkill: string;
+  /** What QA asks Claude on a ticket that is In QA. `<TICKET>` stands for the key. */
+  qaPrompt: string;
   /** Folders holding the owner's clones (`~` allowed). Start looks one level down for the repo that fits an item. */
   repoFolders: readonly string[];
   /** `owner/repo` or Jira project key -> the folder the owner picked for it. Start passes these to Claude as hints. */

@@ -10,7 +10,7 @@ process.env.SAGELIGHT_BACKGROUND ??= '1';
 
 // Every spec spreads `...process.env` into the app, so these isolate all of them from the owner's machine:
 // - a bare /bin/sh and an empty HOME: the owner's login profile can start logins (AWS SSO opened a browser once);
-// - a fake `claude` and `gh` first on PATH, and SAGELIGHT_CLAUDE=off: nothing in a test launches real Claude, runs
+// - a fake `claude`, `gh` and `herdr-app` first on PATH, and SAGELIGHT_CLAUDE=off: nothing in a test launches real Claude, runs
 //   the owner's hooks, bills, or calls GitHub;
 // - no parent Claude Code session markers.
 // Specs that need the real machine (the opt-in live spec) read SAGELIGHT_REAL_PATH and SAGELIGHT_REAL_HOME.
@@ -39,6 +39,21 @@ if (!process.env.SAGELIGHT_REAL_PATH) {
       '  api) if [ -n "$SAGELIGHT_FAKE_GH_FIXTURE" ]; then exec cat "$SAGELIGHT_FAKE_GH_FIXTURE"; fi;;',
       'esac',
       'echo \'{"data":{}}\'',
+      '',
+    ].join('\n'),
+    { mode: 0o755 },
+  );
+
+  // Resume asks `herdr-app ls` which Spaces run Claude, in background mode too. The fake answers with the file named by
+  // SAGELIGHT_FAKE_HERDR_LS, else no Spaces. Commands that change Herdr are only recorded in background mode.
+  writeFileSync(
+    join(bin, 'herdr-app'),
+    [
+      '#!/bin/sh',
+      'if [ "$1" = ls ] && [ -n "$SAGELIGHT_FAKE_HERDR_LS" ] && [ -f "$SAGELIGHT_FAKE_HERDR_LS" ]; then',
+      '  exec cat "$SAGELIGHT_FAKE_HERDR_LS"',
+      'fi',
+      'echo \'{"spaces":[]}\'',
       '',
     ].join('\n'),
     { mode: 0o755 },

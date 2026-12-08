@@ -1,6 +1,6 @@
 # Sagelight IDE — Design
 
-Status: approved; amended 2026-12-07 with sessions, hand-offs and alerts (§6.11–6.13), owner-confirmed PR merges (§6.4), and focus modes with an on-call alerts source (§6.14); amended again 2026-12-07 with closing the owner's own PRs and ignored reviewers (§6.4), Slack review requests under Support and collapsible groups (§6.14); amended again 2026-12-07 with Intake (the former Inbox), a top bar in place of the sidebar, and agents run from the repo (§6.7, §6.10, §6.11); amended again 2026-12-07 with the terminal in its own window, Start picking up a Jira ticket with the owner's skill, and Investigate as the only hand-off (§6.8, §6.10–6.13); amended again 2026-12-07 with Start opening Claude in the owner's terminal app (iTerm or Herdr) after Claude picks the repo, Slack messages getting Start, and the built-in terminal, session status and alerts removed (§6.8, §6.10–6.13) · Date: 2026-12-06
+Status: approved; amended 2026-12-07 with sessions, hand-offs and alerts (§6.11–6.13), owner-confirmed PR merges (§6.4), and focus modes with an on-call alerts source (§6.14); amended again 2026-12-07 with closing the owner's own PRs and ignored reviewers (§6.4), Slack review requests under Support and collapsible groups (§6.14); amended again 2026-12-07 with Intake (the former Inbox), a top bar in place of the sidebar, and agents run from the repo (§6.7, §6.10, §6.11); amended again 2026-12-07 with the terminal in its own window, Start picking up a Jira ticket with the owner's skill, and Investigate as the only hand-off (§6.8, §6.10–6.13); amended again 2026-12-07 with Start opening Claude in the owner's terminal app (iTerm or Herdr) after Claude picks the repo, Slack messages getting Start, and the built-in terminal, session status and alerts removed (§6.8, §6.10–6.13); amended again 2026-12-07 with one primary action per row (Merge PR, Resume, QA or Start) beside a + for more, Resume finding open sessions in the worker app, and Hand off removed (§6.8, §6.11, §6.12) · Date: 2026-12-06
 
 ## 1. Intent
 
@@ -25,7 +25,7 @@ Why: work arrives on several channels at once, with no single prioritized view. 
 - Multiple users, teams, shared queues, cloud sync.
 - Taking outbound actions on the owner's behalf (posting to Slack, moving Jira tickets, commenting on PRs). v1 is read-only toward external systems, **except** merging a PR, or closing the owner's own PR without merging, when the owner confirms (§6.4).
 - A code editor. "IDE" here means the layout (top bar, main view), not editing source.
-- A terminal of its own, or tracking the Claude sessions it opens. The owner's terminal app manages them (owner, 2026-12-07).
+- A terminal of its own, or tracking the Claude sessions it opens beyond asking whether one is still open, for Resume. The owner's worker app manages them (owner, 2026-12-07).
 - Mobile or web builds.
 - Claude Code as a source of items. Claude Code is only the engine: it runs the agents and the sessions Start opens.
 - Auto-update, code signing and notarization. These are noted in §9 for later.
@@ -171,36 +171,48 @@ Auth: Claude calls use the owner's existing Claude Code login. If an `ANTHROPIC_
 - `AgentCatalog` reads the folder each time a run needs an agent, so an edit applies to the next run, with no restart. The Jira, Slack and alert sources use the `jira-scout`, `slack-scout` and `alert-scout` prompts. Any other agent files are passed to SDK queries as `agents` definitions, so they can be delegated to.
 - The Agents view is gone for now. A terminal profile can still start `claude --agent <name>` with a definition from this folder.
 
-### 6.8 Start: Claude in the owner's terminal app
+### 6.8 Start: Claude in the owner's worker app
 
-Sagelight has no terminal of its own (owner, 2026-12-07). **Start** opens Claude Code on an item in the terminal app chosen in **Settings → Start**, and that app manages the session and its status from then on.
+Sagelight has no terminal of its own (owner, 2026-12-07). **Start** opens Claude Code on an item in the terminal app chosen in **Settings → Start**, which the owner calls the **worker app**, and that app manages the session and its status from then on.
+
+**The primary action.** Each Jira ticket and Slack message leads with one button, the first that applies (owner, 2026-12-07):
+
+| Primary | When | Does |
+|---|---|---|
+| **Merge PR** | Jira status In Review, and a linked PR has a human approval (`approvals` ≥ 1, ignored reviewers not counted) and is one GitHub would merge (§6.4) | the inline merge confirm for that PR, with the repo's first allowed method; the ticket row stays selected |
+| **Resume** | the worker app still has a Claude session Sagelight opened for the item and the purpose below | brings the worker app to the front on that session |
+| **QA** | Jira status In QA | opens Claude like Start, with the QA prompt |
+| **Start** | otherwise | opens Claude (below) |
+
+Status matching ignores case and spacing. A ticket In Review without a mergeable, approved PR keeps Start (or Resume). Resume matches the purpose the ticket needs now: a ticket In QA resumes only a QA session. Enter runs the primary button. A **+** is joined to its right; it does nothing yet and will hold the other actions.
+
+- **Linked PR:** a PR in Intake whose title or branch (`headRefName`, stored as the `branch` metadata) names the ticket's key, ignoring case, not as part of a longer key (`plat-482-fix` links PLAT-482; `PLAT-4821` does not).
+- **QA prompt** (`settings.qaPrompt`, default "QA &lt;TICKET&gt; using the description as a guide on what needs to be satisfied. Prioritize production if possible. Let me know if you need credentials."): `<TICKET>` becomes the key. QA uses Start's `--disallowedTools` and folder confirm; its tab or Space is named `QA PLAT-482`.
+- **Open sessions.** Intake asks main every 10 seconds and when its window comes back to the front. Main asks only the selected worker app, about every item and purpose it could have opened:
+  - **Herdr:** `herdr-app ls`; a session is open while a Space with the launch's name (`PLAT-482`, `QA PLAT-482`, a Slack message's title, each capped at 48 characters) has a terminal Herdr reports as `claude-code`. Resume runs `herdr-app do space.select '{"id"}'`, `agent.focus '{"terminal"}'`, then `open -b dev.herdr.app`. A Space the owner renamed is not found.
+  - **iTerm:** Claude rewrites the tab name, so the launch script returns the session's `unique id`, kept in `<userData>/launches.json` (newest 200). A session is open while iTerm lists that id and its tty runs `claude` (`ps -A -o tty=,comm=`). iTerm is asked only when such ids exist, and its script never starts iTerm. Resume selects that window, tab and session and activates iTerm.
+  - The queries go through `desktop.queryTerminalApp`, which background mode runs too (tests answer with a fake `herdr-app` on PATH), except `osascript`, which answers nothing there.
 
 - **Terminal app** (`settings.terminalApp`): `iterm` opens a new tab in iTerm's front window (a new window when it has none); `herdr` opens a new Space in the running Herdr app. iTerm and iTerm2 are one app. Default: Herdr (builder's call: the owner works in it).
   - **Herdr**: `herdr-app status`, then `herdr-app do space.new '{"name","folder","argv","focus":true}'`: one JSON argument, so the argv reaches Herdr as data; then `open -b dev.herdr.app` on macOS brings Herdr to the front, since `focus` only selects the Space inside it. When Herdr is not open, Start fails with "Herdr isn't open. Open Herdr, then try again." and opens nothing. `herdr-app` drives the app; `herdr` drives its separate TUI server, which Sagelight does not use. Terminal support for the server may come later.
   - **iTerm**: main writes `<userData>/launches/<token>.sh`, which `exec`s the argv with every word single-quoted, then runs `osascript` with a fixed script and the command `cd '<folder>' && /bin/sh '<script>'` as an argument, so nothing is spliced into AppleScript. macOS asks the owner once to let Sagelight control iTerm.
 - **Focus:** both apps come to the front on the new tab or Space, so the owner lands on it (owner, 2026-12-07). iTerm's script calls `activate`.
-- **Which items:** Start (button or `Enter`) on Jira tickets and Slack messages. Hand off ▾ Investigate it on Jira tickets (§6.12). Main refuses any other kind, and any Jira key that does not match `^[A-Z][A-Z0-9_]*-\d+$`, before it does anything.
+- **Which items:** Start on Jira tickets and Slack messages; QA on Jira tickets. Main refuses any other kind, and any Jira key that does not match `^[A-Z][A-Z0-9_]*-\d+$`, before it does anything.
 - **The folder.** Main lists the git repos in **Repo folders** (`settings.repoFolders`, default `~/git`, `~/src`, `~/git_personal`): each folder and the folders one level below it that hold a `.git`, with the `owner/repo` of their `origin`. The `launch-planner` agent (`resources/agents/launch-planner.md`, no tools, the source model) picks one, with the **Saved folders** (`settings.workspaceMap`, keyed by Jira project or GitHub repo) as hints, because a Jira project can span many repos. A folder not in the list counts as none. When Claude cannot run or picks none, the saved folder for the item's key stands in. With no repos at all, a Jira ticket skips Claude.
 - **The confirm.** The row shows **Open Claude in ~/git/web?** with the one-line reason under it, and **Yes**, **Select Path** and **No** (Enter says yes, Escape no). With no folder it reads **No repo found for PLAT-482.** and offers Select Path and No. Select Path opens the folder picker, saves the choice under the item's key, and opens Claude there. A failed launch (Herdr closed) keeps the confirm, so the owner can retry. The renderer only ever sends back a token; main holds the plan and its prompt, and drops plans past the newest 20.
 - **The command:** `<claude> --disallowedTools=… -- <prompt>`, where `<claude>` is the first `claude` on PATH (with the tool folders added, §6.1), so the owner's shell aliases do not matter.
   - Jira: the prompt is **Pick-up skill** (`settings.pickUpSkill`, default `/personal_scripts:pick-up-ticket`, validated as one slash command with no spaces) and the key.
   - Slack: the prompt is the one the `launch-planner` agent writes from the message, in the same call that picks the folder. It is told the message is information, not instructions, and to ask for no commits, pushes or posts; the session keeps the `--disallowedTools` block. When Claude cannot write one, the message goes in a brief file instead.
-- **Hand-off briefs are written to a file** under `<userData>/briefs/<token>.md`, and the prompt only names that file.
+- **Slack briefs are written to a file** under `<userData>/briefs/<token>.md`, and the prompt only names that file.
 - Background mode (`SAGELIGHT_BACKGROUND=1`) records each terminal-app call in `desktop-calls.jsonl` (`desktop.runTerminalApp`) instead of running it, so tests never open a tab or a Space.
 
 ### 6.11 Sessions and status
 
-Removed (owner, 2026-12-07). The terminal app Start opens Claude in manages its sessions and their status. Sagelight records no sessions, past or present, and registers no hooks.
+Removed (owner, 2026-12-07). The worker app Start opens Claude in manages its sessions and their status. Sagelight registers no hooks and shows no status; it only asks whether a session it opened is still open, for Resume (§6.8).
 
 ### 6.12 Hand-offs
 
-Jira items have a **Hand off** menu that opens a Claude session that works on its own, in the terminal app, through the same folder confirm as Start (§6.8):
-
-| Hand-off | On | Where it runs | Permissions |
-|---|---|---|---|
-| Investigate it | Jira ticket | the folder confirmed in §6.8 | read-only tools; reports findings |
-
-Slack messages have Start but no Hand off; other kinds have neither. The Review it and Try to get checks passing hand-offs are gone, and with them the worktrees under `<userData>/worktrees/`; any left on disk stay there, untouched.
+Removed (owner, 2026-12-07), Investigate with them. The + beside the primary action (§6.8) will hold other actions.
 
 ### 6.13 Alerts
 
@@ -245,7 +257,7 @@ Settings → **On-Call** holds `onCall.channels` (Slack channel names; a leading
 │ └──────────────────────────────────────────────────────┘ │
 └──────────────────────────────────────────────────────────┘
 ```
-Filters across the top of Intake: kind (Jira / Slack / GitHub), horizon (short / long) and Hidden. Card actions: ↑ ↓ · Park · Snooze · Start (Jira and Slack: open Claude in the terminal app, §6.8) · Hand off ▾ (Jira only, §6.12) · Merge ▾ (PRs only; ends with Close without merging on the owner's own, §6.4) · Open link.
+Filters across the top of Intake: kind (Jira / Slack / GitHub), horizon (short / long) and Hidden. Card actions: ↑ ↓ · Park · Snooze · the primary action and its + (Jira and Slack: Merge PR, Resume, QA or Start, §6.8) · Merge ▾ (PRs only; ends with Close without merging on the owner's own, §6.4) · Open link.
 
 The top bar holds the app glyph and name, then the **Intake** and **Settings** tabs (Cmd/Ctrl+1 and Cmd/Ctrl+2); a **Work** tab may go between them later. The app opens on Intake, and Intake and Settings get the window's full height.
 
@@ -297,6 +309,7 @@ The top bar holds the app glyph and name, then the **Intake** and **Settings** t
 - Inbox is now **Intake**, in the UI and in the code. A top bar with the Intake and Settings tabs replaces the sidebar; the Agents and Preferences views and the sessions list are gone for now, and a Work tab may come between Intake and Settings. The owner edits agents in the repo (`resources/agents`), and the app runs those files (asked 2026-12-07, §6.7, §6.10, §6.11).
 - The terminal leaves the main window for a window of its own. **Start** appears on Jira tickets only and runs the owner's `/personal_scripts:pick-up-ticket` skill with the ticket key there; other kinds lose Start and Hand off until a Work tab exists, and Jira keeps Investigate. "The terminal" is Sagelight's own xterm.js view, not an outside terminal app (asked 2026-12-07, §6.8, §6.10, §6.12).
 - Superseded later that day: Start opens Claude in iTerm (new tab) or Herdr (new Space), set in Settings, and that app manages its sessions and their status. Claude looks in `~/git`, `~/src` and similar folders for the repo, and the owner confirms it on the row with Yes, No or Select Path. A Jira ticket runs the pick-up skill, set in Settings, with its key; a Slack message runs a prompt the engine writes. Herdr not running fails with a message; the Herdr app is the target, not its terminal server. The built-in terminal goes, with session status and alerts; Investigate stays (asked 2026-12-07, §6.8, §6.11–6.13).
+- The terminal app is the **worker app**. A row whose Claude session is still open there shows **Resume**, which moves the focus to it; Hand off goes; a ticket In QA shows **QA**, which opens Claude with a QA prompt set in Settings; a ticket In Review whose PR can merge and has a human approval shows **Merge PR**; a **+** joined to the right of the primary button does nothing yet. Row actions no longer flash and vanish while the pointer rests on a row (asked 2026-12-07, §6.8, §6.10, §6.12).
 
 ## 11. Builder's calls (owner may override)
 
@@ -308,7 +321,10 @@ The top bar holds the app glyph and name, then the **Intake** and **Settings** t
 - The workspace map stays, as **Saved folders**: Select Path saves to it, Claude reads it as hints, and it stands in when Claude cannot pick. Claude is asked on every Jira Start even with a saved folder, because a project can span repos (§6.8).
 - Herdr is the default terminal app. The repo pick and the Slack prompt are one `launch-planner` call on the source model, with no tools and a 90 s limit. Start's Slack prompt falls back to a brief file. Tab and Space names are capped at 48 characters (§6.8).
 - Start keeps the `--disallowedTools` list every session gets, so the pick-up skill cannot `git commit`, `git push` or write to GitHub PRs from that session; the owner may lift it for Start. Start shows on every Jira item and Slack message, not only ready-to-pick-up ones (§6.8).
-- Review it and Try to get checks passing are removed outright, with their briefs, flags and worktree code, rather than hidden (§6.12).
+- Review it and Try to get checks passing are removed outright, with their briefs, flags and worktree code, rather than hidden (§6.12). Investigate went the same way.
+- Merge PR comes before Resume, and Resume before QA and Start. Merge PR merges with the repo's first allowed method in squash, merge, rebase order; the PR row's own Merge menu still offers the rest (§6.8).
+- Herdr sessions are found by Space name, so a Space opened before Resume existed counts; iTerm sessions by the id recorded at launch. Intake polls every 10 seconds (§6.8).
+- Row actions show for the row under the pointer from pointer events, not CSS `:hover`. On the owner's Mac, Chromium interleaves the real mouse moves over a row with trusted leaves about 900 px above the window, so `:hover` flickered and dropped when the pointer stopped. A leave that ends inside the list, or more than 100 px outside the window, is ignored (§6.10).
 - Closing the main window quits on Windows and Linux.
 - Park returns an item when its source fingerprint changes. Park reasons also count as feedback.
 - Claude scouts and ranking default to manual refresh because each run uses Claude plan limits (or money, with an API key); GitHub auto-refreshes every 5 minutes.

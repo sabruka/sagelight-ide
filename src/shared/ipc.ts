@@ -12,7 +12,9 @@ import type {
   LaunchResult,
   LaunchToken,
   MergeMethod,
+  OpenSessions,
   Prerequisite,
+  ResumeResult,
   SettingsPatch,
 } from './domain';
 
@@ -50,13 +52,14 @@ export interface PullRequestsApi {
 }
 
 /**
- * Opens Claude Code on an Intake item in the owner's terminal app (Settings: iTerm or Herdr). Two steps, so the owner
- * confirms the folder first: `plan` finds the repo, then `launch` or `launchElsewhere` opens it.
+ * Opens Claude Code on an Intake item in the owner's worker app (Settings: iTerm or Herdr). Two steps, so the owner
+ * confirms the folder first: `plan` finds the repo, then `launch` or `launchElsewhere` opens it. `sessions` and
+ * `resume` find and show a session already open there.
  */
 export interface LaunchesApi {
   /**
-   * Finds the folder for Start (`pick-up`: Jira and Slack) or a hand-off (Jira), asking Claude which repo fits, and
-   * prepares the prompt. Opens nothing.
+   * Finds the folder for Start (`pick-up`: Jira and Slack) or QA (Jira), asking Claude which repo fits, and prepares
+   * the prompt. Opens nothing.
    */
   plan(input: { itemId: ItemId; purpose: LaunchPurpose }): Promise<LaunchPlan>;
   /** Opens Claude in the plan's folder. Rejects when the plan has no folder or the terminal app fails. */
@@ -65,6 +68,10 @@ export interface LaunchesApi {
   launchElsewhere(token: LaunchToken): Promise<LaunchResult | null>;
   /** Forgets a plan the owner turned down. */
   discard(token: LaunchToken): Promise<void>;
+  /** The Claude sessions Sagelight started that are still open in the worker app. Empty when it can't tell. */
+  sessions(): Promise<OpenSessions>;
+  /** Brings the worker app to the front on the item's open session. Rejects when that session has closed. */
+  resume(input: { itemId: ItemId; purpose: LaunchPurpose }): Promise<ResumeResult>;
 }
 
 export interface SettingsApi {
@@ -110,6 +117,8 @@ export const IPC = {
     launch: 'launches:launch',
     launchElsewhere: 'launches:launchElsewhere',
     discard: 'launches:discard',
+    sessions: 'launches:sessions',
+    resume: 'launches:resume',
   },
   settings: {
     get: 'settings:get',

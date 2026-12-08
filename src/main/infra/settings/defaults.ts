@@ -5,6 +5,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   terminalApp: 'herdr',
   // The owner's skill, under the folder Claude Code namespaces it by (~/.claude/commands/personal_scripts/).
   pickUpSkill: '/personal_scripts:pick-up-ticket',
+  qaPrompt:
+    'QA <TICKET> using the description as a guide on what needs to be satisfied. Prioritize production if possible. Let me know if you need credentials.',
   repoFolders: ['~/git', '~/src', '~/git_personal'],
   workspaceMap: {},
   autoRefresh: { free: 5, claude: null },

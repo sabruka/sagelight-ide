@@ -1,5 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import type { IntakeEntry, IntakeSnapshot, ItemId, LaunchPlan, LaunchPurpose, LaunchResult } from '@shared/domain';
+import type {
+  IntakeEntry,
+  IntakeSnapshot,
+  ItemId,
+  LaunchPlan,
+  LaunchPurpose,
+  LaunchResult,
+  ResumeResult,
+} from '@shared/domain';
 import { sagelight } from '../../api';
 import type { ViewProps } from '../../shell/navigation';
 import { Button } from '../../ui/Button';
@@ -13,7 +21,7 @@ import { focusGroups, shownEntries, shownGroups, showsGroupHeaders, type ShownGr
 import { FocusBar } from './FocusBar';
 import { IntakeHeader } from './IntakeHeader';
 import { IntakeRow, type RowActions, type RowNotice, type RowPanel } from './IntakeRow';
-import { offersStart, TERMINAL_APP_LABEL } from './item-launch';
+import { primaryAction, TERMINAL_APP_LABEL, type PrimaryAction } from './item-launch';
 import { KeyHints } from './KeyHints';
 import { commandForKey, type IntakeCommand } from './keymap';
 import { offersMerge } from './merge';
@@ -22,10 +30,27 @@ import { countHidden, DEFAULT_FILTERS, isHidden, selectVisibleEntries, type Inta
 import { toIsoDate } from './snooze';
 import { useCollapsedGroups, useFocus } from './useListSetting';
 import { useIntakeSnapshot } from './useIntakeSnapshot';
+import { useOpenSessions } from './useOpenSessions';
 
 const NO_FOLDER = 'No folder picked, so nothing started.';
 const opened = ({ app, title, folder }: LaunchResult): string =>
   `Opened ${title} in ${TERMINAL_APP_LABEL[app]}, in ${folder}.`;
+const resumed = ({ app, title }: ResumeResult): string => `Switched to ${title} in ${TERMINAL_APP_LABEL[app]}.`;
+
+/**
+ * Whether a pointer position lies far outside the window. On the owner's Mac, Chromium interleaves the real mouse
+ * moves over a row with trusted leaves about 900 px above the window while the pointer stays on the row; those cleared
+ * the row's hover (CSS :hover too), so its actions flickered and vanished. A real exit lands near an edge.
+ */
+const STRAY_PX = 100;
+const stray = (x: number, y: number): boolean =>
+  x < -STRAY_PX || y < -STRAY_PX || x > window.innerWidth + STRAY_PX || y > window.innerHeight + STRAY_PX;
+
+/** Whether a point lies inside an element's box. */
+const inside = (element: Element, x: number, y: number): boolean => {
+  const box = element.getBoundingClientRect();
+  return x >= box.left && x < box.right && y >= box.top && y < box.bottom;
+};
 
 /** A text field or menu owns every key; a focused button or link owns Enter and Space. */
 function ownsKey(event: KeyboardEvent): boolean {
@@ -81,12 +106,17 @@ function Intake({ snapshot, focus, collapsed, navigate }: IntakeProps) {
   const now = useNow();
   const [filters, setFilters] = useState<IntakeFilters>(DEFAULT_FILTERS);
   const [selectedId, setSelectedId] = useState<ItemId | null>(null);
+  const [hoveredId, setHoveredId] = useState<ItemId | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<ItemId>>(() => new Set());
   const [open, setOpen] = useState<{ itemId: ItemId; panel: RowPanel } | null>(null);
   const [notice, setNotice] = useState<RowNotice | null>(null);
   const [busyId, setBusyId] = useState<ItemId | null>(null);
   const [planningId, setPlanningId] = useState<ItemId | null>(null);
   const [refreshError, setRefreshError] = useState<string | null>(null);
+  const { sessions, recheck } = useOpenSessions();
+  const items = snapshot.entries.map((entry) => entry.item);
+  const primaryOf = (entry: IntakeEntry): PrimaryAction | null =>
+    isHidden(entry) ? null : primaryAction(entry.item, items, sessions);
 
   const visible = selectVisibleEntries(snapshot, filters);
   const groups = shownGroups(focusGroups(visible, focus.value), collapsed.value);
@@ -119,7 +149,7 @@ function Intake({ snapshot, focus, collapsed, navigate }: IntakeProps) {
     }
   }
 
-  /** Start and the hand-offs: find the folder, then ask the owner to confirm it on the row. */
+  /** Start and QA: find the folder, then ask the owner to confirm it on the row. */
   async function planLaunch(entry: IntakeEntry, purpose: LaunchPurpose) {
     if (busyId) return;
     const itemId = entry.item.id;
@@ -142,8 +172,16 @@ function Intake({ snapshot, focus, collapsed, navigate }: IntakeProps) {
     return (ordered[index + 1] ?? ordered[index - 1])?.item.id;
   };
 
+  /** Opens Claude, then asks the worker app again, so the row turns to Resume. */
+  const launched = async (result: Promise<LaunchResult | null>): Promise<string> => {
+    const done = await result;
+    recheck();
+    return done ? opened(done) : NO_FOLDER;
+  };
+
   const actions: RowActions = {
     select: setSelectedId,
+    hover: setHoveredId,
     toggleDetails: (id) => {
       setSelectedId(id);
       setExpanded((previous) => {
@@ -189,35 +227,52 @@ function Intake({ snapshot, focus, collapsed, navigate }: IntakeProps) {
         },
         neighbourOf(entry),
       ),
-    start: (entry) => void planLaunch(entry, 'pick-up'),
-    handoff: (entry, kind) => void planLaunch(entry, kind),
+    primary: (entry, action) => {
+      const itemId = entry.item.id;
+      if (action.kind === 'launch') void planLaunch(entry, action.purpose);
+      else if (action.kind === 'merge') {
+        actions.openPanel(itemId, {
+          kind: 'pr-confirm',
+          action: { type: 'merge', method: action.method },
+          pr: action.pr,
+        });
+      } else {
+        void run(entry, async () => {
+          try {
+            return resumed(await sagelight.launches.resume({ itemId, purpose: action.purpose }));
+          } finally {
+            recheck();
+          }
+        });
+      }
+    },
     confirmLaunch: (entry, plan, choice) => {
       if (choice === 'no') {
         setOpen(null);
         sagelight.launches.discard(plan.token).catch(() => {});
       } else if (choice === 'yes') {
-        void run(entry, async () => opened(await sagelight.launches.launch(plan.token)));
+        void run(entry, () => launched(sagelight.launches.launch(plan.token)));
       } else {
-        void run(entry, async () => {
-          const result = await sagelight.launches.launchElsewhere(plan.token);
-          return result ? opened(result) : NO_FOLDER;
-        });
+        void run(entry, () => launched(sagelight.launches.launchElsewhere(plan.token)));
       }
     },
-    pullRequest: (entry, action) =>
+    pullRequest: (entry, action, pr) => {
+      const target = pr ?? entry.item;
       void run(
         entry,
         async () => {
-          const itemId = entry.item.id;
+          const itemId = target.id;
           if (action.type === 'close') {
             await sagelight.pullRequests.close({ itemId });
-            return `Closed ${entry.item.externalId} without merging.`;
+            return `Closed ${target.externalId} without merging.`;
           }
           await sagelight.pullRequests.merge({ itemId, method: action.method });
-          return `Merged ${entry.item.externalId}.`;
+          return `Merged ${target.externalId}.`;
         },
-        neighbourOf(entry),
-      ),
+        // The row's own PR leaves the list; a ticket stays where it is.
+        pr ? undefined : neighbourOf(entry),
+      );
+    },
     openLink: (entry) =>
       void run(entry, async () => {
         await sagelight.intake.openExternal(entry.item.id);
@@ -249,7 +304,8 @@ function Intake({ snapshot, focus, collapsed, navigate }: IntakeProps) {
       if (selected && offersMerge(selected.item)) openOnSelected({ kind: 'merge' });
     },
     start: () => {
-      if (selected && offersStart(selected.item)) actions.start(selected);
+      const primary = selected && primaryOf(selected);
+      if (selected && primary) actions.primary(selected, primary);
     },
     open: onSelected(actions.openLink),
     refresh,
@@ -298,9 +354,22 @@ function Intake({ snapshot, focus, collapsed, navigate }: IntakeProps) {
             onClearFilters={() => setFilters(DEFAULT_FILTERS)}
           />
         ) : (
-          <ul aria-label={filters.hidden ? 'Hidden items' : 'Intake items'}>
+          <ul
+            aria-label={filters.hidden ? 'Hidden items' : 'Intake items'}
+            // Only a leave that ends outside the list, near the window, clears the hovered row.
+            onPointerLeave={(event) => {
+              const { clientX: x, clientY: y } = event;
+              if (!inside(event.currentTarget, x, y) && !stray(x, y)) setHoveredId(null);
+            }}
+          >
             {groups.map((group) => (
-              <Group key={group.id} group={group} header={headers} onToggle={() => collapsed.toggle(group.id)}>
+              <Group
+                key={group.id}
+                group={group}
+                header={headers}
+                onToggle={() => collapsed.toggle(group.id)}
+                onHover={() => setHoveredId(null)}
+              >
                 {group.entries.map((entry) => {
                   const id = entry.item.id;
                   return (
@@ -308,12 +377,14 @@ function Intake({ snapshot, focus, collapsed, navigate }: IntakeProps) {
                       key={id}
                       entry={entry}
                       selected={entry === selected}
+                      hovered={hoveredId === id}
                       expanded={expanded.has(id)}
                       panel={open?.itemId === id ? open.panel : null}
                       busy={busyId === id}
                       notice={notice?.itemId === id ? notice : null}
                       now={now}
                       planning={planningId === id}
+                      primary={primaryOf(entry)}
                       actions={actions}
                     />
                   );
@@ -332,6 +403,8 @@ interface GroupProps {
   group: ShownGroup;
   header: boolean;
   onToggle: () => void;
+  /** The pointer is over the header, so no row is. */
+  onHover: () => void;
   children: ReactNode;
 }
 
@@ -339,7 +412,7 @@ interface GroupProps {
  * A group's rows, under a header that says why they sit here. Clicking anywhere on the header collapses or expands
  * the group; its button carries the state for the keyboard and screen readers. The rows stay items of the one list.
  */
-function Group({ group, header, onToggle, children }: GroupProps) {
+function Group({ group, header, onToggle, onHover, children }: GroupProps) {
   const { label, hint } = GROUP_PRESENTATION[group.id];
   return (
     <>
@@ -347,6 +420,7 @@ function Group({ group, header, onToggle, children }: GroupProps) {
         <li
           role="presentation"
           onClick={onToggle}
+          onPointerEnter={onHover}
           className="flex h-7 cursor-pointer items-end gap-2 border-b border-line-soft px-4 pb-1 select-none hover:bg-panel"
         >
           <h3 className="font-display text-micro font-semibold tracking-wider text-fg-muted uppercase">

@@ -1,18 +1,17 @@
 import { useEffect, useRef } from 'react';
-import type { BumpDirection, HandoffKind, IntakeEntry, ItemId, LaunchPlan } from '@shared/domain';
+import type { BumpDirection, IntakeEntry, IntakeItem, ItemId, LaunchPlan, LaunchPurpose } from '@shared/domain';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
 import { InlineError } from '../../ui/InlineError';
 import { formatRelative } from '../../ui/time';
-import { availableHandoffs, offersStart } from './item-launch';
+import { primaryPresentation, type PrimaryAction } from './item-launch';
 import { titleWithShortcut } from './keymap';
 import { offersMerge, type PullRequestAction } from './merge';
 import { approversLabel, isReadyToPickUp, metadataHighlights, readApprovers } from './metadata';
 import { describeHidden, DIRECTION_PRESENTATION, HORIZON_LABEL, KIND_PRESENTATION } from './presentation';
 import {
   BUMP_HINTS,
-  HandoffMenu,
   LaunchConfirm,
   MergeMenu,
   PARK_HINTS,
@@ -28,10 +27,10 @@ export type RowPanel =
   | { kind: 'bump'; direction: BumpDirection }
   | { kind: 'park' }
   | { kind: 'snooze' }
-  | { kind: 'handoff' }
   | { kind: 'merge' }
-  | { kind: 'pr-confirm'; action: PullRequestAction }
-  /** Start or a hand-off found a folder: the owner confirms it before Claude opens. */
+  /** `pr` is the ticket's linked PR when Merge PR on a ticket row asked; else the row's own PR. */
+  | { kind: 'pr-confirm'; action: PullRequestAction; pr?: IntakeItem }
+  /** Start or QA found a folder: the owner confirms it before Claude opens. */
   | { kind: 'launch'; plan: LaunchPlan };
 
 export interface RowNotice {
@@ -43,6 +42,8 @@ export interface RowNotice {
 /** Everything a row can ask Intake to do. */
 export interface RowActions {
   select: (id: ItemId) => void;
+  /** The pointer is over this row. */
+  hover: (id: ItemId) => void;
   toggleDetails: (id: ItemId) => void;
   openPanel: (id: ItemId, panel: RowPanel) => void;
   closePanel: () => void;
@@ -50,13 +51,12 @@ export interface RowActions {
   park: (entry: IntakeEntry, reason: string | null) => void;
   snooze: (entry: IntakeEntry, until: Date) => void;
   restore: (entry: IntakeEntry) => void;
-  /** Finds the folder to pick the item up in, then asks the owner to confirm it. */
-  start: (entry: IntakeEntry) => void;
-  handoff: (entry: IntakeEntry, kind: HandoffKind) => void;
+  /** Runs the row's primary action. */
+  primary: (entry: IntakeEntry, action: PrimaryAction) => void;
   /** The owner's answer to "Open Claude in …?". */
   confirmLaunch: (entry: IntakeEntry, plan: LaunchPlan, choice: LaunchChoice) => void;
-  /** Merges or closes a PR, once the owner has confirmed. */
-  pullRequest: (entry: IntakeEntry, action: PullRequestAction) => void;
+  /** Merges or closes the row's PR, or the ticket's linked `pr`, once the owner has confirmed. */
+  pullRequest: (entry: IntakeEntry, action: PullRequestAction, pr?: IntakeItem) => void;
   openLink: (entry: IntakeEntry) => void;
   dismissNotice: () => void;
 }
@@ -64,19 +64,23 @@ export interface RowActions {
 interface IntakeRowProps {
   entry: IntakeEntry;
   selected: boolean;
+  /** The pointer is over the row, or was last: its actions show as if selected. */
+  hovered: boolean;
   expanded: boolean;
   panel: RowPanel | null;
   busy: boolean;
   notice: RowNotice | null;
   now: Date;
-  /** Start or a hand-off is finding the folder for this row. */
+  /** Start or QA is finding the folder for this row. */
   planning: boolean;
+  /** Merge PR, Resume, QA or Start; null when the row has none. */
+  primary: PrimaryAction | null;
   actions: RowActions;
 }
 
-export function IntakeRow({ entry, selected, expanded, panel, busy, notice, now, planning, actions }: IntakeRowProps) {
+export function IntakeRow(props: IntakeRowProps) {
+  const { entry, selected, hovered, expanded, panel, busy, notice, now, planning, primary, actions } = props;
   const { item, ranking, visibility, changedSincePark } = entry;
-  const handoffs = availableHandoffs(item);
   const kind = KIND_PRESENTATION[item.kind];
   const hidden = isHidden(entry);
   const highlights = metadataHighlights(item.metadata, now);
@@ -96,7 +100,10 @@ export function IntakeRow({ entry, selected, expanded, panel, busy, notice, now,
       aria-current={selected || undefined}
       aria-label={item.title}
       onClick={() => actions.select(item.id)}
-      className={`group relative border-b border-line-soft px-3 pt-1.5 ${selected ? 'bg-raised' : 'hover:bg-panel'}`}
+      // Pointer state, not CSS :hover, which stray mouse events far outside the window clear (IntakeView, `stray`).
+      onPointerEnter={() => actions.hover(item.id)}
+      onPointerMove={() => actions.hover(item.id)}
+      className={`relative border-b border-line-soft px-3 pt-1.5 ${selected ? 'bg-raised' : hovered ? 'bg-panel' : ''}`}
     >
       {selected && <span aria-hidden="true" className="absolute inset-y-0 left-0 w-0.5 bg-accent-400" />}
 
@@ -154,7 +161,7 @@ export function IntakeRow({ entry, selected, expanded, panel, busy, notice, now,
           {describeHidden(visibility, now) ?? ranking.rationale}
         </span>
         <div
-          className={`shrink-0 items-center gap-0.5 ${selected || panel ? 'flex' : 'hidden group-hover:flex'}`}
+          className={`shrink-0 items-center gap-0.5 ${selected || hovered || panel ? 'flex' : 'hidden'}`}
           onClick={(event) => event.stopPropagation()}
         >
           {hidden ? (
@@ -195,16 +202,6 @@ export function IntakeRow({ entry, selected, expanded, panel, busy, notice, now,
                 onClose={actions.closePanel}
                 onSnooze={(until) => actions.snooze(entry, until)}
               />
-              {handoffs.length > 0 && (
-                <HandoffMenu
-                  item={item}
-                  open={panel?.kind === 'handoff'}
-                  disabled={busy}
-                  onToggle={() => toggle({ kind: 'handoff' })}
-                  onClose={actions.closePanel}
-                  onHandoff={(kind) => actions.handoff(entry, kind)}
-                />
-              )}
               {offersMerge(item) && (
                 <MergeMenu
                   item={item}
@@ -217,17 +214,14 @@ export function IntakeRow({ entry, selected, expanded, panel, busy, notice, now,
               )}
             </>
           )}
-          {offersStart(item) && (
-            <Button
-              icon={planning ? 'refresh' : 'play'}
-              spinning={planning}
-              title={`${titleWithShortcut('start')}: open Claude on ${item.kind === 'jira' ? item.externalId : 'this message'}`}
-              disabled={busy}
-              onClick={() => actions.start(entry)}
-              className="ml-1"
-            >
-              {planning ? 'Finding the repo…' : 'Start'}
-            </Button>
+          {primary && (
+            <PrimaryButton
+              action={primary}
+              item={item}
+              planning={planning}
+              busy={busy}
+              onRun={() => actions.primary(entry, primary)}
+            />
           )}
           <Button
             variant="ghost"
@@ -272,10 +266,10 @@ export function IntakeRow({ entry, selected, expanded, panel, busy, notice, now,
 
       {panel?.kind === 'pr-confirm' && (
         <PullRequestConfirm
-          item={item}
+          item={panel.pr ?? item}
           action={panel.action}
           busy={busy}
-          onConfirm={() => actions.pullRequest(entry, panel.action)}
+          onConfirm={() => actions.pullRequest(entry, panel.action, panel.pr)}
           onCancel={actions.closePanel}
         />
       )}
@@ -294,6 +288,53 @@ export function IntakeRow({ entry, selected, expanded, panel, busy, notice, now,
 
       {expanded && <Details entry={entry} now={now} />}
     </li>
+  );
+}
+
+const PURPOSE_HINT: Record<LaunchPurpose, string> = { 'pick-up': 'open Claude on', qa: 'open Claude to QA' };
+
+interface PrimaryButtonProps {
+  action: PrimaryAction;
+  item: IntakeItem;
+  planning: boolean;
+  busy: boolean;
+  onRun: () => void;
+}
+
+/**
+ * The row's primary action, with a + joined to its right for the other actions. The + does nothing yet.
+ */
+function PrimaryButton({ action, item, planning, busy, onRun }: PrimaryButtonProps) {
+  const { label, icon, iconAfter } = primaryPresentation(action);
+  const subject = item.kind === 'jira' ? item.externalId : 'this message';
+  const title =
+    action.kind === 'merge'
+      ? `${titleWithShortcut('start')}: merge ${action.pr.externalId}`
+      : action.kind === 'resume'
+        ? `${titleWithShortcut('start')}: switch to the Claude session open on ${subject}`
+        : `${titleWithShortcut('start')}: ${PURPOSE_HINT[action.purpose]} ${subject}`;
+  return (
+    <div role="group" aria-label="Primary action" className="ml-1 flex items-center">
+      <Button
+        icon={planning ? 'refresh' : iconAfter ? undefined : icon}
+        spinning={planning}
+        title={title}
+        disabled={busy}
+        onClick={onRun}
+        className="rounded-r-none"
+      >
+        {planning ? 'Finding the repo…' : label}
+        {!planning && iconAfter && <Icon name={icon} size={13} />}
+      </Button>
+      <Button
+        icon="plus"
+        aria-label="More actions"
+        title="More actions"
+        disabled={busy}
+        onClick={() => {}}
+        className="-ml-px rounded-l-none"
+      />
+    </div>
   );
 }
 

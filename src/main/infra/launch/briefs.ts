@@ -3,37 +3,26 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { IntakeItem, LaunchPurpose, LaunchToken } from '@shared/domain';
+import type { IntakeItem, LaunchToken } from '@shared/domain';
 
-const NO_EXTERNAL_WRITES = 'Do not commit, push, or post anything (no PR comments, reviews or messages).';
+// A Jira ticket runs the owner's skill or QA prompt instead; this brief is for a Slack message Claude wrote no
+// prompt for.
+const TASK =
+  'Work out what this item asks of the owner and how to start on it in the current folder, then tell the owner your plan before changing anything. Do not commit, push, or post anything (no PR comments, reviews or messages).';
 
-const TASKS: Record<LaunchPurpose, { label: string; task: string }> = {
-  // A Jira pick-up runs the owner's skill instead; this brief is for the other kinds, when Claude wrote no prompt.
-  'pick-up': {
-    label: 'Pick up',
-    task: `Work out what this item asks of the owner and how to start on it in the current folder, then tell the owner your plan before changing anything. ${NO_EXTERNAL_WRITES}`,
-  },
-  investigate: {
-    label: 'Investigate',
-    task: `Investigate this item in the current folder and report your findings: what is going on, where in the code, and what you would do next. Editing tools are disabled; do not change files. ${NO_EXTERNAL_WRITES}`,
-  },
-};
-
-export const purposeLabel = (purpose: LaunchPurpose): string => TASKS[purpose].label;
-
-export function renderBrief(item: IntakeItem, purpose: LaunchPurpose): string {
+export function renderBrief(item: IntakeItem): string {
   const details = Object.entries(item.metadata)
     .filter(([, value]) => value !== null && value !== '')
     .map(([key, value]) => `- ${key}: ${String(value)}`);
   return [
-    `# ${TASKS[purpose].label}: ${item.title}`,
+    `# Pick up: ${item.title}`,
     '',
     `Link: ${item.url}`,
     `Source: ${item.sourceId} ${item.kind} ${item.externalId}`,
     '',
     '## Task',
     '',
-    TASKS[purpose].task,
+    TASK,
     '',
     '## Item',
     '',

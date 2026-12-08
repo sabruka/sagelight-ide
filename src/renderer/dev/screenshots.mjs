@@ -21,10 +21,12 @@ const SHOTS = {
     await page.keyboard.press('u');
     await page.keyboard.type('Mira is blocked until I review it');
   },
-  'intake-handoff-menu': async (page) => {
-    await page.getByRole('listitem', { name: 'Login times out after the SSO redirect on Safari' }).click();
-    await page.getByRole('button', { name: 'Hand off' }).click();
-    await page.getByRole('menu', { name: 'Hand off' }).waitFor();
+  // Merge PR on a ticket In Review whose linked PR is approved: the row asks to confirm the merge.
+  'intake-merge-pr-confirm': async (page) => {
+    const row = page.getByRole('listitem', { name: 'Orders search fires a request on every keystroke' });
+    await row.click({ position: { x: 12, y: 10 } });
+    await row.getByRole('button', { name: 'Merge PR' }).click();
+    await row.getByRole('group', { name: 'Confirm merge' }).waitFor();
   },
   'intake-hidden': async (page) => {
     await page.getByRole('button', { name: /Hidden/ }).click();
@@ -37,7 +39,7 @@ const SHOTS = {
   },
   // Start on a Jira ticket: the fake planner found a folder, and the row asks to confirm it.
   'intake-start-confirm': async (page) => {
-    const row = page.getByRole('listitem', { name: 'Login times out after the SSO redirect on Safari' });
+    const row = page.getByRole('listitem', { name: 'Rate-limit the bulk export endpoint' });
     await row.click({ position: { x: 12, y: 10 } });
     await row.getByRole('button', { name: 'Start' }).click();
     await row.getByRole('group', { name: 'Confirm the folder' }).waitFor();

@@ -12,7 +12,7 @@ import { TERMINAL_APP_LABEL } from '../intake/item-launch';
 import { claudeUsageNote } from './cost';
 import { Appearance } from './Appearance';
 import { ApiKeyField, WorkspaceMapEditor } from './editors';
-import { Field, IntervalSelect, Section, TextField } from './fields';
+import { Field, IntervalSelect, ModelSelect, Section, TextField } from './fields';
 
 const loadSettings = () => sagelight.settings.get();
 const loadPrerequisites = () => sagelight.settings.checkPrerequisites();
@@ -162,21 +162,17 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
           />
         </Field>
         <Field label="Source model" description="Runs the Jira, Slack and alert scouts.">
-          <TextField
-            key={models.fetch}
+          <ModelSelect
             label="Source model"
             value={models.fetch}
-            onCommit={(fetch) => void update('claude', (current) => ({ models: { ...current.models, fetch } }))}
-            className="w-64 font-mono"
+            onChange={(fetch) => void update('claude', (current) => ({ models: { ...current.models, fetch } }))}
           />
         </Field>
         <Field label="Ranking model" description="Ranks Intake and reads your feedback.">
-          <TextField
-            key={models.rank}
+          <ModelSelect
             label="Ranking model"
             value={models.rank}
-            onCommit={(rank) => void update('claude', (current) => ({ models: { ...current.models, rank } }))}
-            className="w-64 font-mono"
+            onChange={(rank) => void update('claude', (current) => ({ models: { ...current.models, rank } }))}
           />
         </Field>
       </Section>
@@ -275,7 +271,7 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
       <Section title="Start" {...sectionProps('start')}>
         <Field
           label="Terminal app"
-          description="Start and Hand off open Claude here: a new tab in iTerm, or a new Space in Herdr. The app keeps track of the session from then on."
+          description="Start and QA open Claude here: a new tab in iTerm, or a new Space in Herdr. While that session is open, the row shows Resume, which switches to it."
         >
           <Segmented
             label="Terminal app"
@@ -292,6 +288,18 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
             placeholder="/personal_scripts:pick-up-ticket"
             onCommit={(pickUpSkill) => void update('start', { pickUpSkill })}
             className="w-72 font-mono"
+          />
+        </Field>
+        <Field
+          label="QA prompt"
+          description="QA asks Claude this on a ticket that is In QA. <TICKET> stands for the ticket key."
+        >
+          <TextField
+            key={settings.qaPrompt}
+            label="QA prompt"
+            value={settings.qaPrompt}
+            onCommit={(qaPrompt) => void update('start', { qaPrompt })}
+            className="w-full"
           />
         </Field>
         <Field

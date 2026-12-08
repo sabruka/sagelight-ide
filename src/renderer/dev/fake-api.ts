@@ -10,6 +10,7 @@ import type {
   ItemId,
   ItemVisibility,
   LaunchPlan,
+  LaunchPurpose,
   LaunchToken,
   PriorityFeedback,
   Ranking,
@@ -80,6 +81,8 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
   const gone = new Set<ItemId>();
   let settings = seedSettings(scenario);
   const plans = new Map<LaunchToken, LaunchPlan>();
+  /** The sessions "open" in the worker app: PLAT-482 has one from before, so Resume shows. */
+  const open: Record<ItemId, LaunchPurpose[]> = { ['jira:PLAT-482' as ItemId]: ['pick-up'] };
   let sequence = 0;
 
   const snapshots = emitter<IntakeSnapshot>();
@@ -203,8 +206,7 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
       token: `fake-launch-${++sequence}` as LaunchToken,
       itemId,
       purpose,
-      title:
-        purpose === 'pick-up' ? (item.kind === 'jira' ? item.externalId : item.title) : `Investigate: ${item.title}`,
+      title: purpose === 'qa' ? `QA ${item.externalId}` : item.kind === 'jira' ? item.externalId : item.title,
       folder,
       folderLabel: folder?.replace(HOME, '~') ?? null,
       why: folder ? 'The fake planner matched the workspace key.' : 'The fake planner found nothing to match.',
@@ -219,6 +221,7 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
     if (!found) throw new Error('That launch expired. Press Start again.');
     if (!folder) throw new Error('No folder to open yet. Use Select Path.');
     plans.delete(token);
+    (open[found.itemId] ??= []).push(found.purpose);
     console.info(`[fake api] would open Claude in ${settings.terminalApp}`, found.title, folder);
     return { app: found.app, title: found.title, folder: folder.replace(HOME, '~') };
   }
@@ -298,6 +301,14 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
         act(() => {
           plans.delete(token);
         }),
+      sessions: async () => structuredClone(open),
+      resume: async ({ itemId, purpose }) => {
+        await wait(LATENCY_MS);
+        if (!open[itemId]?.includes(purpose)) throw new Error('The Claude session has closed. Press Start again.');
+        const { item } = row(itemId);
+        console.info(`[fake api] would switch to ${settings.terminalApp}`, item.externalId);
+        return { app: settings.terminalApp, title: purpose === 'qa' ? `QA ${item.externalId}` : item.externalId };
+      },
     },
     settings: {
       get: () => reply(settings),

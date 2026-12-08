@@ -35,22 +35,38 @@ make run
 
 ## Start: open Claude on an item
 
-Start opens Claude Code in your own terminal app. Pick it in **Settings → Start**: a new tab in **iTerm**, or a new
-Space in **Herdr** (the app, driven through `herdr-app`, which must be open). The app manages the session and its status
-from then on; Sagelight tracks nothing after the launch. The app comes to the front on the new tab or Space.
+Each Jira ticket and Slack message in Intake leads with one primary button, with a **+** joined to its right (it does
+nothing yet; it will hold the other actions). Enter runs the primary button too.
 
-1. In Intake, select a Jira ticket or a Slack message and press **Start** (or Enter).
+| The row | Primary button |
+| --- | --- |
+| A ticket **In Review** whose linked PR is approved by a person and GitHub would merge | **Merge PR** |
+| A Claude session for it is still open in your worker app | **Resume** |
+| A ticket **In QA** | **QA** |
+| Anything else | **Start** |
+
+Start and QA open Claude Code in your worker app. Pick it in **Settings → Start**: a new tab in **iTerm**, or a new
+Space in **Herdr** (the app, driven through `herdr-app`, which must be open). The app manages the session and its status;
+the app comes to the front on the new tab or Space.
+
+1. Select the row and press **Start** or **QA**.
 2. Sagelight asks Claude which repo fits the item, from the git repos one level down in **Repo folders** (default
    `~/git`, `~/src`, `~/git_personal`). Folders you picked before (**Saved folders**) are hints, and the fallback when
    Claude can't run.
 3. The row asks **Open Claude in ~/git/web?** **Yes** opens it. **Select Path** picks another folder, saves it for the
    ticket's project, and opens Claude there. **No** drops it.
-4. A Jira ticket runs the **Pick-up skill** with the key: `claude "/personal_scripts:pick-up-ticket PLAT-482"` by
-   default. A Slack message runs a prompt Claude writes from the message; when Claude can't, the message goes to Claude
-   in a brief file instead.
+4. Start on a Jira ticket runs the **Pick-up skill** with the key: `claude "/personal_scripts:pick-up-ticket PLAT-482"`
+   by default. QA runs the **QA prompt**, with `<TICKET>` replaced by the key. Start on a Slack message runs a prompt
+   Claude writes from the message; when Claude can't, the message goes to Claude in a brief file instead.
 
-**Hand off → Investigate it** on a Jira ticket opens a read-only Claude session the same way. Sessions Sagelight opens
-cannot commit, push, or comment on, merge or close PRs.
+Sessions Sagelight opens cannot commit, push, or comment on, merge or close PRs.
+
+**Resume** shows while the session is open, and switches to it. Intake checks every 10 seconds and whenever its window
+comes back to the front. In Herdr, a session is a Space with the name Sagelight gave it (`PLAT-482`, `QA PLAT-482`)
+running Claude Code. In iTerm, it is the tab Sagelight opened, while it still runs `claude`.
+
+**Merge PR** finds the PR whose title or branch names the ticket's key (`plat-482-fix-login`), among the PRs in Intake,
+and asks to confirm before it merges with the repo's first allowed method.
 
 On macOS, the first iTerm launch asks you to let Sagelight control iTerm.
 

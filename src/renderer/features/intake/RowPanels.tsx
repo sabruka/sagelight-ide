@@ -1,12 +1,12 @@
 import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import type { HandoffKind, IntakeItem, LaunchPlan } from '@shared/domain';
+import type { IntakeItem, LaunchPlan } from '@shared/domain';
 import { Button } from '../../ui/Button';
 import { Icon, type IconName } from '../../ui/Icon';
 import { Kbd } from '../../ui/Kbd';
 import { Menu, type MenuItem } from '../../ui/Menu';
 import { Popover } from '../../ui/Popover';
 import { formatWhen } from '../../ui/time';
-import { availableHandoffs, HANDOFFS, TERMINAL_APP_LABEL } from './item-launch';
+import { TERMINAL_APP_LABEL } from './item-launch';
 import { titleWithShortcut } from './keymap';
 import {
   confirmQuestion,
@@ -150,47 +150,6 @@ export function SnoozeMenu({ open, disabled, now, onToggle, onClose, onSnooze }:
   );
 }
 
-interface HandoffMenuProps {
-  item: IntakeItem;
-  open: boolean;
-  disabled: boolean;
-  onToggle: () => void;
-  onClose: () => void;
-  onHandoff: (kind: HandoffKind) => void;
-}
-
-export function HandoffMenu({ item, open, disabled, onToggle, onClose, onHandoff }: HandoffMenuProps) {
-  return (
-    <Popover
-      open={open}
-      onClose={onClose}
-      anchor={
-        <Button
-          variant="ghost"
-          icon="send"
-          title="Open a Claude session that works on it for you"
-          aria-expanded={open}
-          disabled={disabled}
-          onClick={onToggle}
-        >
-          Hand off
-          <Icon name="chevron-down" size={11} />
-        </Button>
-      }
-    >
-      <Menu
-        label="Hand off"
-        items={availableHandoffs(item).map((kind) => ({
-          id: kind,
-          label: HANDOFFS[kind].label,
-          hint: HANDOFFS[kind].hint,
-          onSelect: () => onHandoff(kind),
-        }))}
-      />
-    </Popover>
-  );
-}
-
 interface MergeMenuProps {
   item: IntakeItem;
   open: boolean;
@@ -305,7 +264,7 @@ interface LaunchConfirmProps {
 }
 
 /**
- * The folder check after Start or a hand-off, under the row: "Open Claude in ~/git/web?" Yes opens it, Select Path
+ * The folder check after Start or QA, under the row: "Open Claude in ~/git/web?" Yes opens it, Select Path
  * picks another folder and opens that, No drops it. Enter says yes, Escape says no.
  */
 export function LaunchConfirm({ plan, busy, onChoose }: LaunchConfirmProps) {

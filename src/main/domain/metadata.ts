@@ -24,6 +24,8 @@ export type GithubPrMetadata = {
   /** The repo's allowed merge methods, comma-separated in MERGE_METHODS order. */
   mergeMethods: string;
   baseRef: string;
+  /** The PR's own branch. Intake links a Jira ticket to the PR whose branch or title names its key. */
+  branch: string;
   /** When the PR was opened, ISO 8601. */
   createdAt: string;
 };

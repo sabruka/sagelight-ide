@@ -37,6 +37,7 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import type { LaunchToken } from '@shared/domain';
 import { ClaudeLaunchAdvisor } from './infra/claude/claude-launch-advisor';
+import { JsonLaunchRecords } from './infra/launch/launch-records';
 import { LaunchService } from './infra/launch/launch-service';
 import { discoverRepos } from './infra/launch/repos';
 import { HerdrApp, ItermApp } from './infra/launch/terminal-apps';
@@ -132,13 +133,18 @@ export function compose(): Composition {
 
   // ======================================================================== launches
   const userData = app.getPath('userData');
-  const runApp = (file: string, args: readonly string[]) => desktop.runTerminalApp(file, args);
+  const runners = {
+    run: (file: string, args: readonly string[]) => desktop.runTerminalApp(file, args),
+    query: (file: string, args: readonly string[]) => desktop.queryTerminalApp(file, args),
+  };
   const launches = new LaunchService({
     items: itemLookup,
+    allItems: () => intake.snapshot().entries.map((entry) => entry.item),
+    records: new JsonLaunchRecords(join(userData, 'launches.json')),
     settings,
     advisor: new ClaudeLaunchAdvisor(claude),
     repos: (roots) => discoverRepos(roots),
-    apps: { iterm: new ItermApp(runApp, join(userData, 'launches')), herdr: new HerdrApp(runApp) },
+    apps: { iterm: new ItermApp(runners, join(userData, 'launches')), herdr: new HerdrApp(runners) },
     pickFolder: (title) => desktop.pickFolder(title),
     exists: existsSync,
     // Resolved once; Finder-launched apps already have the tool folders on PATH (index.ts).

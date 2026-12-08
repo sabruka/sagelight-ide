@@ -11,12 +11,10 @@ const EXTERNAL_WRITES = [
   'Bash(gh pr close:*)',
   'Bash(gh pr reopen:*)',
 ];
-const EDITS = ['Edit', 'Write', 'NotebookEdit'];
-
 const disallow = (tools: readonly string[]): string => `--disallowedTools=${tools.join(',')}`;
 
 /** Claude CLI flags per purpose, in `--flag=value` form so a variadic flag cannot swallow the prompt. */
 export const CLAUDE_FLAGS: Readonly<Record<LaunchPurpose, readonly string[]>> = {
   'pick-up': [disallow(EXTERNAL_WRITES)],
-  investigate: [disallow([...EDITS, ...EXTERNAL_WRITES])],
+  qa: [disallow(EXTERNAL_WRITES)],
 };

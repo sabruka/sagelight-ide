@@ -14,6 +14,7 @@
           "reviewDecision": null,
           "mergeStateStatus": "BLOCKED",
           "baseRefName": "main",
+          "headRefName": "feature-1",
           "repository": {
             "nameWithOwner": "acme/billing",
             "squashMergeAllowed": true,
@@ -46,6 +47,7 @@
           "reviewDecision": "APPROVED",
           "mergeStateStatus": "CLEAN",
           "baseRefName": "main",
+          "headRefName": "feature-2",
           "repository": {
             "nameWithOwner": "acme/web",
             "squashMergeAllowed": true,
@@ -74,6 +76,7 @@
           "reviewDecision": "CHANGES_REQUESTED",
           "mergeStateStatus": "DIRTY",
           "baseRefName": "main",
+          "headRefName": "feature-3",
           "repository": {
             "nameWithOwner": "acme/web",
             "squashMergeAllowed": true,

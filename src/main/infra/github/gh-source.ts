@@ -16,7 +16,7 @@ query($reviewQuery: String!, $authoredQuery: String!, $assignedQuery: String!) {
   }
 }
 fragment pr on PullRequest {
-  number title url createdAt updatedAt body state isDraft reviewDecision mergeStateStatus baseRefName
+  number title url createdAt updatedAt body state isDraft reviewDecision mergeStateStatus baseRefName headRefName
   repository { nameWithOwner squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed }
   author { login }
   comments { totalCount }
@@ -55,6 +55,7 @@ const prNode = z.object({
   // A string, not an enum: a state GitHub adds later must not break the whole source.
   mergeStateStatus: z.string(),
   baseRefName: z.string(),
+  headRefName: z.string(),
   repository: common.repository.extend({
     squashMergeAllowed: z.boolean(),
     mergeCommitAllowed: z.boolean(),
@@ -186,6 +187,7 @@ function pullRequest(node: PrNode, role: GithubPrMetadata['role'], ignored: Read
     mergeState: node.mergeStateStatus.toLowerCase(),
     mergeMethods: MERGE_METHODS.filter((method) => allowed[method]).join(','),
     baseRef: node.baseRefName,
+    branch: node.headRefName,
     createdAt: new Date(node.createdAt).toISOString(),
   };
   return base(node, 'github-pr', metadata);
