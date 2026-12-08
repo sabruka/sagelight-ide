@@ -58,18 +58,19 @@ For each issue give the key exactly as Jira returns it and the base URL of its s
 /** Shown when the sprint query found an issue but the model saw no sprint name. */
 const OPEN_SPRINT = 'Open sprint';
 
-type Issue = z.infer<typeof issueSchema>;
+export type JiraIssue = z.infer<typeof issueSchema>;
 
 /**
  * Sprint membership from the query, not the issue's fields: an assigned issue is in the open sprint only when the
  * query returned it. A ready-to-pick-up ticket was found in the open sprint, so it always is.
  */
-function sprintOf(issue: Issue, sprintKeys: ReadonlySet<string>): string | null {
+function sprintOf(issue: JiraIssue, sprintKeys: ReadonlySet<string>): string | null {
   const inSprint = issue.assignment === 'unassigned' || sprintKeys.has(issue.key);
   return inSprint ? issue.sprint || OPEN_SPRINT : null;
 }
 
-function toItem(issue: Issue, sprint: string | null): IntakeItem {
+/** A Jira issue as an Intake item. The intake assistant builds its added tickets with it too. */
+export function jiraItem(issue: JiraIssue, sprint: string | null): IntakeItem {
   const metadata: JiraMetadata = {
     key: issue.key,
     status: issue.status,
@@ -120,7 +121,7 @@ export class ClaudeJiraSource implements ItemSource {
     const assigned = output.issues.filter((issue) => issue.assignment === 'assigned');
     const ready = output.issues.filter((issue) => issue.assignment === 'unassigned').slice(0, READY_LIMIT);
     const sprintKeys = new Set(output.sprintKeys);
-    const items = [...assigned, ...ready].map((issue) => toItem(issue, sprintOf(issue, sprintKeys)));
+    const items = [...assigned, ...ready].map((issue) => jiraItem(issue, sprintOf(issue, sprintKeys)));
     return [...new Map(items.map((item) => [item.id, item])).values()];
   }
 }

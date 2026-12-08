@@ -31,6 +31,22 @@ export interface IntakeApi {
   removeAdded(itemId: ItemId): Promise<void>;
 }
 
+export interface AssistantAnswer {
+  answer: string;
+  /** Items added to Intake that were not there already. */
+  added: number;
+  /** Items Claude named that failed the id rules, so were not added. */
+  dropped: number;
+}
+
+/** The prompt bar: one read-only Claude run per question, one at a time. */
+export interface AssistantApi {
+  /** Rejects "Claude is still answering." while one runs, and "Claude is off." when it is. Prompt: 1–2000 characters. */
+  ask(input: { prompt: string }): Promise<AssistantAnswer>;
+  /** Aborts the running question; it rejects and adds nothing. */
+  stop(): Promise<void>;
+}
+
 export interface FeedbackApi {
   /** Records feedback and moves the item one place (or to the edge when `toEdge`) in the current snapshot. */
   bump(input: { itemId: ItemId; direction: BumpDirection; reason: string; toEdge: boolean }): Promise<void>;
@@ -104,6 +120,7 @@ export interface SettingsApi {
 
 export interface SagelightApi {
   intake: IntakeApi;
+  assistant: AssistantApi;
   feedback: FeedbackApi;
   itemState: ItemStateApi;
   pullRequests: PullRequestsApi;
@@ -122,6 +139,10 @@ export const IPC = {
   },
   feedback: {
     bump: 'feedback:bump',
+  },
+  assistant: {
+    ask: 'assistant:ask',
+    stop: 'assistant:stop',
   },
   itemState: {
     park: 'itemState:park',
