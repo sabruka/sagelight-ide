@@ -55,6 +55,15 @@ describe('GhPullRequestActions', () => {
     expect(spy.mock.calls[0]?.[2]?.signal).toBe(signal);
   });
 
+  it('closes with the owner’s comment, passed as one argument', async () => {
+    const { spy, subject } = actions();
+    const comment = 'Superseded by acme/web#95; "see there".';
+
+    await subject.close(closablePullRequest(item), new AbortController().signal, comment);
+
+    expect(argv(spy)).toEqual([['gh', 'pr', 'close', URL, '--comment', comment]]);
+  });
+
   it('rejects with gh’s stderr when GitHub refuses', async () => {
     const stderr = 'X Pull request acme/web#88 is not mergeable: the base branch policy prohibits the merge.';
     const { subject } = actions(async () => {

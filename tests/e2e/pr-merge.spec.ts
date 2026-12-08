@@ -118,11 +118,32 @@ test('Close without merging, from the + on the owner’s draft, runs gh pr close
   await expect(confirm).toContainText('Close acme/web#91 without merging?');
   expect(closes()).toEqual([]);
 
-  await confirm.getByRole('button', { name: 'Confirm' }).click();
+  await expect(confirm.getByRole('button')).toHaveText(['Close PR', 'Close PR with Comment', 'Cancel']);
+  await confirm.getByRole('button', { name: 'Close PR', exact: true }).click();
 
   await expect(draft.getByRole('status')).toHaveText('Closed acme/web#91 without merging.');
   expect(closes()).toEqual(['pr close https://github.com/acme/web/pull/91']);
   await expect.poll(() => refreshedAfter(closes()[0]!)).toBe(true);
+});
+
+test('Close PR with Comment asks for the comment, then runs gh pr close <url> --comment with it', async () => {
+  const draft = row('WIP: split the settings page');
+  await select('WIP: split the settings page');
+  await plusOf('WIP: split the settings page').click();
+  await page.getByRole('menuitem', { name: /Close without merging/ }).click();
+  const confirm = draft.getByRole('group', { name: 'Confirm close' });
+  await confirm.getByRole('button', { name: 'Close PR with Comment' }).click();
+
+  const comment = confirm.getByRole('textbox', { name: 'Closing comment' });
+  await expect(comment).toBeFocused();
+  const send = confirm.getByRole('button', { name: 'Close PR with Comment' });
+  await expect(send).toBeDisabled();
+  await expect(confirm.getByRole('button', { name: 'Close PR', exact: true })).toHaveCount(0);
+  await comment.fill('Superseded by acme/web#95.');
+  await send.click();
+
+  await expect(draft.getByRole('status')).toHaveText('Closed acme/web#91 with your comment.');
+  expect(closes().at(-1)).toBe('pr close https://github.com/acme/web/pull/91 --comment Superseded by acme/web#95.');
 });
 
 test('someone else’s PR offers no close, and main refuses one asked for anyway', async () => {
@@ -132,6 +153,7 @@ test('someone else’s PR offers no close, and main refuses one asked for anyway
   await plus.hover();
   await expect(page.getByRole('tooltip')).toHaveText('No other actions yet');
 
+  const before = closes().length;
   const refused = await page.evaluate(() =>
     window.sagelight.pullRequests.close({ itemId: 'github-pr:acme/billing#412' as never }).then(
       () => null,
@@ -139,7 +161,7 @@ test('someone else’s PR offers no close, and main refuses one asked for anyway
     ),
   );
   expect(refused).toContain('acme/billing#412 is not your PR');
-  expect(closes()).toEqual(['pr close https://github.com/acme/web/pull/91']);
+  expect(closes()).toHaveLength(before);
 });
 
 test('ignoring every approver in Settings re-reads GitHub, and the PR is blocked from merge until a person approves', async () => {

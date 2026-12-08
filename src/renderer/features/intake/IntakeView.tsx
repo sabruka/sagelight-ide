@@ -296,8 +296,11 @@ function Intake({ snapshot, focus, collapsed, slack, navigate }: IntakeProps) {
         async () => {
           const itemId = target.id;
           if (action.type === 'close') {
-            await sagelight.pullRequests.close({ itemId });
-            return `Closed ${target.externalId} without merging.`;
+            const { comment } = action;
+            await sagelight.pullRequests.close(comment === undefined ? { itemId } : { itemId, comment });
+            return comment === undefined
+              ? `Closed ${target.externalId} without merging.`
+              : `Closed ${target.externalId} with your comment.`;
           }
           await sagelight.pullRequests.merge({ itemId, method: action.method });
           return `Merged ${target.externalId}.`;

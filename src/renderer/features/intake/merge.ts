@@ -68,7 +68,8 @@ export const mergeQuestion = (item: IntakeItem, method: MergeMethod): string =>
   `${MERGE_METHOD_PRESENTATION[method].verb} ${item.externalId} into ${baseOf(item)}?`;
 
 /** What the Merge menu leads to: merging with one of the repo's methods, or closing without merging. */
-export type PullRequestAction = { type: 'merge'; method: MergeMethod } | { type: 'close' };
+/** `comment`: what the owner closes the PR with, posted on it; absent for a plain close. */
+export type PullRequestAction = { type: 'merge'; method: MergeMethod } | { type: 'close'; comment?: string };
 
 /** The question the inline confirm asks: "Squash and merge acme/web#88 into main?", "Close acme/web#88 without merging?" */
 export const confirmQuestion = (item: IntakeItem, action: PullRequestAction): string =>

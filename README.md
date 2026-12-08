@@ -115,6 +115,9 @@ leads with **Mark Ready for Review** instead: after you confirm, Sagelight runs 
 link, to the **Primary PR request channel** in Settings → GitHub, through your Claude Slack connector. With no channel
 set, it posts nothing. If the post fails, the row says so and offers **Retry post**; the PR stays ready.
 
+Close without merging asks first: **Close PR** closes it, **Close PR with Comment** opens a box for a comment that GitHub
+posts on the PR as it closes (`gh pr close --comment`; ⌘↵ sends it), and **Cancel** closes nothing.
+
 ## Version History
 
 // Add things here as we release new versions.

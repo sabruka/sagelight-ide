@@ -19,6 +19,8 @@ const ANNOUNCE_TIMEOUT_MS = 3 * 60_000;
 
 const mergeSchema = z.object({ itemId: itemIdSchema, method: z.enum(MERGE_METHODS) });
 const itemSchema = z.object({ itemId: itemIdSchema });
+/** GitHub takes a comment of up to 65,536 characters. */
+const closeSchema = z.object({ itemId: itemIdSchema, comment: z.string().trim().min(1).max(65_536).optional() });
 
 export interface PullRequestsIpcDeps {
   items: ItemLookup;
@@ -44,8 +46,8 @@ export function registerPullRequestsIpc({ items, actions, announcer, channel, ch
   });
 
   ipcMain.handle(IPC.pullRequests.close, async (_event, input: unknown) => {
-    const { itemId } = itemSchema.parse(input);
-    await actions.close(closablePullRequest(item(itemId)), AbortSignal.timeout(GH_TIMEOUT_MS));
+    const { itemId, comment } = closeSchema.parse(input);
+    await actions.close(closablePullRequest(item(itemId)), AbortSignal.timeout(GH_TIMEOUT_MS), comment);
     changed();
   });
 

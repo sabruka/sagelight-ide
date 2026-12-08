@@ -71,8 +71,8 @@ export interface ItemLookup {
  */
 export interface PullRequestActions {
   merge(pr: PullRequest, method: MergeMethod, signal: AbortSignal): Promise<void>;
-  /** Closes without merging: no comment, and the branch stays. */
-  close(pr: PullRequest, signal: AbortSignal): Promise<void>;
+  /** Closes without merging, posting `comment` on the PR when given. The branch stays. */
+  close(pr: PullRequest, signal: AbortSignal, comment?: string): Promise<void>;
   /** Takes a draft out of draft. */
   markReady(pr: PullRequest, signal: AbortSignal): Promise<void>;
 }
