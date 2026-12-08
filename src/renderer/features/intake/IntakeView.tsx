@@ -127,11 +127,8 @@ function Intake({ snapshot, focus, collapsed, slack, navigate }: IntakeProps) {
   const visible = selectVisibleEntries(snapshot, filters).filter((entry) => !slackHidden(entry, slack));
   // Sets count only the rows the filters show; their keys count only for Jira projects Intake knows.
   const sets = relatedSets(visible, projectsOf(items));
-  // Pinned keeps its own order: its rows neither move to their set nor pull the set up.
-  const groups = shownGroups(
-    gatherGroups(focusGroups(visible, focus.value), sets, (group) => group.id === 'pinned'),
-    collapsed.value,
-  );
+  // A set gathers under its highest member: one pinned member pulls the whole set up under Pinned.
+  const groups = shownGroups(gatherGroups(focusGroups(visible, focus.value), sets), collapsed.value);
   const headers = showsGroupHeaders(groups);
   /** The order the list shows and j/k walk: the groups one after another, without the collapsed ones' rows. */
   const ordered = shownEntries(groups);

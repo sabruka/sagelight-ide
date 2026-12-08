@@ -76,7 +76,7 @@ still open from Start or QA.
 ## Related tickets and PRs
 
 A Jira ticket and the PRs whose title or branch names its key (`PLAT-482 Fix login`, `plat-482-fix-login`) share a
-single coloured outline, drawn around the whole group, and sit together in Intake, where the highest-ranked of them would be. They stay separate rows: a
+single coloured outline, drawn around the whole group, and sit together in Intake, where the highest-ranked of them would be. When one of them is pinned, the whole set sits under **Pinned**, after it. They stay separate rows: a
 ticket can have several PRs in several repos.
 
 ## Start: open Claude on an item
