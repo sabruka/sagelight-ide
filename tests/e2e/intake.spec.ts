@@ -123,3 +123,22 @@ test('after a relaunch the last snapshot loads from SQLite before any refresh', 
     autoRefresh: { free: null, claude: null },
   });
 });
+
+test('a failed source explains why on hover', async () => {
+  await page.evaluate(() => window.sagelight.intake.refresh());
+  const jira = (await snapshot()).sources.jira;
+  if (jira.state !== 'error') throw new Error(`Jira should have failed, but is ${jira.state}`);
+  const chip = page.getByRole('list', { name: 'Sources' }).getByRole('button', { name: /Jira/ });
+  const card = page.getByRole('tooltip');
+
+  await chip.hover();
+  await expect(card).toContainText('Jira failed');
+  await expect(card).toContainText(jira.message);
+
+  await page.keyboard.press('Escape');
+  await expect(card).toBeHidden();
+
+  await page.mouse.move(0, 0);
+  await chip.focus();
+  await expect(card).toContainText(jira.message);
+});

@@ -1,6 +1,7 @@
 import { SOURCE_IDS, type IntakeSnapshot, type SourceId } from '@shared/domain';
 import type { ViewId } from '../../shell/navigation';
 import { Button } from '../../ui/Button';
+import { HoverCard } from '../../ui/HoverCard';
 import { Icon } from '../../ui/Icon';
 import { InlineError } from '../../ui/InlineError';
 import { PageHeader } from '../../ui/PageHeader';
@@ -82,23 +83,44 @@ function SourceChip({ id, snapshot, now, onSetup }: SourceChipProps) {
     </>
   );
   const shape = 'flex h-6 items-center gap-1.5 rounded px-2 text-micro ring-1 ring-line-soft ring-inset';
+  const status = snapshot.sources[id];
+  if (status.state === 'error') {
+    return (
+      <li>
+        <HoverCard
+          content={
+            <>
+              <p className="font-medium">
+                {SOURCE_LABEL[id]} failed {formatRelative(status.finishedAt, now)}
+              </p>
+              <p className="mt-1 whitespace-pre-wrap text-fg-muted">{status.message}</p>
+            </>
+          }
+        >
+          <button type="button" className={`${shape} hover:bg-hover`}>
+            {body}
+          </button>
+        </HoverCard>
+      </li>
+    );
+  }
+  if (chip.needsSetup) {
+    return (
+      <li>
+        <HoverCard content={`${chip.detail} Opens Settings.`}>
+          <button type="button" onClick={onSetup} className={`${shape} hover:bg-hover`}>
+            {body}
+            <Icon name="chevron-right" size={11} className="text-fg-faint" />
+          </button>
+        </HoverCard>
+      </li>
+    );
+  }
   return (
     <li>
-      {chip.needsSetup ? (
-        <button
-          type="button"
-          title={`${chip.detail} Opens Settings.`}
-          onClick={onSetup}
-          className={`${shape} hover:bg-hover`}
-        >
-          {body}
-          <Icon name="chevron-right" size={11} className="text-fg-faint" />
-        </button>
-      ) : (
-        <span title={chip.detail} className={shape}>
-          {body}
-        </span>
-      )}
+      <span title={chip.detail} className={shape}>
+        {body}
+      </span>
     </li>
   );
 }
