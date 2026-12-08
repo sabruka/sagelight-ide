@@ -152,6 +152,12 @@ const MORE_ACTION_ITEM = (action: MoreAction): Omit<MenuItem, 'onSelect'> => {
         label: MERGE_METHOD_PRESENTATION[action.method].label,
         hint: MERGE_METHOD_PRESENTATION[action.method].hint,
       };
+    case 'request-review':
+      return {
+        id: 'request-review',
+        label: 'Request Review',
+        hint: 'Posts it to your PR request channel',
+      };
     case 'close':
       return {
         id: 'close',
@@ -397,6 +403,29 @@ export function ReadyConfirm({ pr, channel, ...rest }: ReadyConfirmProps) {
       label="Confirm mark ready"
       question={markReadyQuestion(pr, channel)}
       busyLabel={channel === '' ? 'Marking ready…' : 'Marking ready and posting…'}
+      icon="check"
+      variant="primary"
+      {...rest}
+    />
+  );
+}
+
+interface ReviewConfirmProps {
+  pr: IntakeItem;
+  /** The Primary PR request channel; never '' here. */
+  channel: string;
+  busy: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}
+
+/** The second step of Request Review, naming the channel it posts to. */
+export function ReviewConfirm({ pr, channel, ...rest }: ReviewConfirmProps) {
+  return (
+    <ConfirmBar
+      label="Confirm request review"
+      question={`Post ${pr.externalId} to #${channel} for review?`}
+      busyLabel="Posting…"
       icon="check"
       variant="primary"
       {...rest}

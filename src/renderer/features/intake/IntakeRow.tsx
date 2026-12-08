@@ -20,6 +20,7 @@ import {
   PARK_HINTS,
   PullRequestConfirm,
   ReadyConfirm,
+  ReviewConfirm,
   ReasonInput,
   SnoozeMenu,
   type LaunchChoice,
@@ -37,6 +38,8 @@ export type RowPanel =
   | { kind: 'pr-confirm'; action: PullRequestAction; pr?: IntakeItem }
   /** Mark Ready for Review on the owner's draft, posting to `channel` ('' posts nothing). */
   | { kind: 'ready-confirm'; pr: IntakeItem; channel: string }
+  /** Request Review on any PR, posting to `channel`. */
+  | { kind: 'review-confirm'; pr: IntakeItem; channel: string }
   /** Start or QA found a folder: the owner confirms it before Claude opens. */
   | { kind: 'launch'; plan: LaunchPlan };
 
@@ -70,8 +73,10 @@ export interface RowActions {
   pullRequest: (entry: IntakeEntry, action: PullRequestAction, pr?: IntakeItem) => void;
   /** Marks the owner's draft ready and posts it, once the owner has confirmed. */
   markReady: (entry: IntakeEntry, pr: IntakeItem) => void;
-  /** Posts a PR already marked ready to the channel again. */
-  retryPost: (entry: IntakeEntry, pr: IntakeItem, channel: string) => void;
+  /** Posts the PR to the channel to ask for a review: Request Review and Retry post. A failed post offers Retry post. */
+  announce: (entry: IntakeEntry, pr: IntakeItem, channel: string) => void;
+  /** Request Review: asks for a channel when none is set, else opens its confirm. */
+  requestReview: (entry: IntakeEntry, pr: IntakeItem) => void;
   openLink: (entry: IntakeEntry) => void;
   dismissNotice: () => void;
 }
@@ -131,6 +136,7 @@ export function IntakeRow(props: IntakeRowProps) {
     panel?.kind === next.kind ? actions.closePanel() : actions.openPanel(item.id, next);
   const pickMore = (action: MoreAction) => {
     if (action.type === 'remove') actions.removeAdded(entry);
+    else if (action.type === 'request-review') actions.requestReview(entry, item);
     else actions.openPanel(item.id, { kind: 'pr-confirm', action });
   };
 
@@ -333,6 +339,16 @@ export function IntakeRow(props: IntakeRowProps) {
               panel.pr,
             )
           }
+          onCancel={actions.closePanel}
+        />
+      )}
+
+      {panel?.kind === 'review-confirm' && (
+        <ReviewConfirm
+          pr={panel.pr}
+          channel={panel.channel}
+          busy={busy}
+          onConfirm={() => actions.announce(entry, panel.pr, panel.channel)}
           onCancel={actions.closePanel}
         />
       )}
