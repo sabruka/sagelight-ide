@@ -75,8 +75,6 @@ export type PullRequestAction = { type: 'merge'; method: MergeMethod } | { type:
 export const confirmQuestion = (item: IntakeItem, action: PullRequestAction): string =>
   action.type === 'merge' ? mergeQuestion(item, action.method) : `Close ${item.externalId} without merging?`;
 
-/** "Mark acme/web#88 ready for review and draft a post in #pr-requests?" */
-export const markReadyQuestion = (pr: IntakeItem, channel: string): string =>
-  channel === ''
-    ? `Mark ${pr.externalId} ready for review? (No PR request channel set, so nothing is drafted.)`
-    : `Mark ${pr.externalId} ready for review and draft a post in #${channel}?`;
+/** "Mark acme/web#88 ready for review and copy a review request message?" */
+export const markReadyQuestion = (pr: IntakeItem): string =>
+  `Mark ${pr.externalId} ready for review and copy a review request message?`;

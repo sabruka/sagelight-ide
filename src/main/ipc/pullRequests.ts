@@ -1,21 +1,19 @@
 import { ipcMain } from 'electron';
 import { z } from 'zod';
 import { MERGE_METHODS, type ItemId } from '@shared/domain';
-import { IPC } from '@shared/ipc';
-import type { ItemLookup, PrAnnouncer, PullRequestActions } from '../domain/ports';
+import { IPC, type ReviewRequestCopied } from '@shared/ipc';
+import type { Clipboard, ItemLookup, PullRequestActions } from '../domain/ports';
 import {
-  announceablePullRequest,
   closablePullRequest,
-  markReadyAndAnnounce,
   mergeablePullRequest,
-  prAnnouncement,
   readyablePullRequest,
+  reviewablePullRequest,
+  reviewRequestMessage,
+  type PullRequest,
 } from '../domain/pull-requests';
 import { itemIdSchema } from '../domain/schemas';
 
 const GH_TIMEOUT_MS = 60_000;
-/** gh plus a short Claude run that posts to Slack. */
-const ANNOUNCE_TIMEOUT_MS = 3 * 60_000;
 
 const mergeSchema = z.object({ itemId: itemIdSchema, method: z.enum(MERGE_METHODS) });
 const itemSchema = z.object({ itemId: itemIdSchema });
@@ -25,18 +23,22 @@ const closeSchema = z.object({ itemId: itemIdSchema, comment: z.string().trim().
 export interface PullRequestsIpcDeps {
   items: ItemLookup;
   actions: PullRequestActions;
-  announcer: PrAnnouncer;
-  /** The Primary PR request channel, read when the owner confirms. */
+  clipboard: Clipboard;
+  /** The Primary PR request channel, named so the owner knows where to paste. */
   channel: () => string;
   /** Runs once a merge, close or mark lands, so Intake shows it. */
   changed: () => void;
 }
 
-export function registerPullRequestsIpc({ items, actions, announcer, channel, changed }: PullRequestsIpcDeps): void {
+export function registerPullRequestsIpc({ items, actions, clipboard, channel, changed }: PullRequestsIpcDeps): void {
   const item = (itemId: ItemId) => {
     const found = items.get(itemId);
     if (!found) throw new Error(`No Intake item ${itemId}`);
     return found;
+  };
+  const copyReviewRequest = async (pr: PullRequest): Promise<ReviewRequestCopied> => {
+    await clipboard.write(reviewRequestMessage(pr));
+    return { channel: channel() };
   };
 
   ipcMain.handle(IPC.pullRequests.merge, async (_event, input: unknown) => {
@@ -54,20 +56,17 @@ export function registerPullRequestsIpc({ items, actions, announcer, channel, ch
   ipcMain.handle(IPC.pullRequests.markReady, async (_event, input: unknown) => {
     const { itemId } = itemSchema.parse(input);
     const pr = readyablePullRequest(item(itemId));
-    const signal = AbortSignal.timeout(ANNOUNCE_TIMEOUT_MS);
     try {
-      return await markReadyAndAnnounce({ actions, announcer, channel: channel() }, pr, signal);
+      await actions.markReady(pr, AbortSignal.timeout(GH_TIMEOUT_MS));
     } finally {
       // After the mark lands; a refused mark changed nothing, and a refresh costs nothing.
       changed();
     }
+    return copyReviewRequest(pr);
   });
 
-  ipcMain.handle(IPC.pullRequests.announce, async (_event, input: unknown) => {
+  ipcMain.handle(IPC.pullRequests.copyReviewRequest, async (_event, input: unknown) => {
     const { itemId } = itemSchema.parse(input);
-    const pr = announceablePullRequest(item(itemId));
-    const to = channel();
-    if (to === '') throw new Error('No Primary PR request channel set in Settings → GitHub.');
-    await announcer.announce({ channel: to, text: prAnnouncement(pr) }, AbortSignal.timeout(ANNOUNCE_TIMEOUT_MS));
+    return copyReviewRequest(reviewablePullRequest(item(itemId)));
   });
 }

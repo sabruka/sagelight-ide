@@ -127,25 +127,25 @@ describe('primaryAction', () => {
 });
 
 describe('moreActions', () => {
-  it("offers a PR's other merge methods, then Request Review, then Close on the owner's own PR", () => {
+  it("offers a PR's other merge methods, then Copy Review Request Message, then Close on the owner's own PR", () => {
     const mine = pr('web#1', { role: 'author', mergeMethods: 'squash,merge,rebase' });
     expect(moreActions(mine, primaryAction(mine, [], {}), null)).toEqual([
       { type: 'merge', method: 'merge' },
       { type: 'merge', method: 'rebase' },
-      { type: 'request-review' },
+      { type: 'copy-review-request' },
       { type: 'close' },
     ]);
   });
 
-  it("offers Request Review on someone else's PR, even a blocked one", () => {
+  it("offers Copy Review Request Message on someone else's PR, even a blocked one", () => {
     const blocked = pr('web#1', { role: 'review-requested', mergeState: 'blocked' });
-    expect(moreActions(blocked, primaryAction(blocked, [], {}), null)).toEqual([{ type: 'request-review' }]);
+    expect(moreActions(blocked, primaryAction(blocked, [], {}), null)).toEqual([{ type: 'copy-review-request' }]);
   });
 
-  it("offers Request Review and Close on the owner's draft", () => {
+  it("offers Copy Review Request Message and Close on the owner's draft", () => {
     const draft = pr('web#1', { role: 'author', draft: true });
     expect(moreActions(draft, primaryAction(draft, [], {}), null)).toEqual([
-      { type: 'request-review' },
+      { type: 'copy-review-request' },
       { type: 'close' },
     ]);
   });

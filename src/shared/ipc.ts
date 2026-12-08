@@ -71,19 +71,19 @@ export interface PullRequestsApi {
    */
   close(input: { itemId: ItemId; comment?: string }): Promise<void>;
   /**
-   * Marks the owner's own draft ready with `gh pr ready`, then drafts a post of it in the Primary PR request channel, for
-   * the owner to send from Slack. Rejects when the mark fails; a failed draft resolves with `posted: 'failed'`, since
-   * the PR is ready either way.
+   * Marks the owner's own draft ready with `gh pr ready`, then copies a review request for it to the clipboard. Rejects
+   * when the mark fails.
    */
-  markReady(input: { itemId: ItemId }): Promise<MarkReadyResult>;
-  /** Drafts a review request for any PR in the Primary PR request channel: Request Review, and Retry draft. */
-  announce(input: { itemId: ItemId }): Promise<void>;
+  markReady(input: { itemId: ItemId }): Promise<ReviewRequestCopied>;
+  /** Copy Review Request Message: copies a review request for any PR to the clipboard, to paste in Slack. */
+  copyReviewRequest(input: { itemId: ItemId }): Promise<ReviewRequestCopied>;
 }
 
-/** What Mark Ready for Review did after `gh pr ready` succeeded. */
-export type MarkReadyResult =
-  /** No Primary PR request channel set. */
-  { posted: 'none' } | { posted: 'yes'; channel: string } | { posted: 'failed'; channel: string; message: string };
+/** A review request is on the clipboard: the PR title linked to the PR. */
+export interface ReviewRequestCopied {
+  /** The Primary PR request channel to paste it in; '' when none is set. */
+  channel: string;
+}
 
 /**
  * Opens Claude Code on an Intake item in the owner's worker app (Settings: iTerm or Herdr). Two steps, so the owner
@@ -157,7 +157,7 @@ export const IPC = {
     merge: 'pullRequests:merge',
     close: 'pullRequests:close',
     markReady: 'pullRequests:markReady',
-    announce: 'pullRequests:announce',
+    copyReviewRequest: 'pullRequests:copyReviewRequest',
   },
   launches: {
     plan: 'launches:plan',

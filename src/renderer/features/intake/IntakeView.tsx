@@ -50,6 +50,8 @@ const NO_FOLDER = 'No folder picked, so nothing started.';
 const opened = ({ app, title, folder }: LaunchResult): string =>
   `Opened ${title} in ${TERMINAL_APP_LABEL[app]}, in ${folder}.`;
 const resumed = ({ app, title }: ResumeResult): string => `Switched to ${title} in ${TERMINAL_APP_LABEL[app]}.`;
+/** Where to paste a copied review request: the Primary PR request channel, when one is set. */
+const pasteIn = (channel: string): string => (channel === '' ? 'Paste it in Slack.' : `Paste it in #${channel}.`);
 
 /** A text field or menu owns every key; a focused button or link owns Enter and Space. */
 function ownsKey(event: KeyboardEvent): boolean {
@@ -142,14 +144,10 @@ function Intake({ snapshot, focus, collapsed, slack, navigate }: IntakeProps) {
   };
 
   /**
-   * Runs one row action. Success closes the row's panel and shows what the action returns: a line, or a notice such as
-   * a half-done write with its retry. Failure keeps the panel and shows the error on the row.
+   * Runs one row action. Success closes the row's panel and shows the line the action returns, if any. Failure keeps
+   * the panel and shows the error on the row.
    */
-  async function run(
-    entry: IntakeEntry,
-    action: () => Promise<string | Omit<RowNotice, 'itemId'> | null>,
-    thenSelect?: ItemId,
-  ) {
+  async function run(entry: IntakeEntry, action: () => Promise<string | null>, thenSelect?: ItemId) {
     if (busyId) return;
     const id = entry.item.id;
     setBusyId(id);
@@ -157,13 +155,7 @@ function Intake({ snapshot, focus, collapsed, slack, navigate }: IntakeProps) {
     try {
       const done = await action();
       setOpen(null);
-      setNotice(
-        done === null
-          ? null
-          : typeof done === 'string'
-            ? { itemId: id, tone: 'info', text: done }
-            : { itemId: id, ...done },
-      );
+      setNotice(done === null ? null : { itemId: id, tone: 'info', text: done });
       if (thenSelect) setSelectedId(thenSelect);
     } catch (error) {
       setNotice({ itemId: id, tone: 'error', text: errorMessage(error) });
@@ -261,11 +253,7 @@ function Intake({ snapshot, focus, collapsed, slack, navigate }: IntakeProps) {
           pr: action.pr.id === itemId ? undefined : action.pr,
         });
       } else if (action.kind === 'mark-ready') {
-        const { pr } = action;
-        sagelight.settings.get().then(
-          ({ prRequestChannel: channel }) => actions.openPanel(itemId, { kind: 'ready-confirm', pr, channel }),
-          (error: unknown) => setNotice({ itemId, tone: 'error', text: errorMessage(error) }),
-        );
+        actions.openPanel(itemId, { kind: 'ready-confirm', pr: action.pr });
       } else if (action.kind === 'merge-blocked') {
         // Disabled: its hover card says why.
       } else {
@@ -312,47 +300,14 @@ function Intake({ snapshot, focus, collapsed, slack, navigate }: IntakeProps) {
     },
     markReady: (entry, pr) =>
       void run(entry, async () => {
-        const result = await sagelight.pullRequests.markReady({ itemId: pr.id });
-        switch (result.posted) {
-          case 'none':
-            return `Marked ${pr.externalId} ready for review.`;
-          case 'yes':
-            return `Marked ${pr.externalId} ready and drafted a post in #${result.channel}. Send it from Slack.`;
-          case 'failed':
-            return {
-              tone: 'error',
-              text: `Marked ready, but couldn't draft a post in #${result.channel}: ${result.message}`,
-              retry: { label: 'Retry draft', run: () => actions.announce(entry, pr, result.channel) },
-            };
-        }
+        const { channel } = await sagelight.pullRequests.markReady({ itemId: pr.id });
+        return `Marked ${pr.externalId} ready and copied a review request message. ${pasteIn(channel)}`;
       }),
-    announce: (entry, pr, channel) =>
+    copyReviewRequest: (entry, pr) =>
       void run(entry, async () => {
-        try {
-          await sagelight.pullRequests.announce({ itemId: pr.id });
-          return `Drafted a review request for ${pr.externalId} in #${channel}. Send it from Slack.`;
-        } catch (error) {
-          return {
-            tone: 'error',
-            text: `Couldn't draft a post for ${pr.externalId} in #${channel}: ${errorMessage(error)}`,
-            retry: { label: 'Retry draft', run: () => actions.announce(entry, pr, channel) },
-          };
-        }
+        const { channel } = await sagelight.pullRequests.copyReviewRequest({ itemId: pr.id });
+        return `Copied a review request for ${pr.externalId}. ${pasteIn(channel)}`;
       }),
-    requestReview: (entry, pr) => {
-      const itemId = entry.item.id;
-      sagelight.settings.get().then(
-        ({ prRequestChannel: channel }) =>
-          channel === ''
-            ? setNotice({
-                itemId,
-                tone: 'error',
-                text: 'Set a Primary PR request channel in Settings → GitHub, then ask again.',
-              })
-            : actions.openPanel(itemId, { kind: 'review-confirm', pr, channel }),
-        (error: unknown) => setNotice({ itemId, tone: 'error', text: errorMessage(error) }),
-      );
-    },
     removeAdded: (entry) =>
       void run(
         entry,

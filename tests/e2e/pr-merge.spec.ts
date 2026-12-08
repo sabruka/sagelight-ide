@@ -10,11 +10,14 @@ const root = join(import.meta.dirname, '..', '..');
 const fixture = join(root, 'src', 'main', 'infra', 'github', 'fixtures', 'search.json');
 let scratch: string;
 let ghLog: string;
+let clipboardFile: string;
 let app: ElectronApplication;
 let page: Page;
 
 /** Every gh call so far, one argv per line. */
 const ghCalls = (): string[] => (existsSync(ghLog) ? readFileSync(ghLog, 'utf8').trim().split('\n') : []);
+/** What the app last copied, from the file that stands in for the clipboard. */
+const copied = (): unknown => (existsSync(clipboardFile) ? JSON.parse(readFileSync(clipboardFile, 'utf8')) : null);
 const merges = (): string[] => ghCalls().filter((call) => call.startsWith('pr merge'));
 const closes = (): string[] => ghCalls().filter((call) => call.startsWith('pr close'));
 /** True once a GitHub refresh ran after `call`. */
@@ -32,6 +35,7 @@ test.describe.configure({ mode: 'serial' });
 test.beforeAll(async () => {
   scratch = mkdtempSync(join(tmpdir(), 'sagelight-merge-e2e-'));
   ghLog = join(scratch, 'gh.log');
+  clipboardFile = join(scratch, 'clipboard.json');
   app = await electron.launch({
     args: [root],
     env: {
@@ -40,6 +44,7 @@ test.beforeAll(async () => {
       SAGELIGHT_CLAUDE: 'off',
       SAGELIGHT_FAKE_GH_FIXTURE: fixture,
       SAGELIGHT_FAKE_GH_LOG: ghLog,
+      SAGELIGHT_FAKE_CLIPBOARD: clipboardFile,
     },
   });
   page = await app.firstWindow();
@@ -71,7 +76,7 @@ const primaryOf = (name: string) =>
   row(name).getByRole('group', { name: 'Primary action' }).getByRole('button').first();
 const plusOf = (name: string) => row(name).getByRole('button', { name: 'More actions' });
 
-test('Merge leads the PR row; the + offers the other method, Request Review and Close; Confirm runs gh pr merge <url> --squash, then refreshes GitHub', async () => {
+test('Merge leads the PR row; the + offers the other method, Copy Review Request Message and Close; Confirm runs gh pr merge <url> --squash, then refreshes GitHub', async () => {
   const pr = row('Cache feature flags per request');
   await select('Cache feature flags per request');
   await expect(primaryOf('Cache feature flags per request')).toHaveText('Merge');
@@ -79,7 +84,7 @@ test('Merge leads the PR row; the + offers the other method, Request Review and 
   await plusOf('Cache feature flags per request').click();
   await expect(page.getByRole('menu', { name: 'More actions' }).getByRole('menuitem')).toHaveText([
     /^Rebase and merge/,
-    /^Request Review/,
+    /^Copy Review Request Message/,
     /^Close without merging/,
   ]);
   await page.keyboard.press('Escape');
@@ -118,7 +123,7 @@ test('Close without merging, from the + on the owner’s draft, runs gh pr close
   await expect(primaryOf('WIP: split the settings page')).toHaveText('Mark Ready for Review');
   await plusOf('WIP: split the settings page').click();
   await expect(page.getByRole('menu', { name: 'More actions' }).getByRole('menuitem')).toHaveText([
-    /^Request Review/,
+    /^Copy Review Request Message/,
     /^Close without merging/,
   ]);
   await page.getByRole('menuitem', { name: /Close without merging/ }).click();
@@ -155,10 +160,12 @@ test('Close PR with Comment asks for the comment, then runs gh pr close <url> --
   expect(closes().at(-1)).toBe('pr close https://github.com/acme/web/pull/91 --comment Superseded by acme/web#95.');
 });
 
-test('someone else’s PR offers Request Review but no close, and main refuses a close asked for anyway', async () => {
+test('someone else’s PR offers Copy Review Request Message but no close, and main refuses a close asked for anyway', async () => {
   await select('Add retry budget to the invoice exporter');
   await plusOf('Add retry budget to the invoice exporter').click();
-  await expect(page.getByRole('menu', { name: 'More actions' }).getByRole('menuitem')).toHaveText([/^Request Review/]);
+  await expect(page.getByRole('menu', { name: 'More actions' }).getByRole('menuitem')).toHaveText([
+    /^Copy Review Request Message/,
+  ]);
   await page.keyboard.press('Escape');
 
   const before = closes().length;
@@ -172,26 +179,28 @@ test('someone else’s PR offers Request Review but no close, and main refuses a
   expect(closes()).toHaveLength(before);
 });
 
-test('Request Review asks for a channel first, then confirms and drafts a post there, saying the draft failed with Claude off', async () => {
+test('Copy Review Request Message copies the PR title linked to the PR, and says where to paste it', async () => {
   const title = 'Add retry budget to the invoice exporter';
-  const pick = async () => {
+  const copy = async () => {
     await select(title);
     await plusOf(title).click();
-    await page.getByRole('menuitem', { name: /^Request Review/ }).click();
+    await page.getByRole('menuitem', { name: /^Copy Review Request Message/ }).click();
   };
 
-  await pick();
-  await expect(row(title).getByRole('alert')).toContainText('Set a Primary PR request channel in Settings → GitHub');
+  await copy();
+  await expect(row(title).getByRole('status')).toHaveText(
+    'Copied a review request for acme/billing#412. Paste it in Slack.',
+  );
+  expect(copied()).toEqual({
+    html: `<a href="https://github.com/acme/billing/pull/412">${title}</a>`,
+    text: `${title} https://github.com/acme/billing/pull/412`,
+  });
 
   await page.evaluate(() => window.sagelight.settings.update({ prRequestChannel: 'pr-requests' }));
-  await pick();
-  const confirm = row(title).getByRole('group', { name: 'Confirm request review' });
-  await expect(confirm).toContainText('Draft a review request for acme/billing#412 in #pr-requests?');
-  await confirm.getByRole('button', { name: 'Confirm' }).click();
-
-  const error = row(title).getByRole('alert');
-  await expect(error).toContainText('Claude is off');
-  await expect(error.getByRole('button', { name: 'Retry draft' })).toBeVisible();
+  await copy();
+  await expect(row(title).getByRole('status')).toHaveText(
+    'Copied a review request for acme/billing#412. Paste it in #pr-requests.',
+  );
   await page.evaluate(() => window.sagelight.settings.update({ prRequestChannel: '' }));
 });
 
@@ -230,22 +239,25 @@ test('ignoring every approver in Settings re-reads GitHub, and the PR is blocked
   await expect(pr).toContainText('Your open PR');
 });
 
-test('Mark Ready for Review on the owner’s draft asks, marks it ready, and says the draft failed with Claude off', async () => {
+test('Mark Ready for Review on the owner’s draft asks, marks it ready, and copies a review request message', async () => {
   await page.evaluate(() => window.sagelight.settings.update({ prRequestChannel: 'pr-requests' }));
   const draft = row('WIP: split the settings page');
   await select('WIP: split the settings page');
   await primaryOf('WIP: split the settings page').click();
 
   const confirm = draft.getByRole('group', { name: 'Confirm mark ready' });
-  await expect(confirm).toContainText('Mark acme/web#91 ready for review and draft a post in #pr-requests?');
+  await expect(confirm).toContainText('Mark acme/web#91 ready for review and copy a review request message?');
   expect(ghCalls().filter((call) => call.startsWith('pr ready'))).toEqual([]);
 
   await confirm.getByRole('button', { name: 'Confirm' }).click();
 
-  const error = draft.getByRole('alert');
-  await expect(error).toContainText("Marked ready, but couldn't draft a post in #pr-requests");
-  await expect(error).toContainText('Claude is off');
-  await expect(error.getByRole('button', { name: 'Retry draft' })).toBeVisible();
+  await expect(draft.getByRole('status')).toHaveText(
+    'Marked acme/web#91 ready and copied a review request message. Paste it in #pr-requests.',
+  );
+  expect(copied()).toEqual({
+    html: '<a href="https://github.com/acme/web/pull/91">WIP: split the settings page</a>',
+    text: 'WIP: split the settings page https://github.com/acme/web/pull/91',
+  });
   expect(ghCalls().filter((call) => call.startsWith('pr ready'))).toEqual([
     'pr ready https://github.com/acme/web/pull/91',
   ]);

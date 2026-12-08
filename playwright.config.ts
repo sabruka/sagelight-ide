@@ -66,6 +66,8 @@ if (!process.env.SAGELIGHT_REAL_PATH) {
   process.env.SHELL = '/bin/sh';
   // The SDK runs its bundled Claude binary, bypassing the fake on PATH; refreshes in tests must never start Claude.
   process.env.SAGELIGHT_CLAUDE ??= 'off';
+  // Copy Review Request Message and Mark Ready copy to this file, never to the owner's clipboard.
+  process.env.SAGELIGHT_FAKE_CLIPBOARD ??= join(sandbox, 'clipboard.json');
   for (const key of Object.keys(process.env)) if (/^(CLAUDECODE|CLAUDE_CODE_.*)$/.test(key)) delete process.env[key];
 }
 

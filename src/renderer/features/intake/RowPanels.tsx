@@ -152,11 +152,11 @@ const MORE_ACTION_ITEM = (action: MoreAction): Omit<MenuItem, 'onSelect'> => {
         label: MERGE_METHOD_PRESENTATION[action.method].label,
         hint: MERGE_METHOD_PRESENTATION[action.method].hint,
       };
-    case 'request-review':
+    case 'copy-review-request':
       return {
-        id: 'request-review',
-        label: 'Request Review',
-        hint: 'Drafts a post in your PR request channel',
+        id: 'copy-review-request',
+        label: 'Copy Review Request Message',
+        hint: 'Copies a link to the PR, to paste in Slack',
       };
     case 'close':
       return {
@@ -389,43 +389,18 @@ function CloseConfirm({ question, busy, onConfirm, onCancel }: CloseConfirmProps
 
 interface ReadyConfirmProps {
   pr: IntakeItem;
-  /** The Primary PR request channel; '' posts nothing. */
-  channel: string;
   busy: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
 
-/** The second step of Mark Ready for Review, naming the channel it drafts a post in. */
-export function ReadyConfirm({ pr, channel, ...rest }: ReadyConfirmProps) {
+/** The second step of Mark Ready for Review. */
+export function ReadyConfirm({ pr, ...rest }: ReadyConfirmProps) {
   return (
     <ConfirmBar
       label="Confirm mark ready"
-      question={markReadyQuestion(pr, channel)}
-      busyLabel={channel === '' ? 'Marking ready…' : 'Marking ready and drafting…'}
-      icon="check"
-      variant="primary"
-      {...rest}
-    />
-  );
-}
-
-interface ReviewConfirmProps {
-  pr: IntakeItem;
-  /** The Primary PR request channel; never '' here. */
-  channel: string;
-  busy: boolean;
-  onConfirm: () => void;
-  onCancel: () => void;
-}
-
-/** The second step of Request Review, naming the channel it drafts a post in. */
-export function ReviewConfirm({ pr, channel, ...rest }: ReviewConfirmProps) {
-  return (
-    <ConfirmBar
-      label="Confirm request review"
-      question={`Draft a review request for ${pr.externalId} in #${channel}?`}
-      busyLabel="Drafting…"
+      question={markReadyQuestion(pr)}
+      busyLabel="Marking ready…"
       icon="check"
       variant="primary"
       {...rest}

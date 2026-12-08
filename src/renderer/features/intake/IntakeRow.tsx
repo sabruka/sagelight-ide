@@ -20,7 +20,6 @@ import {
   PARK_HINTS,
   PullRequestConfirm,
   ReadyConfirm,
-  ReviewConfirm,
   ReasonInput,
   SnoozeMenu,
   type LaunchChoice,
@@ -36,10 +35,8 @@ export type RowPanel =
   | { kind: 'more' }
   /** `pr` is the ticket's linked PR when Merge PR on a ticket row asked; else the row's own PR. */
   | { kind: 'pr-confirm'; action: PullRequestAction; pr?: IntakeItem }
-  /** Mark Ready for Review on the owner's draft, posting to `channel` ('' posts nothing). */
-  | { kind: 'ready-confirm'; pr: IntakeItem; channel: string }
-  /** Request Review on any PR, drafting a post in `channel`. */
-  | { kind: 'review-confirm'; pr: IntakeItem; channel: string }
+  /** Mark Ready for Review on the owner's draft. */
+  | { kind: 'ready-confirm'; pr: IntakeItem }
   /** Start or QA found a folder: the owner confirms it before Claude opens. */
   | { kind: 'launch'; plan: LaunchPlan };
 
@@ -47,8 +44,6 @@ export interface RowNotice {
   itemId: ItemId;
   tone: 'error' | 'info';
   text: string;
-  /** Offered on an error: "Retry draft". */
-  retry?: { label: string; run: () => void };
 }
 
 /** Everything a row can ask Intake to do. */
@@ -71,12 +66,10 @@ export interface RowActions {
   confirmLaunch: (entry: IntakeEntry, plan: LaunchPlan, choice: LaunchChoice) => void;
   /** Merges or closes the row's PR, or the ticket's linked `pr`, once the owner has confirmed. */
   pullRequest: (entry: IntakeEntry, action: PullRequestAction, pr?: IntakeItem) => void;
-  /** Marks the owner's draft ready and posts it, once the owner has confirmed. */
+  /** Marks the owner's draft ready and copies a review request message, once the owner has confirmed. */
   markReady: (entry: IntakeEntry, pr: IntakeItem) => void;
-  /** Drafts a review request for the PR in the channel, for the owner to send: Request Review and Retry draft. A failed draft offers Retry draft. */
-  announce: (entry: IntakeEntry, pr: IntakeItem, channel: string) => void;
-  /** Request Review: asks for a channel when none is set, else opens its confirm. */
-  requestReview: (entry: IntakeEntry, pr: IntakeItem) => void;
+  /** Copy Review Request Message: copies the PR title linked to the PR, to paste in Slack. */
+  copyReviewRequest: (entry: IntakeEntry, pr: IntakeItem) => void;
   openLink: (entry: IntakeEntry) => void;
   dismissNotice: () => void;
 }
@@ -136,7 +129,7 @@ export function IntakeRow(props: IntakeRowProps) {
     panel?.kind === next.kind ? actions.closePanel() : actions.openPanel(item.id, next);
   const pickMore = (action: MoreAction) => {
     if (action.type === 'remove') actions.removeAdded(entry);
-    else if (action.type === 'request-review') actions.requestReview(entry, item);
+    else if (action.type === 'copy-review-request') actions.copyReviewRequest(entry, item);
     else actions.openPanel(item.id, { kind: 'pr-confirm', action });
   };
 
@@ -343,20 +336,9 @@ export function IntakeRow(props: IntakeRowProps) {
         />
       )}
 
-      {panel?.kind === 'review-confirm' && (
-        <ReviewConfirm
-          pr={panel.pr}
-          channel={panel.channel}
-          busy={busy}
-          onConfirm={() => actions.announce(entry, panel.pr, panel.channel)}
-          onCancel={actions.closePanel}
-        />
-      )}
-
       {panel?.kind === 'ready-confirm' && (
         <ReadyConfirm
           pr={panel.pr}
-          channel={panel.channel}
           busy={busy}
           onConfirm={() => actions.markReady(entry, panel.pr)}
           onCancel={actions.closePanel}
@@ -366,13 +348,7 @@ export function IntakeRow(props: IntakeRowProps) {
       {notice &&
         (notice.tone === 'error' ? (
           <div className="pb-2 pl-7">
-            <InlineError
-              title="That didn't work"
-              message={notice.text}
-              onRetry={notice.retry?.run}
-              retryLabel={notice.retry?.label}
-              onDismiss={actions.dismissNotice}
-            />
+            <InlineError title="That didn't work" message={notice.text} onDismiss={actions.dismissNotice} />
           </div>
         ) : (
           <div role="status" className="flex items-center gap-1.5 pb-1.5 pl-7 text-micro text-accent-300">

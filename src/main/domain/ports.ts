@@ -94,9 +94,15 @@ export interface PullRequestActions {
   markReady(pr: PullRequest, signal: AbortSignal): Promise<void>;
 }
 
-/** Drafts one message, exactly as given, in a Slack channel, for the owner to send. */
-export interface PrAnnouncer {
-  announce(input: { channel: string; text: string }, signal: AbortSignal): Promise<void>;
+/** One copy: rich text for apps that paste formatting (Slack keeps the link), plain text for the rest. */
+export interface ClipboardContent {
+  text: string;
+  html: string;
+}
+
+/** The system clipboard, replaced by a file in end-to-end tests so a run never overwrites the owner's. */
+export interface Clipboard {
+  write(content: ClipboardContent): Promise<void>;
 }
 
 // ---------- Persistence ----------
@@ -171,7 +177,7 @@ export interface StructuredQuery {
   subagents?: readonly AgentDefinition[];
   /**
    * When set, every tool call must also pass this check, or it is denied before any permission rule (the owner's own
-   * allow rules included) can let it through. For runs that write, such as posting to Slack.
+   * allow rules included) can let it through. For runs that write.
    */
   canUseTool?: (toolName: string, input: Record<string, unknown>) => boolean;
   maxTurns: number;
