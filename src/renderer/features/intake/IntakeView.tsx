@@ -19,7 +19,7 @@ import { errorMessage } from '../../ui/remote';
 import { isInside, isStrayPointer } from '../../ui/pointer';
 import { useNow } from '../../ui/useNow';
 import { FilterBar } from './FilterBar';
-import { focusGroups, shownEntries, shownGroups, showsGroupHeaders, type ShownGroup } from './focus';
+import { belowThreshold, focusGroups, shownEntries, shownGroups, showsGroupHeaders, type ShownGroup } from './focus';
 import { FocusBar } from './FocusBar';
 import { IntakeHeader } from './IntakeHeader';
 import { IntakeRow, type RowActions, type RowNotice, type RowPanel } from './IntakeRow';
@@ -31,6 +31,7 @@ import { GROUP_PRESENTATION } from './presentation';
 import { countHidden, DEFAULT_FILTERS, isHidden, selectVisibleEntries, type IntakeFilters } from './selectors';
 import { toIsoDate } from './snooze';
 import { useCollapsedGroups, useFocus } from './useListSetting';
+import { useSlackThreshold } from './useSlackThreshold';
 import { useIntakeSnapshot } from './useIntakeSnapshot';
 import { useOpenSessions } from './useOpenSessions';
 
@@ -51,6 +52,7 @@ export function IntakeView({ navigate }: ViewProps) {
   const { state, retry } = useIntakeSnapshot();
   const focus = useFocus();
   const collapsed = useCollapsedGroups();
+  const threshold = useSlackThreshold();
   if (state.status === 'error') {
     return (
       <>
@@ -62,7 +64,7 @@ export function IntakeView({ navigate }: ViewProps) {
     );
   }
   // Wait for the focus and the collapsed groups too, so Intake never opens in one layout and then jumps.
-  if (state.status === 'loading' || focus.value === null || collapsed.value === null) {
+  if (state.status === 'loading' || focus.value === null || collapsed.value === null || threshold === null) {
     return (
       <>
         <PageHeader title="Intake" />
@@ -75,6 +77,7 @@ export function IntakeView({ navigate }: ViewProps) {
       snapshot={state.value}
       focus={{ ...focus, value: focus.value }}
       collapsed={{ ...collapsed, value: collapsed.value }}
+      threshold={threshold}
       navigate={navigate}
     />
   );
@@ -87,9 +90,11 @@ interface IntakeProps extends ViewProps {
   snapshot: IntakeSnapshot;
   focus: Loaded<ReturnType<typeof useFocus>>;
   collapsed: Loaded<ReturnType<typeof useCollapsedGroups>>;
+  /** Settings → Slack: Slack messages at or under this certainty stay out of the list. */
+  threshold: number;
 }
 
-function Intake({ snapshot, focus, collapsed, navigate }: IntakeProps) {
+function Intake({ snapshot, focus, collapsed, threshold, navigate }: IntakeProps) {
   const now = useNow();
   const [filters, setFilters] = useState<IntakeFilters>(DEFAULT_FILTERS);
   const [selectedId, setSelectedId] = useState<ItemId | null>(null);
@@ -105,10 +110,14 @@ function Intake({ snapshot, focus, collapsed, navigate }: IntakeProps) {
   const primaryOf = (entry: IntakeEntry): PrimaryAction | null =>
     isHidden(entry) ? null : primaryAction(entry.item, items, sessions);
 
-  const visible = selectVisibleEntries(snapshot, filters);
+  const visible = selectVisibleEntries(snapshot, filters).filter((entry) => !belowThreshold(entry, threshold));
   // Sets count only the rows the filters show; their keys count only for Jira projects Intake knows.
   const sets = relatedSets(visible, projectsOf(items));
-  const groups = shownGroups(gatherGroups(focusGroups(visible, focus.value), sets), collapsed.value);
+  // Pinned keeps its own order: its rows neither move to their set nor pull the set up.
+  const groups = shownGroups(
+    gatherGroups(focusGroups(visible, focus.value), sets, (group) => group.id === 'pinned'),
+    collapsed.value,
+  );
   const headers = showsGroupHeaders(groups);
   /** The order the list shows and j/k walk: the groups one after another, without the collapsed ones' rows. */
   const ordered = shownEntries(groups);

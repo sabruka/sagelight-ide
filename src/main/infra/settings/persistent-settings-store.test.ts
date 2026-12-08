@@ -111,10 +111,10 @@ describe('PersistentSettingsStore', () => {
   it('persists the collapsed Intake groups for the next launch, in group order', () => {
     const kv = mapStore();
     new PersistentSettingsStore(kv, cipher()).update(
-      settingsPatchSchema.parse({ collapsedGroups: ['rest', 'support'] }),
+      settingsPatchSchema.parse({ collapsedGroups: ['rest', 'support', 'pinned'] }),
     );
 
-    expect(new PersistentSettingsStore(kv, cipher()).get().collapsedGroups).toEqual(['support', 'rest']);
+    expect(new PersistentSettingsStore(kv, cipher()).get().collapsedGroups).toEqual(['pinned', 'support', 'rest']);
   });
 
   it('persists the ignored reviewers for the next launch, without a leading @', () => {

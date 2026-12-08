@@ -1,7 +1,7 @@
-// Focus modes: the selected kinds of work go to the top of Intake, then everything else.
+// Focus modes: Pinned first, then the selected kinds of work, then everything else.
 // A stable partition of the entries the filters let through, so ranking and bumps still order each group.
 
-import { FOCUS_IDS, type FocusId, type IntakeEntry, type IntakeGroupId } from '@shared/domain';
+import { FOCUS_IDS, type FocusId, type IntakeEntry, type IntakeGroupId, type IsoDate } from '@shared/domain';
 
 export interface FocusGroup {
   id: IntakeGroupId;
@@ -41,17 +41,47 @@ const RULES: Readonly<Record<FocusId, Rule>> = {
   },
 };
 
+/** A Slack message the scout is at least this sure needs the owner goes to Pinned. */
+export const PINNED_CERTAINTY = 80;
+
+// TODO(Task 13): IntakeEntry.addedAt.
+const addedAt = (entry: IntakeEntry): IsoDate | null => (entry as { addedAt?: IsoDate | null }).addedAt ?? null;
+
+const certaintyOf = ({ item }: IntakeEntry): number | null =>
+  item.kind === 'slack' && typeof item.metadata.certainty === 'number' ? item.metadata.certainty : null;
+
+/** Something the owner added, or a Slack message that surely needs them. */
+export const isPinned = (entry: IntakeEntry): boolean =>
+  addedAt(entry) !== null || (certaintyOf(entry) ?? 0) >= PINNED_CERTAINTY;
+
+/** A Slack message the scout scored at or under the owner's threshold; one stored without a score always shows. */
+export const belowThreshold = (entry: IntakeEntry, threshold: number): boolean => {
+  const certainty = certaintyOf(entry);
+  return certainty !== null && certainty <= threshold;
+};
+
+/** Added items first, newest first; then the surest; then the newest. */
+const pinnedOrder = (entries: readonly IntakeEntry[]) =>
+  entries.toSorted(
+    (a, b) =>
+      (addedAt(b) ?? '').localeCompare(addedAt(a) ?? '') ||
+      (certaintyOf(b) ?? 0) - (certaintyOf(a) ?? 0) ||
+      b.item.updatedAt.localeCompare(a.item.updatedAt),
+  );
+
 /** How many of `entries` a focus would pull up, selected or not. */
 export const focusCount = (entries: readonly IntakeEntry[], focus: FocusId): number =>
   entries.filter(RULES[focus].matches).length;
 
 /**
- * `entries` (filtered, in display order) as labelled groups: one per selected focus in Features, Support, On-Call
- * order, then the rest. Each entry lands in the first group it matches; empty groups are left out.
+ * `entries` (filtered, in display order) as labelled groups: Pinned, always; one per selected focus in Features,
+ * Support, On-Call order; then the rest. Each entry lands in the first group it matches; empty groups are left out.
  */
 export function focusGroups(entries: readonly IntakeEntry[], selected: readonly FocusId[]): FocusGroup[] {
   const groups: FocusGroup[] = [];
-  let rest = entries;
+  const pinned = entries.filter(isPinned);
+  if (pinned.length > 0) groups.push({ id: 'pinned', entries: pinnedOrder(pinned) });
+  let rest = entries.filter((entry) => !isPinned(entry));
   for (const id of FOCUS_IDS.filter((focus) => selected.includes(focus))) {
     const { matches, order } = RULES[id];
     const matched = rest.filter(matches);

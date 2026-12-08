@@ -94,7 +94,7 @@ function Prerequisites() {
   );
 }
 
-type SectionId = 'claude' | 'refresh' | 'github' | 'support' | 'on-call' | 'start';
+type SectionId = 'claude' | 'refresh' | 'github' | 'slack' | 'support' | 'on-call' | 'start';
 
 const TERMINAL_APP_OPTIONS = TERMINAL_APPS.map((value) => ({ value, label: TERMINAL_APP_LABEL[value] }));
 
@@ -228,6 +228,27 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
             placeholder="pr-requests"
             onCommit={(text) => void update('github', { prRequestChannel: text })}
             className="w-full font-mono"
+          />
+        </Field>
+      </Section>
+
+      <Section title="Slack" {...sectionProps('slack')}>
+        <Field
+          label="Slack confidence threshold"
+          description="Intake shows Slack messages above this confidence (0–100)."
+        >
+          <TextField
+            key={settings.slackCertaintyThreshold}
+            label="Slack confidence threshold"
+            type="number"
+            min={0}
+            max={100}
+            step={1}
+            value={String(settings.slackCertaintyThreshold)}
+            onCommit={(text) =>
+              void update('slack', { slackCertaintyThreshold: text === '' ? Number.NaN : Number(text) })
+            }
+            className="w-20 font-mono"
           />
         </Field>
       </Section>

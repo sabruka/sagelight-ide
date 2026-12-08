@@ -6,6 +6,7 @@ import { HoverCard } from '../../ui/HoverCard';
 import { Icon } from '../../ui/Icon';
 import { InlineError } from '../../ui/InlineError';
 import { formatRelative } from '../../ui/time';
+import { PINNED_CERTAINTY } from './focus';
 import { moreActions, primaryPresentation, type MoreAction, type PrimaryAction } from './item-launch';
 import { titleWithShortcut } from './keymap';
 import type { PullRequestAction } from './merge';
@@ -151,6 +152,7 @@ export function IntakeRow(props: IntakeRowProps) {
             </Badge>
           )}
           {isReadyToPickUp(item.metadata) && <Badge tone="good">Ready to pick up</Badge>}
+          <CertaintyBadge item={item} />
           {highlights.map((highlight) =>
             highlight.tone === 'neutral' ? (
               <span key={highlight.key} className="text-micro whitespace-nowrap text-fg-muted">
@@ -430,5 +432,25 @@ function Details({ entry, now }: { entry: IntakeEntry; now: Date }) {
         )}
       </section>
     </div>
+  );
+}
+
+/** A Slack row's certainty that it needs the owner, "95%", with the scout's reason on hover. */
+function CertaintyBadge({ item }: { item: IntakeItem }) {
+  const { certainty, certaintyReason } = item.metadata;
+  if (item.kind !== 'slack' || typeof certainty !== 'number') return null;
+  return (
+    <HoverCard
+      content={typeof certaintyReason === 'string' && certaintyReason !== '' ? certaintyReason : 'No reason given.'}
+      align="end"
+    >
+      <span
+        tabIndex={0}
+        aria-label={`${certainty}% sure this needs you`}
+        className="rounded outline-none focus-visible:ring-1 focus-visible:ring-accent-500"
+      >
+        <Badge tone={certainty >= PINNED_CERTAINTY ? 'good' : 'neutral'}>{certainty}%</Badge>
+      </span>
+    </HoverCard>
   );
 }
