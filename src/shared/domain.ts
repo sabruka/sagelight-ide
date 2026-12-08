@@ -22,7 +22,7 @@ export const SOURCE_IDS = ['jira', 'slack', 'github', 'alerts'] as const;
  * Off: a refresh skips the Slack scan, and Intake hides Slack messages, the Slack chip and the Slack filter; messages
  * the owner adds still show. It was off while Slack review requests outranked all other work (README, "Slack is off").
  */
-export const SLACK_SHOWN = true;
+export const SLACK_SHOWN = false;
 export type SourceId = (typeof SOURCE_IDS)[number];
 
 export type Horizon = 'short' | 'long';
