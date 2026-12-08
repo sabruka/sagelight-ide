@@ -37,3 +37,13 @@ export function claudeExecutablePath(): string {
   }
   throw new Error(`no bundled Claude Code binary for ${process.platform}-${process.arch}`);
 }
+
+/**
+ * Claude Code's temp folder: /private/tmp/claude-<uid> on macOS, /tmp/claude-<uid> elsewhere. End-to-end runs point
+ * SAGELIGHT_CLAUDE_TMP at a sandbox folder, so a test never lists or clears the owner's.
+ */
+export function claudeTempFolder(): string {
+  if (process.env.SAGELIGHT_CLAUDE_TMP) return process.env.SAGELIGHT_CLAUDE_TMP;
+  const uid = process.getuid?.() ?? 0;
+  return process.platform === 'darwin' ? `/private/tmp/claude-${uid}` : `/tmp/claude-${uid}`;
+}

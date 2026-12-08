@@ -15,6 +15,10 @@ import type {
   OpenSessions,
   PetFrames,
   PetSummary,
+  ClearResult,
+  DockerReport,
+  TempReport,
+  WorktreeReport,
   Prerequisite,
   ResumeResult,
   SettingsPatch,
@@ -134,6 +138,23 @@ export interface SagelightApi {
   settings: SettingsApi;
   pets: PetsApi;
   tickets: TicketsApi;
+  maintenance: MaintenanceApi;
+}
+
+/** Workspace Maintenance: Claude's leftovers on disk, and clearing them. Each list is read afresh. */
+export interface MaintenanceApi {
+  /** Claude's git worktrees in the owner's repos (Settings → Start → repo folders), with sizes. */
+  worktrees(): Promise<WorktreeReport>;
+  /** Removes those unused for that many days, with `git worktree remove` (never forced). */
+  clearWorktrees(input: { olderThanDays: number }): Promise<ClearResult>;
+  /** Session folders and files in Claude's temp folder. */
+  tempFiles(): Promise<TempReport>;
+  /** Deletes the ones unused for that many days. */
+  clearTempFiles(input: { olderThanDays: number }): Promise<ClearResult>;
+  /** `docker system df`, or why Docker can't answer. */
+  docker(): Promise<DockerReport>;
+  /** `docker image prune --all --force`. Resolves with the space Docker says it freed. */
+  pruneDockerImages(): Promise<{ reclaimed: string }>;
 }
 
 /** Sagelight's writes to Jira, each sent only after the owner confirms. Each rejects with Jira's error. */
@@ -202,5 +223,13 @@ export const IPC = {
   },
   tickets: {
     closeWontDo: 'tickets:closeWontDo',
+  },
+  maintenance: {
+    worktrees: 'maintenance:worktrees',
+    clearWorktrees: 'maintenance:clearWorktrees',
+    tempFiles: 'maintenance:tempFiles',
+    clearTempFiles: 'maintenance:clearTempFiles',
+    docker: 'maintenance:docker',
+    pruneDockerImages: 'maintenance:pruneDockerImages',
   },
 } as const;

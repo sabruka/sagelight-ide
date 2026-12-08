@@ -10,7 +10,7 @@ import { registerSettingsIpc } from './ipc/settings';
 import { execFileText } from './infra/github/exec';
 import { PersistentSettingsStore } from './infra/settings/persistent-settings-store';
 import { checkPrerequisites } from './infra/settings/prerequisites';
-import { claudeExecutablePath, bundledAgentsDir, bundledPetsDir } from './paths';
+import { claudeExecutablePath, bundledAgentsDir, bundledPetsDir, claudeTempFolder } from './paths';
 import { PetLibrary } from './infra/pets/pet-library';
 import { registerPetsIpc } from './ipc/pets';
 import { FsAgentCatalog } from './infra/agents/fs-agent-catalog';
@@ -37,6 +37,10 @@ import { registerFeedbackIpc } from './ipc/feedback';
 import { registerItemStateIpc } from './ipc/itemState';
 import { registerPullRequestsIpc } from './ipc/pullRequests';
 import { registerTicketsIpc } from './ipc/tickets';
+import { registerMaintenanceIpc } from './ipc/maintenance';
+import { DockerJanitor } from './infra/maintenance/docker';
+import { TempJanitor } from './infra/maintenance/temp-files';
+import { nodeWorktreeFs, WorktreeJanitor } from './infra/maintenance/worktrees';
 import { RecordingTicketActions } from './infra/jira/recording-ticket-actions';
 import { ClaudeTicketCloser } from './infra/claude/claude-ticket-closer';
 import { FileClipboard } from './infra/clipboard/file-clipboard';
@@ -177,6 +181,19 @@ export function compose(): Composition {
       ? new RecordingTicketActions(process.env.SAGELIGHT_FAKE_JIRA_WRITES)
       : new ClaudeTicketCloser(claude),
     closed: (itemId) => intake.park(itemId, null),
+  });
+
+  // ======================================================================== maintenance
+  registerMaintenanceIpc({
+    worktrees: new WorktreeJanitor({
+      exec: execFileText,
+      repos: () => discoverRepos(settings.get().repoFolders),
+      fs: nodeWorktreeFs,
+      home: homedir(),
+      now: () => new Date(),
+    }),
+    temp: new TempJanitor({ exec: execFileText, folder: claudeTempFolder, now: () => new Date() }),
+    docker: new DockerJanitor(execFileText),
   });
 
   // ======================================================================== launches

@@ -383,6 +383,27 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
         return { app: settings.terminalApp, title: purpose === 'qa' ? `QA ${item.externalId}` : item.externalId };
       },
     },
+    maintenance: {
+      worktrees: () =>
+        reply({
+          worktrees: [
+            {
+              repo: `${HOME}/git/web`,
+              path: `${HOME}/git/web/.claude/worktrees/agent-a1b2`,
+              branch: 'worktree-agent-a1b2',
+              lastUsed: iso(new Date(clock().getTime() - 12 * 86_400_000)),
+              sizeBytes: 412_000_000,
+              prunable: false,
+            },
+          ],
+          totalBytes: 412_000_000,
+        }),
+      clearWorktrees: () => reply({ removed: [], skipped: [], freedBytes: 0 }),
+      tempFiles: () => reply({ folder: '/private/tmp/claude-501', entries: [], totalBytes: 0 }),
+      clearTempFiles: () => reply({ removed: [], skipped: [], freedBytes: 0 }),
+      docker: () => reply({ available: false, reason: 'Docker is not running (fake).' }),
+      pruneDockerImages: () => reply({ reclaimed: '0B' }),
+    },
     tickets: {
       closeWontDo: ({ itemId, comment }) =>
         act(() => {

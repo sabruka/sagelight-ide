@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react';
 import { IntakeView } from '../features/intake/IntakeView';
+import { MaintenanceView } from '../features/maintenance/MaintenanceView';
 import { SettingsView } from '../features/settings/SettingsView';
 import type { ViewId, ViewProps } from './navigation';
 
@@ -11,5 +12,6 @@ interface ViewEntry {
 /** Top bar tabs; display order is VIEW_IDS. The shell renders whichever one is active. */
 export const VIEWS: Record<ViewId, ViewEntry> = {
   intake: { label: 'Intake', Component: IntakeView },
+  maintenance: { label: 'Workspace Maintenance', Component: MaintenanceView },
   settings: { label: 'Settings', Component: SettingsView },
 };

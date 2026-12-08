@@ -291,3 +291,56 @@ export interface Prerequisite {
   detail: string;
   fixHint: string | null;
 }
+
+// ---------- Workspace Maintenance ----------
+
+/** A git worktree Claude made in one of the owner's repos. */
+export interface ClaudeWorktree {
+  /** The main checkout it belongs to. */
+  repo: string;
+  path: string;
+  branch: string | null;
+  /** Its last checkout, commit or staging. */
+  lastUsed: IsoDate;
+  /** Null when du couldn't tell. */
+  sizeBytes: number | null;
+  /** Its folder is gone; git still lists it until pruned. */
+  prunable: boolean;
+}
+
+export interface WorktreeReport {
+  worktrees: ClaudeWorktree[];
+  totalBytes: number;
+}
+
+/** What a clear did: what it removed, what it left and why, and roughly how much space that freed. */
+export interface ClearResult {
+  removed: string[];
+  skipped: { path: string; reason: string }[];
+  freedBytes: number;
+}
+
+/** One session's or project's leftovers in Claude's temp folder. */
+export interface TempEntry {
+  path: string;
+  lastUsed: IsoDate;
+  sizeBytes: number | null;
+}
+
+export interface TempReport {
+  /** Claude's temp folder, such as /private/tmp/claude-501; null when there is none. */
+  folder: string | null;
+  entries: TempEntry[];
+  totalBytes: number;
+}
+
+/** One line of `docker system df`. Sizes as Docker prints them, such as "52.01GB". */
+export interface DockerUsageRow {
+  type: string;
+  total: number;
+  active: number;
+  size: string;
+  reclaimable: string;
+}
+
+export type DockerReport = { available: true; rows: DockerUsageRow[] } | { available: false; reason: string };
