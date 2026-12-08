@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { itemId, type IntakeItem, type IsoDate } from '@shared/domain';
 import { fingerprint } from '../../domain/fingerprint';
 import type { SlackMetadata } from '../../domain/metadata';
-import type { ItemSource } from '../../domain/ports';
+import type { ItemSource, PullRequestReviewLookup, PullRequestReviewState } from '../../domain/ports';
 import { localDate, runValidated, scout, type ClaudeSourceDeps } from './structured';
 
 /** A Slack message ts, as Slack writes it. */
@@ -38,6 +38,12 @@ const messageSchema = z.object({
   reviewRequest: z
     .boolean()
     .describe('True when the message asks for a review of a PR, doc, spike or design, as the request describes'),
+  prUrl: z
+    .string()
+    .nullable()
+    .describe(
+      'For a review request: the GitHub pull request it asks to review, as https://github.com/<owner>/<repo>/pull/<number>, from the link in the message or its thread; null when it links none',
+    ),
   ownerInThread: z.boolean().describe('True when the owner posted in this message’s thread before this message'),
   answeredByOthers: z
     .boolean()
@@ -55,8 +61,24 @@ const messageSchema = z.object({
 
 type Message = z.infer<typeof messageSchema>;
 /** A message to build an item from; the intake assistant's adds carry no certainty. */
-export type SlackMessage = Omit<Message, 'certainty' | 'certaintyReason'> &
-  Partial<Pick<Message, 'certainty' | 'certaintyReason'>>;
+export type SlackMessage = Omit<Message, 'certainty' | 'certaintyReason' | 'prUrl'> &
+  Partial<Pick<Message, 'certainty' | 'certaintyReason' | 'prUrl'>>;
+
+/** A GitHub PR link, cut to its number: `/files` or `#discussion…` after it does not matter. */
+const GITHUB_PR = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/i;
+
+/**
+ * Whether a review request still waits on the owner, by what GitHub says of its PR. People approve and merge on GitHub
+ * without answering in Slack, so a request can look unanswered for days after the PR merged. It goes when the PR is
+ * merged or closed; when the owner already reviewed it, unless GitHub asks the owner again; and when a person approved
+ * it and neither GitHub nor the message asks the owner by name. GitHub not knowing (null) keeps it.
+ */
+export function stillWaiting(message: Pick<Message, 'isDm' | 'mention'>, pr: PullRequestReviewState | null): boolean {
+  if (pr === null) return true;
+  if (!pr.open) return false;
+  if (pr.reviewedByOwner && !pr.ownerRequested) return false;
+  return !pr.approved || pr.ownerRequested || message.isDm || message.mention;
+}
 
 const outputSchema = z
   .object({
@@ -88,8 +110,8 @@ const reviewAsk = (channels: readonly string[], since: string) => {
   const flag =
     'Set "reviewRequest" to true for these, and for DMs and mentions that ask the owner for a review; false for the rest.';
   return channels.length === 0
-    ? 'Set "reviewRequest" to true for DMs and mentions that ask the owner for a review of a PR, doc, spike or design; false for the rest.'
-    : `Also collect review requests: messages and thread replies posted since ${since} in ${channels.map(channelRef).join(', ')} that ask for a review of a PR, doc, spike or design, were not written by the owner, and that the owner has neither answered (no reply from the owner after it in its thread) nor reacted to. Read each channel from ${since} with slack_read_channel, then read the thread of each message with replies with slack_read_thread: a request is often a reply, such as "ready for review again". Report the request itself, even when it is a reply, but only when at least one holds: it @mentions the owner, the owner posted earlier in its thread, or nobody else has answered it yet (no reply after it from anyone but the owner and the sender, and no reaction). Set "ownerInThread" and "answeredByOthers" for every message you report. ${flag}`;
+    ? 'Set "reviewRequest" to true for DMs and mentions that ask the owner for a review of a PR, doc, spike or design; false for the rest. For a request to review a GitHub pull request, set "prUrl" to its link.'
+    : `Also collect review requests: messages and thread replies posted since ${since} in ${channels.map(channelRef).join(', ')} that ask for a review of a PR, doc, spike or design, were not written by the owner, and that the owner has neither answered (no reply from the owner after it in its thread) nor reacted to. Read each channel from ${since} with slack_read_channel, then read the thread of each message with replies with slack_read_thread: a request is often a reply, such as "ready for review again". Report the request itself, even when it is a reply, but only when at least one holds: it @mentions the owner, the owner posted earlier in its thread, or nobody else has answered it yet (no reply after it from anyone but the owner and the sender, and no reaction). Set "ownerInThread" and "answeredByOthers" for every message you report. For a request to review a GitHub pull request, set "prUrl" to that PR's link from the message or its thread; Sagelight checks GitHub, so report the request even when the PR may be done. ${flag}`;
 };
 
 const prompt = (
@@ -108,6 +130,8 @@ ${onCallAsk(onCall, since)}
 ${reviewAsk(review, since)}
 
 For every message, give "certainty", 0 to 100, how sure you are that it needs the owner, scored by the anchors in your instructions, and "certaintyReason", one line on why. Leave out any message you score below ${MIN_REPORTED_CERTAINTY}.
+
+Set "prUrl" to null for every message that is not a request to review a GitHub pull request.
 
 Give the workspace URL from the permalinks you see. For each message give its channel id and ts exactly as Slack returns them; never invent ids. Answer with the structured output only.`;
 
@@ -145,6 +169,7 @@ export function slackItem(workspaceUrl: string, message: SlackMessage, channels:
     channelId: message.channelId,
     sender: message.sender,
     isDm: message.isDm,
+    mention: message.mention,
     replyCount: message.replyCount,
     // The model's flags only count where the owner expects them, so a stray "true" cannot pull a message into a focus:
     // on-call in an on-call channel; a review request in a review channel, a DM or a mention.
@@ -182,7 +207,11 @@ export function slackItem(workspaceUrl: string, message: SlackMessage, channels:
 export class ClaudeSlackSource implements ItemSource {
   readonly id = 'slack';
 
-  constructor(private readonly deps: ClaudeSourceDeps) {}
+  constructor(
+    private readonly deps: ClaudeSourceDeps,
+    /** Asked about the PR each review request links, so a merged or already-reviewed PR's request goes. */
+    private readonly pullRequests: PullRequestReviewLookup,
+  ) {}
 
   async fetch(signal: AbortSignal): Promise<IntakeItem[]> {
     const agent = scout(this.deps.catalog, 'slack-scout');
@@ -207,9 +236,20 @@ export class ClaudeSlackSource implements ItemSource {
       onCall: new Set(onCall.channels.map(channelKey)),
       review: new Set(support.channels.map(channelKey)),
     };
-    const items = output.messages
-      .filter((message) => message.certainty >= MIN_REPORTED_CERTAINTY && wanted(message, channels))
+    const kept = output.messages.filter(
+      (message) => message.certainty >= MIN_REPORTED_CERTAINTY && wanted(message, channels),
+    );
+    const waiting = await Promise.all(kept.map((message) => this.waitsOnGitHub(message, signal)));
+    const items = kept
+      .filter((_, index) => waiting[index])
       .map((message) => slackItem(workspaceUrl, message, channels));
     return [...new Map(items.map((item) => [item.id, item])).values()];
+  }
+
+  /** A review request that links a GitHub PR asks GitHub whether it still waits; anything else stays. */
+  private async waitsOnGitHub(message: Message, signal: AbortSignal): Promise<boolean> {
+    const url = message.reviewRequest ? GITHUB_PR.exec(message.prUrl ?? '')?.[0] : undefined;
+    if (url === undefined) return true;
+    return stillWaiting(message, await this.pullRequests.reviewState(url, signal));
   }
 }

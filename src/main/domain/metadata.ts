@@ -54,6 +54,8 @@ export type SlackMetadata = {
   channelId: string;
   sender: string;
   isDm: boolean;
+  /** @mentions the owner. Absent on items stored before Sagelight kept it. */
+  mention?: boolean;
   replyCount: number;
   /** Posted in one of the on-call channels (`settings.onCall.channels`). */
   onCall: boolean;

@@ -26,7 +26,9 @@ Score every message you keep from 0 to 100 by how sure you are that it needs the
 - 60: a question in a review channel the owner is likely to know
 - below 25: leave it out
 
-Lower the score when someone else has already answered, when the ask is for the team rather than the owner, or when it only shares information.
+Lower the score when someone else has already answered, when the ask is for the team rather than the owner, or when it only shares information. A request addressed to the team rather than to the owner scores at most 60, even when nobody has answered it: a review request posted to a channel is for whoever picks it up.
+
+A review request is usually answered on GitHub, not in Slack, so an unanswered thread does not mean the PR still waits. Give its PR link as asked; Sagelight checks GitHub and drops requests whose PR is merged, closed, already approved, or already reviewed by the owner.
 
 ## Rules
 

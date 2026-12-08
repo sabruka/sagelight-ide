@@ -121,8 +121,20 @@ describe('heuristic ranking', () => {
     expect(assess(onCall, now).rationale).toBe('Unanswered on-call question');
   });
 
-  it('weighs a Slack review request like a review-requested PR, above other Slack messages', () => {
-    const request = makeItem('slack', 'C9/2', { metadata: { isDm: false, onCall: false, reviewRequest: true } });
+  it('weighs a Slack review request asked of the team below the owner’s assigned tickets and own open PRs', () => {
+    const team = makeItem('slack', 'C9/3', { metadata: { isDm: false, onCall: false, reviewRequest: true } });
+    const ticket = makeItem('jira', 'PLAT-1', { metadata: { assignment: 'assigned' } });
+    const mine = makeItem('github-pr', 'acme/api#8', { metadata: { role: 'author' } });
+
+    expect(assess(team, now)).toMatchObject({ rationale: 'Review asked of the team on Slack' });
+    expect(assess(team, now).score).toBeLessThan(assess(ticket, now).score);
+    expect(assess(team, now).score).toBeLessThan(assess(mine, now).score);
+  });
+
+  it('weighs a Slack review request that names the owner like a review-requested PR, above other Slack messages', () => {
+    const request = makeItem('slack', 'C9/2', {
+      metadata: { isDm: false, onCall: false, reviewRequest: true, mention: true },
+    });
     const dm = makeItem('slack', 'D1/1', { metadata: { isDm: true } });
     const review = makeItem('github-pr', 'acme/api#7', { metadata: { role: 'review-requested' } });
 

@@ -69,6 +69,23 @@ export interface ItemLookup {
  * Sagelight's writes to GitHub, each run only after the owner clicks and confirms. Callers check first, with
  * `mergeablePullRequest` and `closablePullRequest`, that the owner may ask for this one. Rejects with GitHub's error.
  */
+/** Where a GitHub PR stands for the owner's review, read when a Slack message asks for one. */
+export interface PullRequestReviewState {
+  /** Not merged or closed. */
+  open: boolean;
+  /** A person's latest review approves it; reviewers the owner ignores do not count. */
+  approved: boolean;
+  /** The owner has left a review of any kind. */
+  reviewedByOwner: boolean;
+  /** GitHub asks the owner, by name, for a review (a team request does not count). */
+  ownerRequested: boolean;
+}
+
+export interface PullRequestReviewLookup {
+  /** Null when GitHub cannot say (no access, no such PR, gh missing): the Slack message then stays. */
+  reviewState(url: string, signal: AbortSignal): Promise<PullRequestReviewState | null>;
+}
+
 export interface PullRequestActions {
   merge(pr: PullRequest, method: MergeMethod, signal: AbortSignal): Promise<void>;
   /** Closes without merging, posting `comment` on the PR when given. The branch stays. */

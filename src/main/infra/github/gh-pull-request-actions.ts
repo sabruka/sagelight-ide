@@ -5,7 +5,7 @@ import { execFileText, type Exec } from './exec';
 
 /**
  * Merges, closes and marks ready with `gh pr` (never a shell). A failure rejects with gh's stderr, which Intake shows on the row.
- * No --admin, --auto, --delete-branch or --comment: branch protection and the repo's own settings decide the rest.
+ * No --admin, --auto or --delete-branch, and --comment only when the owner wrote one: branch protection and the repo's own settings decide the rest.
  */
 export class GhPullRequestActions implements PullRequestActions {
   constructor(private readonly exec: Exec = execFileText) {}

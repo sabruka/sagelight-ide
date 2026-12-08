@@ -19,6 +19,7 @@ import { InMemorySettingsStore } from '../settings/in-memory-settings-store';
 import { ClaudeAlertSource } from './claude-alert-source';
 import { ClaudeJiraSource } from './claude-jira-source';
 import { ClaudePrioritizer } from './claude-prioritizer';
+import { GhReviewLookup } from '../github/gh-review-lookup';
 import { ClaudeSlackSource } from './claude-slack-source';
 import { SdkClaudeRunner, type RunUsage } from './sdk-claude-runner';
 
@@ -78,7 +79,7 @@ describe.skipIf(process.env.SAGELIGHT_LIVE !== '1')('live Claude run', () => {
 
   it('Slack scout', { timeout: 300_000 }, async () => {
     const before = usage.length;
-    const items = await new ClaudeSlackSource(deps).fetch(signal);
+    const items = await new ClaudeSlackSource(deps, new GhReviewLookup(() => [])).fetch(signal);
     report('slack', items, usage.slice(before));
     const count = (key: string) => items.filter((i) => i.metadata[key] === true).length;
     print(`slack: ${count('isDm')} DMs, ${count('onCall')} on-call in #${settings.get().onCall.channels.join(', #')}`);

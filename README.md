@@ -45,14 +45,23 @@ menu. **Stop** ends a question that runs long; one question runs at a time.
 
 ## Slack certainty and Pinned
 
-**Slack is off for now.** The scout marks nearly every message as needing you, so until that is fixed a refresh
-skips the Slack scan, and Intake hides Slack messages, the Slack chip and the Slack filter. Messages you add from the
-prompt bar still show. `SLACK_SHOWN` in `src/shared/domain.ts` turns it back on.
+**Slack is off for now.** Review requests kept ranking above all other work, so a refresh skips the Slack scan, and
+Intake hides Slack messages, the Slack chip and the Slack filter. Messages you add from the prompt bar still show.
+`SLACK_SHOWN` in `src/shared/domain.ts` turns it back on. The causes, and the fixes below, are in place:
+
+- People approve and merge on GitHub without answering in Slack, so a review request looked unanswered for a week. Now
+  the scout gives each review request's PR link, and Sagelight asks GitHub (`gh pr view`, no Claude usage). It drops the
+  request when the PR is merged or closed, when you already reviewed it (unless GitHub asks you again), or when a person
+  approved it and neither GitHub nor the message asks you by name. Reviewers you ignore in Settings → GitHub don't
+  count as approvals.
+- Claude's ranking counted every review request as blocking. Now only reviews asked of you (a PR requesting your review,
+  a DM, an @mention) are; requests and questions posted to a channel rank below your own started tickets and open PRs.
+- A scout score of 80 pinned a message even when it was asked of the whole team.
 
 The Slack scout scores each message by how sure it is the message needs you, 0–100, with a one-line reason: an
 unanswered DM or @mention scores 100; a question in a review channel you might know, about 60. Each Slack row shows the
-score as a badge (**95%**); hover it for the reason. Messages at 80% or more sit in **Pinned** at the top of Intake,
-above the focus groups, surest first.
+score as a badge (**95%**); hover it for the reason. A DM or @mention scored 95% or more sits in **Pinned** at the top
+of Intake, above the focus groups, surest first; a message asked of a channel never does.
 
 **Settings → Slack → Slack confidence threshold** (default 50) hides Slack messages at or under it. The scout reports
 everything it scores 25 or more, so lowering the threshold shows more without a new refresh.
