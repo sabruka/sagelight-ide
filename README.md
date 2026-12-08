@@ -37,7 +37,7 @@ make run
 
 Start opens Claude Code in your own terminal app. Pick it in **Settings → Start**: a new tab in **iTerm**, or a new
 Space in **Herdr** (the app, driven through `herdr-app`, which must be open). The app manages the session and its status
-from then on; Sagelight tracks nothing after the launch.
+from then on; Sagelight tracks nothing after the launch. The app comes to the front on the new tab or Space.
 
 1. In Intake, select a Jira ticket or a Slack message and press **Start** (or Enter).
 2. Sagelight asks Claude which repo fits the item, from the git repos one level down in **Repo folders** (default

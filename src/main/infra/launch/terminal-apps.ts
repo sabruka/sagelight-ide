@@ -42,9 +42,18 @@ export function herdrSpaceArgs(launch: TerminalLaunch): string[] {
   return ['do', 'space.new', JSON.stringify(space)];
 }
 
-/** Opens a new Space in the running Herdr app. Fails with a message when Herdr is not open. */
+/** The Herdr app's macOS bundle id: `open -b` brings its window to the front without starting a second copy. */
+export const HERDR_BUNDLE_ID = 'dev.herdr.app';
+
+/**
+ * Opens a new Space in the running Herdr app and brings Herdr to the front, so the owner lands on it. `focus: true`
+ * only selects the Space inside Herdr. Fails with a message when Herdr is not open.
+ */
 export class HerdrApp implements TerminalAppLauncher {
-  constructor(private readonly run: RunApp) {}
+  constructor(
+    private readonly run: RunApp,
+    private readonly platform: NodeJS.Platform = process.platform,
+  ) {}
 
   async open(launch: TerminalLaunch): Promise<void> {
     try {
@@ -58,14 +67,17 @@ export class HerdrApp implements TerminalAppLauncher {
       );
     }
     await this.run(HERDR_APP, herdrSpaceArgs(launch));
+    if (this.platform !== 'darwin') return;
+    // The Space is open either way; failing to raise the window is not worth an error.
+    await this.run('open', ['-b', HERDR_BUNDLE_ID]).catch(() => {});
   }
 }
 
 // ---------- iTerm ----------
 
 /**
- * Opens a tab in iTerm's front window (a window when it has none) and types `item 1 of argv` into it. The command
- * arrives as an osascript argument, so nothing is spliced into AppleScript source.
+ * Brings iTerm to the front (`activate`), opens a tab in its front window (a window when it has none) and types
+ * `item 1 of argv` into it. The command arrives as an osascript argument, so nothing is spliced into AppleScript source.
  */
 export const ITERM_SCRIPT = `on run argv
   set theCommand to item 1 of argv

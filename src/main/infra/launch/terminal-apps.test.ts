@@ -45,9 +45,9 @@ afterEach(() => {
 });
 
 describe('HerdrApp', () => {
-  it('checks Herdr is open, then makes a Space in the folder that runs the argv as JSON data', async () => {
+  it('checks Herdr is open, makes a Space in the folder that runs the argv as JSON data, then brings Herdr forward', async () => {
     const { calls, run } = recorder();
-    await new HerdrApp(run).open(launch());
+    await new HerdrApp(run, 'darwin').open(launch());
 
     expect(calls[0]).toEqual({ file: 'herdr-app', args: ['status'] });
     expect(calls[1]?.file).toBe('herdr-app');
@@ -58,6 +58,17 @@ describe('HerdrApp', () => {
       argv: ['/usr/local/bin/claude', '--disallowedTools=Bash(git push:*)', '--', DANGEROUS],
       focus: true,
     });
+    expect(calls[2]).toEqual({ file: 'open', args: ['-b', 'dev.herdr.app'] });
+    expect(calls).toHaveLength(3);
+  });
+
+  it('still counts the launch when raising the window fails, and skips it off macOS', async () => {
+    const failing = recorder({ 'open -b': new Error('LSOpenURLsWithRole() failed') });
+    await expect(new HerdrApp(failing.run, 'darwin').open(launch())).resolves.toBeUndefined();
+
+    const linux = recorder();
+    await new HerdrApp(linux.run, 'linux').open(launch());
+    expect(linux.calls.map((call) => call.file)).toEqual(['herdr-app', 'herdr-app']);
   });
 
   it('shortens a long title for the Space name', async () => {
