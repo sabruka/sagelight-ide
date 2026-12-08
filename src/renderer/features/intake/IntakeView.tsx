@@ -317,12 +317,12 @@ function Intake({ snapshot, focus, collapsed, slack, navigate }: IntakeProps) {
           case 'none':
             return `Marked ${pr.externalId} ready for review.`;
           case 'yes':
-            return `Marked ${pr.externalId} ready and posted it to #${result.channel}.`;
+            return `Marked ${pr.externalId} ready and drafted a post in #${result.channel}. Send it from Slack.`;
           case 'failed':
             return {
               tone: 'error',
-              text: `Marked ready, but couldn't post to #${result.channel}: ${result.message}`,
-              retry: { label: 'Retry post', run: () => actions.announce(entry, pr, result.channel) },
+              text: `Marked ready, but couldn't draft a post in #${result.channel}: ${result.message}`,
+              retry: { label: 'Retry draft', run: () => actions.announce(entry, pr, result.channel) },
             };
         }
       }),
@@ -330,12 +330,12 @@ function Intake({ snapshot, focus, collapsed, slack, navigate }: IntakeProps) {
       void run(entry, async () => {
         try {
           await sagelight.pullRequests.announce({ itemId: pr.id });
-          return `Posted ${pr.externalId} to #${channel}.`;
+          return `Drafted a review request for ${pr.externalId} in #${channel}. Send it from Slack.`;
         } catch (error) {
           return {
             tone: 'error',
-            text: `Couldn't post ${pr.externalId} to #${channel}: ${errorMessage(error)}`,
-            retry: { label: 'Retry post', run: () => actions.announce(entry, pr, channel) },
+            text: `Couldn't draft a post for ${pr.externalId} in #${channel}: ${errorMessage(error)}`,
+            retry: { label: 'Retry draft', run: () => actions.announce(entry, pr, channel) },
           };
         }
       }),
