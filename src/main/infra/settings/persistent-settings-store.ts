@@ -8,6 +8,7 @@ import {
   type SettingsPatch,
 } from '@shared/domain';
 import type { SettingsStore } from '../../domain/ports';
+import { CHANNEL, normalizeChannel } from '../../domain/pull-requests';
 import { DEFAULT_SETTINGS } from './defaults';
 
 /** The slice of electron-store the settings use; a Map-backed fake in tests. */
@@ -58,6 +59,10 @@ const fields = {
     .trim()
     .min(1, 'Write what QA should ask Claude.')
     .max(4000, 'Keep the QA prompt under 4,000 characters.'),
+  prRequestChannel: z
+    .string()
+    .refine((value) => value.trim() === '' || CHANNEL.test(value.trim()), 'Name a Slack channel, such as pr-requests.')
+    .transform(normalizeChannel),
   repoFolders: folders,
   workspaceMap: z.record(z.string().min(1), z.string().min(1)),
   autoRefresh: z.object({ free: minutes.nullable(), claude: minutes.nullable() }),
@@ -84,6 +89,7 @@ const storedSchema = z.object({
   terminalApp: fields.terminalApp.catch(DEFAULT_SETTINGS.terminalApp),
   pickUpSkill: fields.pickUpSkill.catch(DEFAULT_SETTINGS.pickUpSkill),
   qaPrompt: fields.qaPrompt.catch(DEFAULT_SETTINGS.qaPrompt),
+  prRequestChannel: fields.prRequestChannel.catch(DEFAULT_SETTINGS.prRequestChannel),
   repoFolders: fields.repoFolders.catch([...DEFAULT_SETTINGS.repoFolders]),
   workspaceMap: fields.workspaceMap.catch(DEFAULT_SETTINGS.workspaceMap),
   autoRefresh: fields.autoRefresh.catch(DEFAULT_SETTINGS.autoRefresh),

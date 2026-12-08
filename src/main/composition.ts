@@ -124,6 +124,11 @@ export function compose(): Composition {
   registerPullRequestsIpc({
     items: itemLookup,
     actions: new GhPullRequestActions(),
+    // Replaced by the Slack connector's announcer in Task 4 of the 2026-12-07 plan.
+    announcer: {
+      announce: () => Promise.reject(new Error('Posting to Slack is not set up yet.')),
+    },
+    channel: () => settings.get().prRequestChannel,
     changed: () => {
       intake
         .refresh('free')

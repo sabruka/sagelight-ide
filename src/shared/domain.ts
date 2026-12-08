@@ -215,6 +215,8 @@ export interface AppSettings {
   pickUpSkill: string;
   /** What QA asks Claude on a ticket that is In QA. `<TICKET>` stands for the key. */
   qaPrompt: string;
+  /** The Slack channel (name or id) Mark Ready for Review posts the PR to; '' posts nothing. */
+  prRequestChannel: string;
   /** Folders holding the owner's clones (`~` allowed). Start looks one level down for the repo that fits an item. */
   repoFolders: readonly string[];
   /** `owner/repo` or Jira project key -> the folder the owner picked for it. Start passes these to Claude as hints. */

@@ -49,7 +49,19 @@ export interface PullRequestsApi {
   merge(input: { itemId: ItemId; method: MergeMethod }): Promise<void>;
   /** Closes one of the owner's own PRs without merging, with `gh pr close`. Refuses anyone else's PR. */
   close(input: { itemId: ItemId }): Promise<void>;
+  /**
+   * Marks the owner's own draft ready with `gh pr ready`, then posts it to the Primary PR request channel. Rejects when
+   * the mark fails; a failed post resolves with `posted: 'failed'`, since the PR is ready either way.
+   */
+  markReady(input: { itemId: ItemId }): Promise<MarkReadyResult>;
+  /** Posts a PR already marked ready to the Primary PR request channel again: Retry post. */
+  announce(input: { itemId: ItemId }): Promise<void>;
 }
+
+/** What Mark Ready for Review did after `gh pr ready` succeeded. */
+export type MarkReadyResult =
+  /** No Primary PR request channel set. */
+  { posted: 'none' } | { posted: 'yes'; channel: string } | { posted: 'failed'; channel: string; message: string };
 
 /**
  * Opens Claude Code on an Intake item in the owner's worker app (Settings: iTerm or Herdr). Two steps, so the owner
@@ -111,6 +123,8 @@ export const IPC = {
   pullRequests: {
     merge: 'pullRequests:merge',
     close: 'pullRequests:close',
+    markReady: 'pullRequests:markReady',
+    announce: 'pullRequests:announce',
   },
   launches: {
     plan: 'launches:plan',
