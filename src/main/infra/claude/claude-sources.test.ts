@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { SourceNeedsSetupError } from '../../domain/ports';
 import { expectContractItems } from '../../domain/testing/item-source-contract';
@@ -151,6 +153,8 @@ const dm = {
   reviewRequest: false,
   ownerInThread: false,
   answeredByOthers: false,
+  certainty: 100,
+  certaintyReason: 'A DM to the owner, unanswered.',
 };
 const threadReply = {
   ...dm,
@@ -194,7 +198,59 @@ describe('ClaudeSlackSource', () => {
       systemPrompt: 'slack-scout system prompt',
       allowedTools: ['mcp__fake__slack-scout_search'],
       prompt: expect.stringContaining('since 2026-11-30'),
+      maxTurns: 80,
     });
+  });
+
+  it('keeps messages the scout scored 25 or more, each with its certainty and the reason', async () => {
+    const sure = {
+      ...threadReply,
+      ts: '1765000300.000400',
+      certainty: 95,
+      certaintyReason: 'Lee asks the owner by name.',
+    };
+    const unsure = { ...threadReply, ts: '1765000400.000500', certainty: 24, certaintyReason: 'A general question.' };
+    const runner = fakeRunner({ ...answer, messages: [dm, sure, unsure] });
+
+    const items = await new ClaudeSlackSource(deps(runner)).fetch(signal);
+
+    expect(items.map((item) => item.metadata)).toEqual([
+      expect.objectContaining({ certainty: 100, certaintyReason: 'A DM to the owner, unanswered.' }),
+      expect.objectContaining({ certainty: 95, certaintyReason: 'Lee asks the owner by name.' }),
+    ]);
+  });
+
+  it('retries when a message comes without a certainty from 0 to 100', async () => {
+    const runner = fakeRunner({ ...answer, messages: [{ ...dm, certainty: 101 }] }, answer);
+
+    expect(await new ClaudeSlackSource(deps(runner)).fetch(signal)).toHaveLength(2);
+    expect(runner.queries[1]?.prompt).toContain('certainty');
+  });
+
+  it('also reads the threads the owner has posted in, and asks for a certainty with a reason', async () => {
+    const runner = fakeRunner({ workspaceUrl: null, messages: [] });
+
+    await new ClaudeSlackSource(deps(runner)).fetch(signal);
+
+    const prompt = runner.queries[0]?.prompt ?? '';
+    expect(prompt).toContain('threads the owner has posted in');
+    expect(prompt).toContain('"certainty"');
+    expect(prompt).toContain('"certaintyReason"');
+    expect(prompt).toContain('Leave out any message you score below 25');
+  });
+
+  it("gives the slack-scout the certainty anchors from the owner's design", () => {
+    const scout = readFileSync(join(import.meta.dirname, '../../../../resources/agents/slack-scout.md'), 'utf8');
+
+    for (const anchor of [
+      '100: a DM to the owner, or an @mention of the owner, unanswered',
+      '95: a thread where people address the owner by name or reply to the owner, unanswered',
+      '85: an unanswered on-call question in an on-call channel; a review request in a review channel that names the owner',
+      '75: a question in a thread the owner took part in',
+      '60: a question in a review channel the owner is likely to know',
+      'below 25: leave it out',
+    ])
+      expect(scout).toContain(anchor);
   });
 
   describe('on-call channels', () => {

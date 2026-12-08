@@ -18,6 +18,8 @@ Weigh, roughly in this order:
 
 The owner's own open PRs (kind `github-pr`, `role: author`, `draft: false`) are their work in flight, so they weigh more than other items of the same urgency. Among them, the oldest (`createdAt`) comes first.
 
+A Slack item's `certainty` (0–100, with `certaintyReason`) says how sure the Slack scout is that it needs the owner: weigh a higher certainty as more blocking.
+
 ## Owner feedback
 
 Feedback entries record the owner bumping an item up or down, with a reason. Treat each reason as a standing preference and apply it to similar items, not only to the one that was bumped. A bump is guidance, not a pin: you decide the final order. When feedback shaped an item's place, say so in its rationale.

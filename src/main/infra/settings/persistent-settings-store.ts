@@ -64,6 +64,11 @@ const fields = {
     .string()
     .refine((value) => value.trim() === '' || CHANNEL.test(value.trim()), 'Name a Slack channel, such as pr-requests.')
     .transform(normalizeChannel),
+  slackCertaintyThreshold: z
+    .number()
+    .int('Use a whole number from 0 to 100.')
+    .min(0, 'Use a whole number from 0 to 100.')
+    .max(100, 'Use a whole number from 0 to 100.'),
   repoFolders: folders,
   workspaceMap: z.record(z.string().min(1), z.string().min(1)),
   autoRefresh: z.object({ free: minutes.nullable(), claude: minutes.nullable() }),
@@ -92,6 +97,7 @@ const storedSchema = z.object({
   qaPrompt: fields.qaPrompt.catch(DEFAULT_SETTINGS.qaPrompt),
   multiRepoFolder: fields.multiRepoFolder.catch(DEFAULT_SETTINGS.multiRepoFolder),
   prRequestChannel: fields.prRequestChannel.catch(DEFAULT_SETTINGS.prRequestChannel),
+  slackCertaintyThreshold: fields.slackCertaintyThreshold.catch(DEFAULT_SETTINGS.slackCertaintyThreshold),
   repoFolders: fields.repoFolders.catch([...DEFAULT_SETTINGS.repoFolders]),
   workspaceMap: fields.workspaceMap.catch(DEFAULT_SETTINGS.workspaceMap),
   autoRefresh: fields.autoRefresh.catch(DEFAULT_SETTINGS.autoRefresh),

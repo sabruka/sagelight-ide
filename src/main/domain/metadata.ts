@@ -59,6 +59,13 @@ export type SlackMetadata = {
   onCall: boolean;
   /** Asks for a review (PR, doc, spike, design), in a review channel (`settings.support.channels`), a DM or a mention. */
   reviewRequest: boolean;
+  /**
+   * 0–100: how sure the scout is that the message needs the owner; 25 or more. Absent on items stored before the scout
+   * scored them, which always show.
+   */
+  certainty?: number;
+  /** One line: why that certainty. */
+  certaintyReason?: string;
 };
 
 export const ALERT_TYPES = ['datadog-monitor', 'datadog-incident', 'sentry-issue'] as const;

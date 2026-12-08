@@ -9,6 +9,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     'QA <TICKET> using the description as a guide on what needs to be satisfied. Prioritize production if possible. Let me know if you need credentials.',
   multiRepoFolder: '~/git/multirepo_projects',
   prRequestChannel: '',
+  slackCertaintyThreshold: 50,
   repoFolders: ['~/git', '~/src', '~/git_personal'],
   workspaceMap: {},
   autoRefresh: { free: 5, claude: null },

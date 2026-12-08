@@ -153,6 +153,20 @@ describe('PersistentSettingsStore', () => {
     expect(settingsPatchSchema.parse({ prRequestChannel: '' })).toEqual({ prRequestChannel: '' });
   });
 
+  it('shows Slack messages above 50% certainty until the owner says otherwise', () => {
+    expect(new PersistentSettingsStore(mapStore(), cipher()).get().slackCertaintyThreshold).toBe(50);
+  });
+
+  it('persists the Slack confidence threshold, a whole number from 0 to 100', () => {
+    const kv = mapStore();
+    new PersistentSettingsStore(kv, cipher()).update(settingsPatchSchema.parse({ slackCertaintyThreshold: 70 }));
+    expect(new PersistentSettingsStore(kv, cipher()).get().slackCertaintyThreshold).toBe(70);
+
+    expect(() => settingsPatchSchema.parse({ slackCertaintyThreshold: 101 })).toThrow();
+    expect(() => settingsPatchSchema.parse({ slackCertaintyThreshold: 2.5 })).toThrow();
+    expect(settingsPatchSchema.parse({ slackCertaintyThreshold: 0 })).toEqual({ slackCertaintyThreshold: 0 });
+  });
+
   it('collects review requests from #gg-devs unless the owner says otherwise', () => {
     expect(new PersistentSettingsStore(mapStore(), cipher()).get().support).toEqual({ channels: ['gg-devs'] });
   });
@@ -174,6 +188,7 @@ describe('PersistentSettingsStore', () => {
       repoFolders: _folders,
       prRequestChannel: _channel,
       multiRepoFolder: _multi,
+      slackCertaintyThreshold: _threshold,
       ...older
     } = DEFAULT_SETTINGS;
     const kv = mapStore({ settings: { ...older, workspaceMap: { PLAT: '/tmp/src' } } });
@@ -187,6 +202,7 @@ describe('PersistentSettingsStore', () => {
       terminalApp: 'herdr',
       pickUpSkill: '/personal_scripts:pick-up-ticket',
       repoFolders: ['~/git', '~/src', '~/git_personal'],
+      slackCertaintyThreshold: 50,
       workspaceMap: { PLAT: '/tmp/src' },
     });
   });
@@ -223,6 +239,7 @@ describe('PersistentSettingsStore', () => {
     const start = {
       multiRepoFolder: '~/git/multirepo_projects',
       prRequestChannel: '',
+      slackCertaintyThreshold: 50,
       terminalApp: 'herdr',
       pickUpSkill: '/personal_scripts:pick-up-ticket',
       qaPrompt: DEFAULT_SETTINGS.qaPrompt,

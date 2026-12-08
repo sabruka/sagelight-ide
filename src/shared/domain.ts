@@ -231,6 +231,8 @@ export interface AppSettings {
   multiRepoFolder: string;
   /** The Slack channel (name or id) Mark Ready for Review posts the PR to; '' posts nothing. */
   prRequestChannel: string;
+  /** Intake shows a Slack message only when its certainty (0–100) is higher than this. */
+  slackCertaintyThreshold: number;
   /** Folders holding the owner's clones (`~` allowed). Start looks one level down for the repo that fits an item. */
   repoFolders: readonly string[];
   /** `owner/repo` or Jira project key -> the folder the owner picked for it. Start passes these to Claude as hints. */
