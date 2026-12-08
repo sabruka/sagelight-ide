@@ -157,9 +157,14 @@ PR rows get the primary split button tickets have: the label with its icon after
   | ~85 | An unanswered on-call question in an on-call channel; a review request in a review channel that names the owner |
   | ~75 | A question in a thread the owner took part in |
   | ~60 | A question in a review channel the owner is likely to know |
-  | < 50 | Dropped |
+  | < 25 | Not reported by the scout; Intake shows only messages above the threshold (default 50) |
 
   The owner may retune the anchors in `resources/agents/slack-scout.md` (builder's call on the exact wording).
+- **Slack confidence threshold** (owner, added 2026-12-07): a setting, `slackCertaintyThreshold`, Settings → Slack,
+  0–100, default 50. Intake shows a Slack message only when its certainty is higher than the threshold (owner: "higher
+  than"). It is a display rule in the renderer, so a change applies at once without a refresh (builder's call). The
+  scout reports what it scores 25 or more, so lowering the threshold to 25 shows more without a new run; a Slack item
+  stored before certainty existed has none and always shows (builder's call). This replaces the fixed "under 50 dropped".
 - Existing flags (`onCall`, `reviewRequest`, `mention`) stay, so focus groups keep working.
 - The row shows the certainty as a small badge ("95%"), with the reason in its hover popover.
 - **Pinned group:** a new group at the very top of Intake, above the focus groups, holding messages at 80% or more,
@@ -194,6 +199,7 @@ PR rows get the primary split button tickets have: the label with its icon after
 |---|---|---|
 | `prRequestChannel` (Primary PR request channel) | GitHub | empty |
 | `multiRepoFolder` | Start | `~/git/multirepo_projects` |
+| `slackCertaintyThreshold` (Slack confidence threshold) | Slack | 50 |
 
 ## 8. Left to the builder
 
