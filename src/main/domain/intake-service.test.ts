@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { IntakeItem, IntakeSnapshot, ItemId, Ranking, SourceId } from '@shared/domain';
 import { openDatabase, type Db } from '../infra/sqlite/database';
+import { SqliteAddedItemStore } from '../infra/sqlite/sqlite-added-item-store';
 import { SqliteFeedbackStore } from '../infra/sqlite/sqlite-feedback-store';
 import { SqliteIntakeRepository } from '../infra/sqlite/sqlite-intake-repository';
 import { SqliteItemStateStore } from '../infra/sqlite/sqlite-item-state-store';
@@ -85,6 +86,7 @@ function service(overrides: Partial<IntakeServiceDeps> = {}) {
     repository: new SqliteIntakeRepository(db),
     feedbackStore: new SqliteFeedbackStore(db),
     itemStateStore: new SqliteItemStateStore(db),
+    addedItemStore: new SqliteAddedItemStore(db),
     clock,
     publish: (snapshot) => published.push(snapshot),
     autoRefresh: { free: null, claude: null },
@@ -362,5 +364,36 @@ describe('startup and timers', () => {
     await refresh;
 
     expect(published.length).toBe(count);
+  });
+});
+
+describe('added items', () => {
+  const asked = makeItem('jira', 'PLAT-77', { title: 'Invented: the export times out' });
+
+  it('adds items to Intake, counts only the new ones, and keeps them after a restart', () => {
+    const { intake, published } = service();
+
+    expect(intake.addItems([asked, ticket])).toBe(2);
+    expect(intake.addItems([asked])).toBe(0);
+
+    expect(published.at(-1)?.entries.map((e) => [e.item.externalId, e.addedAt])).toEqual([
+      ['PLAT-1', iso('2026-12-07T09:00:00Z')],
+      ['PLAT-77', iso('2026-12-07T09:00:00Z')],
+    ]);
+    const reopened = service().intake.snapshot();
+    expect(reopened.entries.map((e) => e.item.externalId).sort()).toEqual(['PLAT-1', 'PLAT-77']);
+  });
+
+  it('keeps an added item through a refresh whose source leaves it out, and forgets it once removed', async () => {
+    const jira = source('jira', [ticket]);
+    const { intake } = service({ sources: [{ source: jira, cost: 'claude' }] });
+    intake.addItems([asked]);
+
+    await intake.refresh();
+    expect(intake.get(asked.id)).not.toBeNull();
+
+    intake.removeAdded(asked.id);
+    expect(intake.get(asked.id)).toBeNull();
+    expect(service().intake.get(asked.id)).toBeNull();
   });
 });

@@ -46,6 +46,7 @@ export function testEntry(
     visibility: overrides.visibility ?? { state: 'active' },
     feedback: [],
     changedSincePark: false,
+    addedAt: null,
   };
 }
 

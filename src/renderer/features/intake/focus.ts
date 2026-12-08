@@ -44,8 +44,7 @@ const RULES: Readonly<Record<FocusId, Rule>> = {
 /** A Slack message the scout is at least this sure needs the owner goes to Pinned. */
 export const PINNED_CERTAINTY = 80;
 
-// TODO(Task 13): IntakeEntry.addedAt.
-const addedAt = (entry: IntakeEntry): IsoDate | null => (entry as { addedAt?: IsoDate | null }).addedAt ?? null;
+const addedAt = (entry: IntakeEntry): IsoDate | null => entry.addedAt;
 
 const certaintyOf = ({ item }: IntakeEntry): number | null =>
   item.kind === 'slack' && typeof item.metadata.certainty === 'number' ? item.metadata.certainty : null;

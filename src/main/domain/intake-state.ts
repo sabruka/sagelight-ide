@@ -44,6 +44,10 @@ export interface IntakeState {
   readonly rankedBy: RankedBy | null;
   readonly rankingNotice: string | null;
   readonly autoRefresh: AutoRefresh;
+  /** Items the owner added (the prompt bar), and when. They stay until removed, whatever their source returns. */
+  readonly added: ReadonlyMap<ItemId, IsoDate>;
+  /** Added items no source returned at its last merge: removing one drops its row. Left out of the stored refresh. */
+  readonly addedOnly: ReadonlySet<ItemId>;
 }
 
 type At = { at: IsoDate };
@@ -65,6 +69,10 @@ export type IntakeEvent = At &
     | { type: 'feedback-toggled'; id: FeedbackId; active: boolean }
     | { type: 'feedback-removed'; id: FeedbackId }
     | { type: 'settings-changed'; autoRefresh: AutoRefresh }
+    /** The owner added these; an item already added keeps its first time and takes the new copy. */
+    | { type: 'items-added'; items: readonly IntakeItem[] }
+    /** The owner removed an added item: its row goes unless a source still returns it. */
+    | { type: 'added-removed'; itemId: ItemId }
   );
 
 const IDLE_SOURCES: Readonly<Record<SourceId, SourceStatus>> = {
@@ -81,6 +89,8 @@ export interface LoadedIntake {
   /** Newest first. */
   feedback: readonly PriorityFeedback[];
   autoRefresh: AutoRefresh;
+  /** From the added-item store; absent means none. */
+  added?: readonly { item: IntakeItem; addedAt: IsoDate }[];
 }
 
 export function initialState(loaded: LoadedIntake): IntakeState {
@@ -95,7 +105,17 @@ export function initialState(loaded: LoadedIntake): IntakeState {
   const position = new Map(loaded.displayOrder?.map((id, index) => [id, index]));
   const last = Number.MAX_SAFE_INTEGER;
   byRank.sort((a, b) => (position.get(a.item.id) ?? last) - (position.get(b.item.id) ?? last));
-  const list = byRank.map(({ item, ranking: { rank: _rank, ...assessment } }) => ({ item, assessment }));
+  let list: readonly Ranked[] = byRank.map(({ item, ranking: { rank: _rank, ...assessment } }) => ({
+    item,
+    assessment,
+  }));
+  // The stored refresh leaves out items only the owner added; they come back at their heuristic place.
+  const addedOnly = new Set<ItemId>();
+  for (const { item, addedAt } of loaded.added ?? []) {
+    if (list.some((row) => row.item.id === item.id)) continue;
+    addedOnly.add(item.id);
+    list = placeByScore(list, { item, assessment: assess(item, new Date(addedAt)) });
+  }
   const visibility = new Map<ItemId, HiddenVisibility>();
   for (const [id, v] of loaded.visibility) if (v.state !== 'active') visibility.set(id, v);
   return {
@@ -109,6 +129,8 @@ export function initialState(loaded: LoadedIntake): IntakeState {
     rankedBy: refresh?.rankedBy ?? null,
     rankingNotice: refresh?.rankingNotice ?? null,
     autoRefresh: loaded.autoRefresh,
+    added: new Map((loaded.added ?? []).map(({ item, addedAt }) => [item.id, addedAt])),
+    addedOnly,
   };
 }
 
@@ -156,6 +178,7 @@ function hide(state: IntakeState, id: ItemId, visibility: HiddenVisibility): Int
 /**
  * Replaces one source's rows with its fresh items. Known items keep their place and assessment (a free refresh
  * never re-ranks them); new items go where the heuristic puts them; parked items whose fingerprint moved come back.
+ * An added item the source leaves out keeps its row.
  */
 function mergeSourceItems(
   state: IntakeState,
@@ -167,7 +190,8 @@ function mergeSourceItems(
   let list: readonly Ranked[] = state.list.flatMap((row) => {
     if (row.item.sourceId !== sourceId) return [row];
     const item = incoming.get(row.item.id);
-    return item ? [{ item, assessment: row.assessment }] : [];
+    if (item) return [{ item, assessment: row.assessment }];
+    return state.added.has(row.item.id) ? [row] : [];
   });
   const known = new Set(list.map((row) => row.item.id));
   const now = new Date(at);
@@ -183,7 +207,38 @@ function mergeSourceItems(
     visibility = withoutKey(visibility, item.id);
     changedSincePark = new Set(changedSincePark).add(item.id);
   }
-  return { ...state, list, visibility, changedSincePark };
+
+  let addedOnly = state.addedOnly;
+  for (const row of list) {
+    const id = row.item.id;
+    if (row.item.sourceId !== sourceId || !state.added.has(id)) continue;
+    const only = !incoming.has(id);
+    if (only !== addedOnly.has(id)) addedOnly = only ? new Set(addedOnly).add(id) : withoutMember(addedOnly, id);
+  }
+  return { ...state, list, visibility, changedSincePark, addedOnly };
+}
+
+function addItems(state: IntakeState, items: readonly IntakeItem[], at: IsoDate): IntakeState {
+  let list = state.list;
+  const added = new Map(state.added);
+  const addedOnly = new Set(state.addedOnly);
+  const now = new Date(at);
+  for (const item of items) {
+    const known = list.some((row) => row.item.id === item.id);
+    if (known) list = list.map((row) => (row.item.id === item.id ? { ...row, item } : row));
+    else {
+      list = placeByScore(list, { item, assessment: assess(item, now) });
+      addedOnly.add(item.id);
+    }
+    if (!added.has(item.id)) added.set(item.id, at);
+  }
+  return { ...state, list, added, addedOnly };
+}
+
+function removeAdded(state: IntakeState, id: ItemId): IntakeState {
+  if (!state.added.has(id)) return state;
+  const list = state.addedOnly.has(id) ? state.list.filter((row) => row.item.id !== id) : state.list;
+  return { ...state, list, added: withoutKey(state.added, id), addedOnly: withoutMember(state.addedOnly, id) };
 }
 
 function applyRanking(state: IntakeState, result: RankingResult): readonly Ranked[] {
@@ -261,6 +316,10 @@ function apply(state: IntakeState, event: IntakeEvent): IntakeState {
       };
     case 'feedback-removed':
       return { ...state, feedback: state.feedback.filter((f) => f.id !== event.id) };
+    case 'items-added':
+      return event.items.length === 0 ? state : addItems(state, event.items, event.at);
+    case 'added-removed':
+      return removeAdded(state, event.itemId);
     case 'settings-changed': {
       const { free, claude } = event.autoRefresh;
       if (free === state.autoRefresh.free && claude === state.autoRefresh.claude) return state;
@@ -294,6 +353,7 @@ export function toSnapshot(state: IntakeState, now: IsoDate): IntakeSnapshot {
     visibility,
     feedback: feedbackByItem.get(row.item.id) ?? [],
     changedSincePark: state.changedSincePark.has(row.item.id),
+    addedAt: state.added.get(row.item.id) ?? null,
   }));
   return {
     entries,
@@ -305,14 +365,18 @@ export function toSnapshot(state: IntakeState, now: IsoDate): IntakeSnapshot {
   };
 }
 
-/** What the repository stores at the end of a refresh: ranks are display positions. */
+/**
+ * What the repository stores at the end of a refresh: ranks are display positions. Items only the owner added live
+ * in the added-item store instead.
+ */
 export function toStoredRefresh(state: IntakeState, finishedAt: IsoDate): StoredRefresh {
+  const list = state.list.filter((row) => !state.addedOnly.has(row.item.id));
   return {
     finishedAt,
     rankedBy: state.rankedBy ?? 'heuristic',
     rankingNotice: state.rankingNotice,
-    items: state.list.map((row) => row.item),
-    rankings: new Map(state.list.map((row, index) => [row.item.id, { rank: index + 1, ...row.assessment }])),
+    items: list.map((row) => row.item),
+    rankings: new Map(list.map((row, index) => [row.item.id, { rank: index + 1, ...row.assessment }])),
     sources: state.sources,
   };
 }

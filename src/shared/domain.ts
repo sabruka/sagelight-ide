@@ -89,6 +89,8 @@ export interface IntakeEntry {
   feedback: readonly PriorityFeedback[];
   /** True when the item was parked and came back because it changed at its source; cleared when the owner acts on it. */
   changedSincePark: boolean;
+  /** When the owner added the item through the prompt bar; null for items only a source returned. Pins the row. */
+  addedAt: IsoDate | null;
 }
 
 export interface IntakeSnapshot {

@@ -27,6 +27,8 @@ export interface IntakeApi {
   onSnapshot(listener: (snapshot: IntakeSnapshot) => void): Unsubscribe;
   /** Opens the item's URL in the default browser. */
   openExternal(itemId: ItemId): Promise<void>;
+  /** Forgets an item the owner added: its row goes unless a source still returns it. */
+  removeAdded(itemId: ItemId): Promise<void>;
 }
 
 export interface FeedbackApi {
@@ -116,6 +118,7 @@ export const IPC = {
     refresh: 'intake:refresh',
     snapshot: 'intake:snapshot', // main -> renderer event
     openExternal: 'intake:openExternal',
+    removeAdded: 'intake:removeAdded',
   },
   feedback: {
     bump: 'feedback:bump',

@@ -54,6 +54,7 @@ interface Row {
   ranking: Omit<Ranking, 'rank'>;
   visibility: ItemVisibility;
   changedSincePark: boolean;
+  addedAt: IsoDate | null;
 }
 
 const toRow = (entry: SeedEntry): Row => ({
@@ -61,6 +62,7 @@ const toRow = (entry: SeedEntry): Row => ({
   ranking: { score: entry.score, horizon: entry.horizon, rationale: entry.rationale },
   visibility: entry.visibility,
   changedSincePark: entry.changedSincePark,
+  addedAt: null,
 });
 
 export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => new Date()): SagelightApi {
@@ -100,9 +102,16 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
     return {
       ...status,
       entries: ordered.map((id, index) => {
-        const { item, ranking, visibility, changedSincePark } = row(id);
+        const { item, ranking, visibility, changedSincePark, addedAt } = row(id);
         const active = feedback.filter((entry) => entry.itemId === id && entry.active);
-        return { item, ranking: { ...ranking, rank: index + 1 }, visibility, feedback: active, changedSincePark };
+        return {
+          item,
+          ranking: { ...ranking, rank: index + 1 },
+          visibility,
+          feedback: active,
+          changedSincePark,
+          addedAt,
+        };
       }),
     };
   }
@@ -238,6 +247,13 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
       },
       onSnapshot: snapshots.on,
       openExternal: (id) => act(() => console.info('[fake api] would open', row(id).item.url)),
+      // The fake has no sources behind it, so a removed item always leaves.
+      removeAdded: (id) =>
+        act(() => {
+          if (row(id).addedAt === null) return;
+          rows.delete(id);
+          order = order.filter((other) => other !== id);
+        }),
     },
     feedback: {
       bump: ({ itemId, direction, reason, toEdge }) =>

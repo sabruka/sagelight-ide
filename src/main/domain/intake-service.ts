@@ -28,6 +28,7 @@ import {
 import { toIsoDate } from './metadata';
 import {
   SourceNeedsSetupError,
+  type AddedItemStore,
   type Clock,
   type FeedbackStore,
   type IntakeRepository,
@@ -57,6 +58,7 @@ export interface IntakeServiceDeps {
   repository: IntakeRepository;
   feedbackStore: FeedbackStore;
   itemStateStore: ItemStateStore;
+  addedItemStore: AddedItemStore;
   clock: Clock;
   publish: (snapshot: IntakeSnapshot) => void;
   autoRefresh: AutoRefresh;
@@ -96,6 +98,7 @@ export class IntakeService implements ItemLookup {
       visibility: deps.itemStateStore.all(),
       feedback: deps.feedbackStore.list(),
       autoRefresh: deps.autoRefresh,
+      added: deps.addedItemStore.all(),
     });
   }
 
@@ -180,6 +183,22 @@ export class IntakeService implements ItemLookup {
 
   removeFeedback(id: FeedbackId): void {
     this.dispatch({ type: 'feedback-removed', id, at: this.now() });
+  }
+
+  /** Adds items to Intake until the owner removes them. Returns how many were not added already. */
+  addItems(items: readonly IntakeItem[]): number {
+    if (items.length === 0) return 0;
+    const at = this.now();
+    const fresh = new Set(items.map((item) => item.id).filter((id) => !this.state.added.has(id))).size;
+    this.deps.addedItemStore.add(items, at);
+    this.dispatch({ type: 'items-added', items, at });
+    return fresh;
+  }
+
+  /** Forgets an added item: its row goes unless a source still returns it. */
+  removeAdded(itemId: ItemId): void {
+    this.deps.addedItemStore.remove(itemId);
+    this.dispatch({ type: 'added-removed', itemId, at: this.now() });
   }
 
   settingsChanged(autoRefresh: AutoRefresh): void {

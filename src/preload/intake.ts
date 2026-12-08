@@ -7,4 +7,5 @@ export const intake: IntakeApi = {
   refresh: () => ipcRenderer.invoke(IPC.intake.refresh),
   onSnapshot: (listener) => subscribe(IPC.intake.snapshot, listener),
   openExternal: (itemId) => ipcRenderer.invoke(IPC.intake.openExternal, itemId),
+  removeAdded: (itemId) => ipcRenderer.invoke(IPC.intake.removeAdded, itemId),
 };
