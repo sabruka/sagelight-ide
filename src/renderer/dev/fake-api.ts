@@ -286,6 +286,17 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
           publish();
         }),
     },
+    assistant: {
+      ask: async ({ prompt }) => {
+        await wait(LATENCY_MS * 8);
+        return {
+          answer: `The fake API has no Claude, so nothing was looked up.\nYou asked: ${prompt}`,
+          added: 0,
+          dropped: 0,
+        };
+      },
+      stop: async () => {},
+    },
     pullRequests: {
       merge: ({ itemId, method }) =>
         act(() => {

@@ -3,6 +3,7 @@
 
 import { contextBridge } from 'electron';
 import type { SagelightApi } from '@shared/ipc';
+import { assistant } from './assistant';
 import { feedback } from './feedback';
 import { intake } from './intake';
 import { itemState } from './itemState';
@@ -10,6 +11,6 @@ import { launches } from './launches';
 import { pullRequests } from './pullRequests';
 import { settings } from './settings';
 
-const api: SagelightApi = { intake, feedback, itemState, pullRequests, launches, settings };
+const api: SagelightApi = { intake, assistant, feedback, itemState, pullRequests, launches, settings };
 
 contextBridge.exposeInMainWorld('sagelight', api);

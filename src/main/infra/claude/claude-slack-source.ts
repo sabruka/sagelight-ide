@@ -5,7 +5,10 @@ import type { SlackMetadata } from '../../domain/metadata';
 import type { ItemSource } from '../../domain/ports';
 import { localDate, runValidated, scout, type ClaudeSourceDeps } from './structured';
 
-const TS = /^\d{10}\.\d{6}$/;
+/** A Slack message ts, as Slack writes it. */
+export const SLACK_TS = /^\d{10}\.\d{6}$/;
+/** A channel, group or DM id, as Slack writes it. */
+export const SLACK_CHANNEL_ID = /^[CDG][A-Z0-9]{6,}$/;
 const LOOKBACK_DAYS = 7;
 // One live run over #gg-devs, reading its threads for review requests, took 38 turns; reading the threads the owner
 // posted in too costs more. Running out fails the whole source.
@@ -16,12 +19,12 @@ export const MIN_REPORTED_CERTAINTY = 25;
 const messageSchema = z.object({
   channelId: z
     .string()
-    .regex(/^[CDG][A-Z0-9]{6,}$/)
+    .regex(SLACK_CHANNEL_ID)
     .describe('The channel id exactly as Slack returns it, e.g. C0123ABCD, or D… for a DM'),
-  ts: z.string().regex(TS).describe('The message ts exactly as Slack returns it, e.g. 1765000000.123456'),
+  ts: z.string().regex(SLACK_TS).describe('The message ts exactly as Slack returns it, e.g. 1765000000.123456'),
   threadTs: z
     .string()
-    .regex(TS)
+    .regex(SLACK_TS)
     .nullable()
     .describe("The thread parent's ts when the message is a thread reply, else null"),
   channelName: z.string().min(1).describe('#channel-name, or the other person’s name for a DM'),
@@ -51,6 +54,9 @@ const messageSchema = z.object({
 });
 
 type Message = z.infer<typeof messageSchema>;
+/** A message to build an item from; the intake assistant's adds carry no certainty. */
+export type SlackMessage = Omit<Message, 'certainty' | 'certaintyReason'> &
+  Partial<Pick<Message, 'certainty' | 'certaintyReason'>>;
 
 const outputSchema = z
   .object({
@@ -109,10 +115,10 @@ Give the workspace URL from the permalinks you see. For each message give its ch
 const channelKey = (name: string) => name.replace(/^#/, '').toLowerCase();
 
 /** The owner's configured channels, matched by name or id. */
-const inChannels = (message: Message, channels: ReadonlySet<string>) =>
+const inChannels = (message: SlackMessage, channels: ReadonlySet<string>) =>
   channels.has(channelKey(message.channelName)) || channels.has(channelKey(message.channelId));
 
-interface Channels {
+export interface Channels {
   onCall: ReadonlySet<string>;
   review: ReadonlySet<string>;
 }
@@ -132,7 +138,8 @@ function wanted(message: Message, channels: Channels): boolean {
   return !onlyAsReviewChannelRequest || message.ownerInThread || !message.answeredByOthers;
 }
 
-function toItem(workspaceUrl: string, message: Message, channels: Channels): IntakeItem {
+/** A Slack message as an Intake item. The intake assistant builds its added messages with it too. */
+export function slackItem(workspaceUrl: string, message: SlackMessage, channels: Channels): IntakeItem {
   const metadata: SlackMetadata = {
     channel: message.channelName,
     channelId: message.channelId,
@@ -143,8 +150,9 @@ function toItem(workspaceUrl: string, message: Message, channels: Channels): Int
     // on-call in an on-call channel; a review request in a review channel, a DM or a mention.
     onCall: message.onCall && inChannels(message, channels.onCall),
     reviewRequest: message.reviewRequest && (message.isDm || message.mention || inChannels(message, channels.review)),
-    certainty: message.certainty,
-    certaintyReason: message.certaintyReason,
+    ...(message.certainty === undefined
+      ? {}
+      : { certainty: message.certainty, certaintyReason: message.certaintyReason }),
   };
   const externalId = `${message.channelId}/${message.ts}`;
   const thread =
@@ -201,7 +209,7 @@ export class ClaudeSlackSource implements ItemSource {
     };
     const items = output.messages
       .filter((message) => message.certainty >= MIN_REPORTED_CERTAINTY && wanted(message, channels))
-      .map((message) => toItem(workspaceUrl, message, channels));
+      .map((message) => slackItem(workspaceUrl, message, channels));
     return [...new Map(items.map((item) => [item.id, item])).values()];
   }
 }

@@ -34,6 +34,9 @@ import { registerFeedbackIpc } from './ipc/feedback';
 import { registerItemStateIpc } from './ipc/itemState';
 import { registerPullRequestsIpc } from './ipc/pullRequests';
 import { ClaudePrAnnouncer } from './infra/claude/claude-pr-announcer';
+import { ClaudeIntakeAssistant } from './infra/claude/claude-intake-assistant';
+import { registerAssistantIpc } from './ipc/assistant';
+import { AssistantDesk } from './ipc/assistant-desk';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -122,6 +125,15 @@ export function compose(): Composition {
 
   // ======================================================================== itemState
   registerItemStateIpc({ intake });
+
+  // ======================================================================== assistant
+  registerAssistantIpc({
+    desk: new AssistantDesk({
+      assistant: new ClaudeIntakeAssistant(claude),
+      intake,
+      enabled: process.env.SAGELIGHT_CLAUDE !== 'off',
+    }),
+  });
 
   // ======================================================================== pullRequests
   registerPullRequestsIpc({
