@@ -8,19 +8,19 @@ interface TopBarProps {
   onSelect: (id: ViewId) => void;
 }
 
-/** 80px tall, everything in it drawn at twice the size of the views' text. The app's name on the left, then one tab per view, and the owner's pet, if they picked one, on the right. */
+/** The app's name on the left, then one tab per view, and the owner's pet, if they picked one, on the right. */
 export function TopBar({ active, onSelect }: TopBarProps) {
   const pet = useCurrentPet();
   return (
     <header
       data-surface="chrome"
-      className="flex h-20 shrink-0 items-stretch gap-8 border-b border-line-soft bg-panel px-6"
+      className="flex h-10 shrink-0 items-stretch gap-4 border-b border-line-soft bg-panel px-3"
     >
-      <div className="flex items-center gap-4">
-        <svg viewBox="0 0 1254 1254" width={32} height={32} aria-hidden="true" className="shrink-0 text-accent-400">
+      <div className="flex items-center gap-2">
+        <svg viewBox="0 0 1254 1254" width={16} height={16} aria-hidden="true" className="shrink-0 text-accent-400">
           <path fill="currentColor" fillRule="evenodd" d={GLYPH} />
         </svg>
-        <span className="font-brand text-[26px] leading-10 font-semibold tracking-tight text-fg-strong">Sagelight</span>
+        <span className="font-brand text-ui font-semibold tracking-tight text-fg-strong">Sagelight</span>
       </div>
       <nav aria-label="Primary" className="flex items-stretch">
         {VIEW_IDS.map((id, index) => {
@@ -32,13 +32,13 @@ export function TopBar({ active, onSelect }: TopBarProps) {
               aria-current={current ? 'page' : undefined}
               title={`${VIEWS[id].label} (${viewShortcut(index)})`}
               onClick={() => onSelect(id)}
-              className={`relative flex items-center px-6 text-[26px] leading-10 transition-colors ${
+              className={`relative flex items-center px-3 transition-colors ${
                 current ? 'text-fg-strong' : 'text-fg-muted hover:bg-hover hover:text-fg'
               }`}
             >
               {VIEWS[id].label}
               {current && (
-                <span aria-hidden="true" className="absolute inset-x-4 bottom-0 h-1 rounded-t bg-accent-400" />
+                <span aria-hidden="true" className="absolute inset-x-2 bottom-0 h-0.5 rounded-t bg-accent-400" />
               )}
             </button>
           );
@@ -46,7 +46,7 @@ export function TopBar({ active, onSelect }: TopBarProps) {
       </nav>
       {pet && (
         <div className="ml-auto flex items-center">
-          <Pet key={pet} id={pet} size={72} />
+          <Pet key={pet} id={pet} size={36} />
         </div>
       )}
     </header>
