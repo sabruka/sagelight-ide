@@ -17,6 +17,7 @@ export const INTAKE_BINDINGS = {
   start: { keys: ['Enter'], label: 'Primary action' },
   open: { keys: ['o'], label: 'Open link' },
   refresh: { keys: ['r'], label: 'Refresh' },
+  ask: { keys: ['/'], label: 'Ask Claude' },
 } as const satisfies Record<string, Binding>;
 
 export type IntakeCommand = keyof typeof INTAKE_BINDINGS;

@@ -50,3 +50,19 @@ export function seedIntake(dbFile: string, items: readonly IntakeItem[]): void {
     db.close();
   }
 }
+
+/** Items the owner added through the prompt bar, as the added-item store keeps them. */
+export function seedAdded(dbFile: string, items: readonly IntakeItem[], addedAt = '2026-12-07T09:30:00.000Z'): void {
+  const db = openDatabase(dbFile);
+  try {
+    for (const entry of items) {
+      db.prepare('INSERT INTO added_items (id, data, added_at) VALUES (?, ?, ?)').run(
+        entry.id,
+        JSON.stringify(entry),
+        addedAt,
+      );
+    }
+  } finally {
+    db.close();
+  }
+}

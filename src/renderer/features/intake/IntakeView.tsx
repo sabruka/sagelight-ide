@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { projectsOf } from '@shared/jira-keys';
 import type {
   IntakeEntry,
@@ -26,6 +26,7 @@ import { IntakeRow, type RowActions, type RowNotice, type RowPanel } from './Int
 import { primaryAction, TERMINAL_APP_LABEL, type PrimaryAction } from './item-launch';
 import { gatherGroups, relatedSets } from './related';
 import { KeyHints } from './KeyHints';
+import { PromptBar } from './PromptBar';
 import { commandForKey, type IntakeCommand } from './keymap';
 import { GROUP_PRESENTATION } from './presentation';
 import { countHidden, DEFAULT_FILTERS, isHidden, selectVisibleEntries, type IntakeFilters } from './selectors';
@@ -105,6 +106,7 @@ function Intake({ snapshot, focus, collapsed, threshold, navigate }: IntakeProps
   const [busyId, setBusyId] = useState<ItemId | null>(null);
   const [planningId, setPlanningId] = useState<ItemId | null>(null);
   const [refreshError, setRefreshError] = useState<string | null>(null);
+  const promptRef = useRef<HTMLInputElement>(null);
   const { sessions, recheck } = useOpenSessions();
   const items = snapshot.entries.map((entry) => entry.item);
   const primaryOf = (entry: IntakeEntry): PrimaryAction | null =>
@@ -316,6 +318,15 @@ function Intake({ snapshot, focus, collapsed, threshold, navigate }: IntakeProps
         await sagelight.pullRequests.announce({ itemId: pr.id });
         return `Posted ${pr.externalId} to #${channel}.`;
       }),
+    removeAdded: (entry) =>
+      void run(
+        entry,
+        async () => {
+          await sagelight.intake.removeAdded(entry.item.id);
+          return null;
+        },
+        neighbourOf(entry),
+      ),
     openLink: (entry) =>
       void run(entry, async () => {
         await sagelight.intake.openExternal(entry.item.id);
@@ -353,6 +364,7 @@ function Intake({ snapshot, focus, collapsed, threshold, navigate }: IntakeProps
     },
     open: onSelected(actions.openLink),
     refresh,
+    ask: () => promptRef.current?.focus(),
   };
 
   useEffect(() => {
@@ -439,6 +451,7 @@ function Intake({ snapshot, focus, collapsed, threshold, navigate }: IntakeProps
           </ul>
         )}
       </div>
+      <PromptBar inputRef={promptRef} />
       <KeyHints />
     </div>
   );
