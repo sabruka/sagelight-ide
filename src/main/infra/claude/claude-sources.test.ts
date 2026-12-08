@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { SourceNeedsSetupError } from '../../domain/ports';
 import { expectContractItems } from '../../domain/testing/item-source-contract';
 import { ClaudeJiraSource } from './claude-jira-source';
+import type { PullRequestReviewLookup, PullRequestReviewState } from '../../domain/ports';
 import { ClaudeSlackSource } from './claude-slack-source';
 import { InvalidAgentOutputError } from './structured';
 import { deps, fakeCatalog, fakeRunner } from './testing';
@@ -151,6 +152,7 @@ const dm = {
   onCall: false,
   mention: false,
   reviewRequest: false,
+  prUrl: null,
   ownerInThread: false,
   answeredByOthers: false,
   certainty: 100,
@@ -167,15 +169,29 @@ const threadReply = {
   replyCount: 4,
 };
 
+/** GitHub, as the Slack source asks it about a PR a message wants reviewed: `states` by URL; null for any other. */
+const reviewLookup = (states: Record<string, PullRequestReviewState> = {}) => {
+  const asked: string[] = [];
+  const lookup: PullRequestReviewLookup = {
+    reviewState: async (url) => {
+      asked.push(url);
+      return states[url] ?? null;
+    },
+  };
+  return { lookup, asked };
+};
+const slackSource = (sourceDeps: ConstructorParameters<typeof ClaudeSlackSource>[0], lookup = reviewLookup().lookup) =>
+  new ClaudeSlackSource(sourceDeps, lookup);
+
 describe('ClaudeSlackSource', () => {
   const answer = { workspaceUrl: 'https://invented.slack.com', messages: [dm, threadReply] };
 
   it('meets the ItemSource contract', async () => {
-    expectContractItems('slack', await new ClaudeSlackSource(deps(fakeRunner(answer))).fetch(signal));
+    expectContractItems('slack', await slackSource(deps(fakeRunner(answer))).fetch(signal));
   });
 
   it('builds ids and permalinks from the channel id and ts', async () => {
-    const [direct, reply] = await new ClaudeSlackSource(deps(fakeRunner(answer))).fetch(signal);
+    const [direct, reply] = await slackSource(deps(fakeRunner(answer))).fetch(signal);
 
     expect(direct).toMatchObject({
       id: 'slack:D0INVENTED1/1765000000.123456',
@@ -193,7 +209,7 @@ describe('ClaudeSlackSource', () => {
   it('looks back seven days with the slack-scout prompt and tools', async () => {
     const runner = fakeRunner({ workspaceUrl: null, messages: [] });
 
-    expect(await new ClaudeSlackSource(deps(runner)).fetch(signal)).toEqual([]);
+    expect(await slackSource(deps(runner)).fetch(signal)).toEqual([]);
     expect(runner.queries[0]).toMatchObject({
       systemPrompt: 'slack-scout system prompt',
       allowedTools: ['mcp__fake__slack-scout_search'],
@@ -212,7 +228,7 @@ describe('ClaudeSlackSource', () => {
     const unsure = { ...threadReply, ts: '1765000400.000500', certainty: 24, certaintyReason: 'A general question.' };
     const runner = fakeRunner({ ...answer, messages: [dm, sure, unsure] });
 
-    const items = await new ClaudeSlackSource(deps(runner)).fetch(signal);
+    const items = await slackSource(deps(runner)).fetch(signal);
 
     expect(items.map((item) => item.metadata)).toEqual([
       expect.objectContaining({ certainty: 100, certaintyReason: 'A DM to the owner, unanswered.' }),
@@ -223,14 +239,14 @@ describe('ClaudeSlackSource', () => {
   it('retries when a message comes without a certainty from 0 to 100', async () => {
     const runner = fakeRunner({ ...answer, messages: [{ ...dm, certainty: 101 }] }, answer);
 
-    expect(await new ClaudeSlackSource(deps(runner)).fetch(signal)).toHaveLength(2);
+    expect(await slackSource(deps(runner)).fetch(signal)).toHaveLength(2);
     expect(runner.queries[1]?.prompt).toContain('certainty');
   });
 
   it('also reads the threads the owner has posted in, and asks for a certainty with a reason', async () => {
     const runner = fakeRunner({ workspaceUrl: null, messages: [] });
 
-    await new ClaudeSlackSource(deps(runner)).fetch(signal);
+    await slackSource(deps(runner)).fetch(signal);
 
     const prompt = runner.queries[0]?.prompt ?? '';
     expect(prompt).toContain('threads the owner has posted in');
@@ -249,8 +265,17 @@ describe('ClaudeSlackSource', () => {
       '75: a question in a thread the owner took part in',
       '60: a question in a review channel the owner is likely to know',
       'below 25: leave it out',
+      'A request addressed to the team rather than to the owner scores at most 60',
     ])
       expect(scout).toContain(anchor);
+  });
+
+  it('asks for the GitHub PR a review request links', async () => {
+    const runner = fakeRunner(answer);
+
+    await slackSource(deps(runner)).fetch(signal);
+
+    expect(runner.queries[0]?.prompt).toContain('"prUrl"');
   });
 
   describe('on-call channels', () => {
@@ -268,7 +293,7 @@ describe('ClaudeSlackSource', () => {
     it('marks a message from a configured on-call channel as on-call, and the rest as not', async () => {
       const runner = fakeRunner({ ...answer, messages: [dm, question] });
 
-      const items = await new ClaudeSlackSource(deps(runner, fakeCatalog(), onCall)).fetch(signal);
+      const items = await slackSource(deps(runner, fakeCatalog(), onCall)).fetch(signal);
 
       expect(items.map((item) => [item.metadata.sender, item.metadata.onCall])).toEqual([
         ['Dana', false],
@@ -280,7 +305,7 @@ describe('ClaudeSlackSource', () => {
       const elsewhere = { ...question, channelName: '#invented-random' };
       const runner = fakeRunner({ ...answer, messages: [elsewhere] });
 
-      const [item] = await new ClaudeSlackSource(deps(runner, fakeCatalog(), onCall)).fetch(signal);
+      const [item] = await slackSource(deps(runner, fakeCatalog(), onCall)).fetch(signal);
 
       expect(item?.metadata.onCall).toBe(false);
     });
@@ -288,7 +313,7 @@ describe('ClaudeSlackSource', () => {
     it('asks for unanswered questions in the configured channels in the same run', async () => {
       const runner = fakeRunner({ workspaceUrl: null, messages: [] });
 
-      await new ClaudeSlackSource(deps(runner, fakeCatalog(), onCall)).fetch(signal);
+      await slackSource(deps(runner, fakeCatalog(), onCall)).fetch(signal);
 
       expect(runner.queries).toHaveLength(1);
       expect(runner.queries[0]?.prompt).toContain('#invented-oncall that nobody has answered');
@@ -299,7 +324,7 @@ describe('ClaudeSlackSource', () => {
       const runner = fakeRunner({ workspaceUrl: null, messages: [] });
       const none = { onCall: { channels: [], teams: [] } };
 
-      await new ClaudeSlackSource(deps(runner, fakeCatalog(), none)).fetch(signal);
+      await slackSource(deps(runner, fakeCatalog(), none)).fetch(signal);
 
       expect(runner.queries[0]?.prompt).not.toContain('on-call questions');
       expect(runner.queries[0]?.prompt).toContain('Set "onCall" to false for every message.');
@@ -319,7 +344,7 @@ describe('ClaudeSlackSource', () => {
     };
     const flagged = async (...messages: object[]) => {
       const runner = fakeRunner({ ...answer, messages });
-      const items = await new ClaudeSlackSource(deps(runner, fakeCatalog(), support)).fetch(signal);
+      const items = await slackSource(deps(runner, fakeCatalog(), support)).fetch(signal);
       return items.map((item) => [item.metadata.sender, item.metadata.reviewRequest]);
     };
 
@@ -370,10 +395,88 @@ describe('ClaudeSlackSource', () => {
       ]);
     });
 
+    describe('checked on GitHub', () => {
+      const pr = (n: number) => `https://github.com/invented/web/pull/${n}`;
+      const waiting: PullRequestReviewState = {
+        open: true,
+        approved: false,
+        reviewedByOwner: false,
+        ownerRequested: false,
+      };
+      const asking = (sender: string, n: number, extra: object = {}) => ({
+        ...request,
+        ts: `17650004${String(n).padStart(2, '0')}.000400`,
+        sender,
+        prUrl: pr(n),
+        ...extra,
+      });
+      const kept = async (states: Record<string, PullRequestReviewState>, ...messages: object[]) => {
+        const { lookup, asked } = reviewLookup(states);
+        const runner = fakeRunner({ ...answer, messages });
+        const items = await slackSource(deps(runner, fakeCatalog(), support), lookup).fetch(signal);
+        return { senders: items.map((item) => item.metadata.sender), asked };
+      };
+
+      it('drops a request whose PR is merged or closed, or that the owner already reviewed', async () => {
+        const { senders } = await kept(
+          {
+            [pr(1)]: { ...waiting, open: false },
+            [pr(2)]: { ...waiting, reviewedByOwner: true },
+            [pr(3)]: waiting,
+          },
+          asking('Merged', 1),
+          asking('Reviewed', 2),
+          asking('Waiting', 3),
+        );
+
+        expect(senders).toEqual(['Waiting']);
+      });
+
+      it('drops an approved PR asked of the team, but keeps one GitHub or the message asks of the owner', async () => {
+        const approved = { ...waiting, approved: true };
+        const { senders } = await kept(
+          {
+            [pr(4)]: approved,
+            [pr(5)]: { ...approved, ownerRequested: true },
+            [pr(6)]: approved,
+            [pr(7)]: { ...waiting, reviewedByOwner: true, ownerRequested: true },
+          },
+          asking('Team', 4),
+          asking('Requested', 5),
+          asking('Mentioned', 6, { mention: true }),
+          asking('ReRequested', 7),
+        );
+
+        expect(senders).toEqual(['Requested', 'Mentioned', 'ReRequested']);
+      });
+
+      it('keeps a request GitHub cannot answer for, or that links no PR, and checks only review requests', async () => {
+        const { senders, asked } = await kept(
+          {},
+          asking('Unknown', 8),
+          { ...request, ts: '1765000409.000400', sender: 'Doc', prUrl: null },
+          { ...dm, prUrl: pr(9) },
+        );
+
+        expect(senders).toEqual(['Unknown', 'Doc', 'Dana']);
+        expect(asked).toEqual([pr(8)]);
+      });
+
+      it('reads the PR link down to its number, and checks no link that is not a GitHub PR', async () => {
+        const { asked } = await kept(
+          {},
+          asking('Files', 10, { prUrl: `${pr(10)}/files` }),
+          asking('Elsewhere', 11, { prUrl: 'https://example.com/invented/web/pull/11' }),
+        );
+
+        expect(asked).toEqual([pr(10)]);
+      });
+    });
+
     it('asks only for review requests that mention the owner, involve the owner, or nobody has answered', async () => {
       const runner = fakeRunner({ workspaceUrl: null, messages: [] });
 
-      await new ClaudeSlackSource(deps(runner, fakeCatalog(), support)).fetch(signal);
+      await slackSource(deps(runner, fakeCatalog(), support)).fetch(signal);
 
       expect(runner.queries[0]?.prompt).toContain(
         'it @mentions the owner, the owner posted earlier in its thread, or nobody else has answered it yet',
@@ -383,7 +486,7 @@ describe('ClaudeSlackSource', () => {
     it('asks for review requests in the configured channels, thread replies included, in the same run', async () => {
       const runner = fakeRunner({ workspaceUrl: null, messages: [] });
 
-      await new ClaudeSlackSource(deps(runner, fakeCatalog(), support)).fetch(signal);
+      await slackSource(deps(runner, fakeCatalog(), support)).fetch(signal);
 
       expect(runner.queries).toHaveLength(1);
       const prompt = runner.queries[0]?.prompt;
@@ -396,7 +499,7 @@ describe('ClaudeSlackSource', () => {
     it('asks for review requests in DMs and mentions only when the owner names no review channels', async () => {
       const runner = fakeRunner({ workspaceUrl: null, messages: [] });
 
-      await new ClaudeSlackSource(deps(runner, fakeCatalog(), { support: { channels: [] } })).fetch(signal);
+      await slackSource(deps(runner, fakeCatalog(), { support: { channels: [] } })).fetch(signal);
 
       expect(runner.queries[0]?.prompt).not.toContain('Also collect review requests');
       expect(runner.queries[0]?.prompt).toContain('true for DMs and mentions that ask the owner for a review');
@@ -405,7 +508,7 @@ describe('ClaudeSlackSource', () => {
     it('collects review requests from #gg-devs by default', async () => {
       const runner = fakeRunner({ workspaceUrl: null, messages: [] });
 
-      await new ClaudeSlackSource(deps(runner)).fetch(signal);
+      await slackSource(deps(runner)).fetch(signal);
 
       expect(runner.queries[0]?.prompt).toContain('in #gg-devs that ask for a review');
     });
@@ -415,14 +518,14 @@ describe('ClaudeSlackSource', () => {
     const invented = { ...answer, messages: [{ ...dm, channelId: 'general' }] };
     const runner = fakeRunner(invented, answer);
 
-    expect(await new ClaudeSlackSource(deps(runner)).fetch(signal)).toHaveLength(2);
+    expect(await slackSource(deps(runner)).fetch(signal)).toHaveLength(2);
     expect(runner.queries[1]?.prompt).toContain('general');
   });
 
   it('retries when messages come without a workspace URL', async () => {
     const runner = fakeRunner({ workspaceUrl: null, messages: [dm] }, answer);
 
-    expect(await new ClaudeSlackSource(deps(runner)).fetch(signal)).toHaveLength(2);
+    expect(await slackSource(deps(runner)).fetch(signal)).toHaveLength(2);
     expect(runner.queries[1]?.prompt).toContain('workspaceUrl');
   });
 });

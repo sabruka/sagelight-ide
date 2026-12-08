@@ -25,6 +25,7 @@ import { ClaudeSlackSource } from './infra/claude/claude-slack-source';
 import { claudeOff, SdkClaudeRunner } from './infra/claude/sdk-claude-runner';
 import { GhPullRequestActions } from './infra/github/gh-pull-request-actions';
 import { GhSource } from './infra/github/gh-source';
+import { GhReviewLookup } from './infra/github/gh-review-lookup';
 import { openDatabase } from './infra/sqlite/database';
 import { SqliteFeedbackStore } from './infra/sqlite/sqlite-feedback-store';
 import { SqliteIntakeRepository } from './infra/sqlite/sqlite-intake-repository';
@@ -90,7 +91,14 @@ export function compose(): Composition {
     sources: [
       { source: new GhSource({ ignoredReviewers: () => settings.get().ignoredReviewers }), cost: 'free' },
       { source: new ClaudeJiraSource(claude), cost: 'claude' },
-      ...(SLACK_SHOWN ? [{ source: new ClaudeSlackSource(claude), cost: 'claude' as const }] : []),
+      ...(SLACK_SHOWN
+        ? [
+            {
+              source: new ClaudeSlackSource(claude, new GhReviewLookup(() => settings.get().ignoredReviewers)),
+              cost: 'claude' as const,
+            },
+          ]
+        : []),
       { source: new ClaudeAlertSource(claude), cost: 'claude' },
     ],
     prioritizer: new ClaudePrioritizer(claude),

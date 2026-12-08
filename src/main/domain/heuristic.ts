@@ -77,8 +77,13 @@ function alert(m: Metadata): Base {
 }
 
 function slack(m: Metadata): Base {
-  // Weighed like a review-requested PR: often the same review, asked for in Slack.
-  if (m.reviewRequest === true) return { score: 70, reason: 'Review requested on Slack' };
+  if (m.reviewRequest === true) {
+    // Asked of the owner: weighed like a review-requested PR, often the same review. Asked of the team in a channel:
+    // whoever picks it up, so below the owner's assigned tickets (40) and open PRs (35).
+    return m.isDm === true || m.mention === true
+      ? { score: 70, reason: 'Review requested on Slack' }
+      : { score: 30, reason: 'Review asked of the team on Slack' };
+  }
   const reason =
     m.onCall === true ? 'Unanswered on-call question' : m.isDm === true ? 'Unanswered DM' : 'Unanswered mention';
   return { score: 65, reason };

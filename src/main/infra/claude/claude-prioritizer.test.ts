@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { FeedbackId, PriorityFeedback } from '@shared/domain';
 import { iso, makeItem } from '../../domain/testing/items';
@@ -103,5 +105,15 @@ describe('ClaudePrioritizer', () => {
     await expect(new ClaudePrioritizer(deps(runner)).rank([a], [], signal)).rejects.toBeInstanceOf(
       InvalidAgentOutputError,
     );
+  });
+});
+
+describe('the prioritizer agent', () => {
+  const agent = readFileSync(join(import.meta.dirname, '../../../../resources/agents/prioritizer.md'), 'utf8');
+
+  it('counts only reviews asked of the owner as blocking, and ranks team-wide Slack asks below the owner’s own work', () => {
+    expect(agent).toContain('Review requests asked of the owner');
+    expect(agent).toContain('rank below the owner’s own started Jira tickets and open PRs, whatever their `certainty`');
+    expect(agent).not.toContain('weigh a higher certainty as more blocking');
   });
 });

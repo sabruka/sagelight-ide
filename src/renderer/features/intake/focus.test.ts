@@ -191,16 +191,18 @@ describe('focusCount', () => {
 });
 
 describe('the Pinned group', () => {
-  const slack = (id: string, certainty: number, updatedAt = '2026-12-01T10:00:00.000Z') => {
-    const entry = testEntry('slack', id, { metadata: { certainty, certaintyReason: 'Invented.' } });
+  const slack = (id: string, certainty: number, updatedAt = '2026-12-01T10:00:00.000Z', mention = true) => {
+    const entry = testEntry('slack', id, {
+      metadata: { certainty, certaintyReason: 'Invented.', isDm: false, mention },
+    });
     return { ...entry, item: { ...entry.item, updatedAt: updatedAt as IsoDate } };
   };
   const sure = slack('C1/100', 100);
-  const fairly = slack('C1/85', 85);
-  const almost = slack('C1/79', 79);
-  const newerFairly = slack('C1/85b', 85, '2026-12-02T10:00:00.000Z');
+  const fairly = slack('C1/97', 97);
+  const almost = slack('C1/94', 94);
+  const newerFairly = slack('C1/97b', 97, '2026-12-02T10:00:00.000Z');
 
-  it(`holds Slack messages at ${PINNED_CERTAINTY}% or more, surest first, then newest; first even with no focus`, () => {
+  it(`holds Slack messages asking the owner directly at ${PINNED_CERTAINTY}% or more, surest first, then newest; first even with no focus`, () => {
     expect(shape(focusGroups([ticket, fairly, almost, sure, newerFairly], []))).toEqual([
       ['pinned', ids(sure, newerFairly, fairly)],
       ['rest', ids(ticket, almost)],
@@ -220,6 +222,12 @@ describe('the Pinned group', () => {
     expect(isPinned(almost)).toBe(false);
     expect(isPinned(dm)).toBe(false);
     expect(isPinned(testEntry('jira', 'PLAT-9', { metadata: { certainty: 100 } }))).toBe(false);
+  });
+
+  it('never pins a message asked of the team, however sure the scout is; a DM counts as direct', () => {
+    expect(isPinned(slack('C1/team', 100, undefined, false))).toBe(false);
+    const direct = testEntry('slack', 'D1/9', { metadata: { certainty: 100, isDm: true, mention: false } });
+    expect(isPinned(direct)).toBe(true);
   });
 
   it('puts what the owner added first, newest first, above the surest Slack message', () => {

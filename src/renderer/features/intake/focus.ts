@@ -63,17 +63,23 @@ const RULES: Readonly<Record<FocusId, Rule>> = {
   },
 };
 
-/** A Slack message the scout is at least this sure needs the owner goes to Pinned. */
-export const PINNED_CERTAINTY = 80;
+/**
+ * A Slack message asking the owner directly (a DM or an @mention) that the scout is at least this sure needs them goes
+ * to Pinned: the scout's anchors put an unanswered DM or mention at 100 and a thread addressing the owner at 95.
+ */
+export const PINNED_CERTAINTY = 95;
 
 const addedAt = (entry: IntakeEntry): IsoDate | null => entry.addedAt;
 
 const certaintyOf = ({ item }: IntakeEntry): number | null =>
   item.kind === 'slack' && typeof item.metadata.certainty === 'number' ? item.metadata.certainty : null;
 
-/** Something the owner added, or a Slack message that surely needs them. */
+/** A Slack DM to the owner, or a message that @mentions them; not one asked of a channel. */
+const asksOwner = ({ item }: IntakeEntry): boolean => item.metadata.isDm === true || item.metadata.mention === true;
+
+/** Something the owner added, or a Slack message that asks the owner directly and surely needs them. */
 export const isPinned = (entry: IntakeEntry): boolean =>
-  addedAt(entry) !== null || (certaintyOf(entry) ?? 0) >= PINNED_CERTAINTY;
+  addedAt(entry) !== null || ((certaintyOf(entry) ?? 0) >= PINNED_CERTAINTY && asksOwner(entry));
 
 /** Settings → Slack, as Intake applies it. */
 export interface SlackView {
