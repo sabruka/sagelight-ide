@@ -12,7 +12,7 @@ import { moreActions, primaryPresentation, type MoreAction, type PrimaryAction }
 import { titleWithShortcut } from './keymap';
 import { unansweredComments, type PullRequestAction } from './merge';
 import { approversLabel, isReadyToPickUp, metadataHighlights, readApprovers, readUnanswered } from './metadata';
-import { describeHidden, DIRECTION_PRESENTATION, HORIZON_LABEL, KIND_PRESENTATION } from './presentation';
+import { describeHidden, DIRECTION_PRESENTATION, HORIZON_LABEL, KIND_PRESENTATION, rowTitle } from './presentation';
 import {
   BUMP_HINTS,
   LaunchConfirm,
@@ -179,7 +179,7 @@ export function IntakeRow(props: IntakeRowProps) {
           onClick={() => actions.toggleDetails(item.id)}
           className={`min-w-0 truncate text-left ${hidden ? 'text-fg-muted' : 'text-fg-strong'} hover:underline hover:decoration-fg-faint`}
         >
-          {item.title}
+          {rowTitle(item)}
         </button>
         {kind.showsId && <span className="shrink-0 font-mono text-micro text-fg-faint">{item.externalId}</span>}
         <div className="ml-auto flex shrink-0 items-center gap-1.5 pl-2">

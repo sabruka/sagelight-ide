@@ -4,6 +4,7 @@ import type {
   BumpDirection,
   FocusId,
   Horizon,
+  IntakeItem,
   IntakeGroupId,
   ItemKind,
   ItemVisibility,
@@ -22,7 +23,10 @@ interface KindPresentation {
   /** Badge colors. */
   accent: string;
   icon: IconName;
-  /** Whether the external id means something to the owner (PLAT-482, org/repo#12) or is an opaque Slack id. */
+  /**
+   * Whether the row shows the external id after the title: it means something to the owner (org/repo#12), and the
+   * title doesn't already lead with it (a Jira key, see rowTitle). Slack ids are opaque.
+   */
   showsId: boolean;
 }
 
@@ -32,7 +36,7 @@ export const KIND_PRESENTATION: Record<ItemKind, KindPresentation> = {
     plural: 'Jira',
     accent: 'text-kind-jira bg-kind-jira/10 ring-kind-jira/20',
     icon: 'ticket',
-    showsId: true,
+    showsId: false,
   },
   slack: {
     label: 'Slack',
@@ -64,6 +68,12 @@ export const KIND_PRESENTATION: Record<ItemKind, KindPresentation> = {
     showsId: true,
   },
 };
+
+/** The title a row shows: a Jira ticket leads with its key, "PLAT-482: Fix the login timeout". */
+export function rowTitle(item: IntakeItem): string {
+  if (item.kind !== 'jira' || item.title.startsWith(`${item.externalId}:`)) return item.title;
+  return `${item.externalId}: ${item.title}`;
+}
 
 export const DIRECTION_PRESENTATION: Record<BumpDirection, { icon: IconName; className: string }> = {
   up: { icon: 'arrow-up', className: 'text-good' },
