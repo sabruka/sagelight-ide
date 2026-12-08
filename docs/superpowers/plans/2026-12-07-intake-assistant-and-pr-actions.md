@@ -26,7 +26,8 @@ multi-repo Start, Slack certainty with a Pinned group, and the "> " prompt bar.
 - No invented items: every Jira/Slack item keeps the scouts' id rules (`JIRA_KEY`, Slack `channelId` and `ts` regexes).
 - Settings: `prRequestChannel` (label "Primary PR request channel", Settings → GitHub, default `''`);
   `multiRepoFolder` (Settings → Start, default `~/git/multirepo_projects`).
-- Slack post text: `<PR url|PR title>`, title escaped for Slack mrkdwn (`&` → `&amp;`, `<` → `&lt;`, `>` → `&gt;`).
+- Slack post text: `[PR title](PR url)` (the connector's send tool takes standard markdown), with `\`, `[` and `]` in
+  the title escaped with a backslash.
 - Certainty: 0–100; the scout omits under 25; Intake shows a Slack item only when certainty > `slackCertaintyThreshold`
   ("Slack confidence threshold", Settings → Slack, default 50; items without certainty always show); 80 or more goes
   to Pinned.

@@ -1,4 +1,9 @@
-import { query as sdkQuery, type Options, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import {
+  query as sdkQuery,
+  type HookCallbackMatcher,
+  type Options,
+  type SDKMessage,
+} from '@anthropic-ai/claude-agent-sdk';
 import { tmpdir } from 'node:os';
 import type { ClaudeRunner, SettingsStore, StructuredQuery } from '../../domain/ports';
 
@@ -30,6 +35,33 @@ export const claudeOff: ClaudeRunner = {
   runStructured: () => Promise.reject(new ClaudeRunError('Claude is off for this run (SAGELIGHT_CLAUDE=off)')),
 };
 
+const DENY = {
+  hookSpecificOutput: {
+    hookEventName: 'PreToolUse' as const,
+    permissionDecision: 'deny' as const,
+    permissionDecisionReason: 'Not allowed by Sagelight.',
+  },
+};
+
+/**
+ * A PreToolUse hook that denies any call outside the allow-list or refused by the gate. A hook decides before the
+ * permission rules, so the owner's own allow rules cannot let a refused call through; if the hook fails, the call is
+ * blocked.
+ */
+function gateHook(allowed: readonly string[], gate: NonNullable<StructuredQuery['canUseTool']>): HookCallbackMatcher {
+  return {
+    onFailure: 'block',
+    hooks: [
+      async (input) => {
+        if (input.hook_event_name !== 'PreToolUse') return {};
+        const args = typeof input.tool_input === 'object' && input.tool_input !== null ? input.tool_input : {};
+        const ok = allowed.includes(input.tool_name) && gate(input.tool_name, args as Record<string, unknown>);
+        return ok ? {} : DENY;
+      },
+    ],
+  };
+}
+
 /**
  * One headless Claude Code run with the owner's user settings (so their claude.ai connectors load), no prompts
  * (anything not allow-listed is denied), no built-in tools, and no saved session.
@@ -52,6 +84,7 @@ export class SdkClaudeRunner implements ClaudeRunner {
       allowedTools: [...q.allowedTools],
       // With no tools at all, skip loading MCP servers too.
       ...(noTools ? { strictMcpConfig: true } : {}),
+      ...(q.canUseTool ? { hooks: { PreToolUse: [gateHook(q.allowedTools, q.canUseTool)] } } : {}),
       permissionMode: 'dontAsk',
       settingSources: ['user'],
       outputFormat: { type: 'json_schema', schema: q.schema },
