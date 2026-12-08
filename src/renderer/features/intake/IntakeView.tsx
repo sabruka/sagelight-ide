@@ -25,7 +25,6 @@ import { IntakeRow, type RowActions, type RowNotice, type RowPanel } from './Int
 import { primaryAction, TERMINAL_APP_LABEL, type PrimaryAction } from './item-launch';
 import { KeyHints } from './KeyHints';
 import { commandForKey, type IntakeCommand } from './keymap';
-import { offersMerge } from './merge';
 import { GROUP_PRESENTATION } from './presentation';
 import { countHidden, DEFAULT_FILTERS, isHidden, selectVisibleEntries, type IntakeFilters } from './selectors';
 import { toIsoDate } from './snooze';
@@ -220,8 +219,11 @@ function Intake({ snapshot, focus, collapsed, navigate }: IntakeProps) {
         actions.openPanel(itemId, {
           kind: 'pr-confirm',
           action: { type: 'merge', method: action.method },
-          pr: action.pr,
+          // A ticket's linked PR; the row's own PR needs no `pr`, so it leaves the list once merged.
+          pr: action.pr.id === itemId ? undefined : action.pr,
         });
+      } else if (action.kind === 'merge-blocked' || action.kind === 'mark-ready') {
+        // Merge-blocked does nothing; Mark Ready arrives in Task 5 of the 2026-12-07 plan.
       } else {
         void run(entry, async () => {
           try {
@@ -287,7 +289,8 @@ function Intake({ snapshot, focus, collapsed, navigate }: IntakeProps) {
     park: () => openOnSelected({ kind: 'park' }),
     snooze: () => openOnSelected({ kind: 'snooze' }),
     merge: () => {
-      if (selected && offersMerge(selected.item)) openOnSelected({ kind: 'merge' });
+      const primary = selected && primaryOf(selected);
+      if (selected && primary?.kind === 'merge') actions.primary(selected, primary);
     },
     start: () => {
       const primary = selected && primaryOf(selected);

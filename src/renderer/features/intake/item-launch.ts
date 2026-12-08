@@ -1,9 +1,9 @@
-// A row's primary action: Merge PR, Resume, QA or Start. Main checks the same launch rules (launch-service.ts)
-// before it plans anything, and GitHub's own checks before it merges.
+// A row's primary action (Merge, Mark Ready for Review, Resume, QA or Start) and the other actions under its +. Main
+// checks the same launch rules (launch-service.ts) before it plans anything, and GitHub's own checks before it merges.
 
-import type { IntakeItem, LaunchPurpose, MergeMethod, OpenSessions, TerminalApp } from '@shared/domain';
+import type { IntakeItem, IsoDate, LaunchPurpose, MergeMethod, OpenSessions, TerminalApp } from '@shared/domain';
 import type { IconName } from '../../ui/Icon';
-import { mergeAvailability } from './merge';
+import { mergeAvailability, offersClose } from './merge';
 
 /** Start runs the owner's pick-up skill on a Jira ticket, or Claude's own prompt on a Slack message. */
 export const offersStart = (item: Pick<IntakeItem, 'kind'>): boolean => item.kind === 'jira' || item.kind === 'slack';
@@ -57,19 +57,33 @@ export function mergeablePullRequest(
 }
 
 export type PrimaryAction =
+  /** The PR row itself, or a ticket's linked PR. */
   | { kind: 'merge'; pr: IntakeItem; method: MergeMethod }
+  /** A PR row GitHub would refuse to merge: Merge shows disabled, with the reason on hover. */
+  | { kind: 'merge-blocked'; reason: string }
+  /** The owner's own draft. */
+  | { kind: 'mark-ready'; pr: IntakeItem }
   | { kind: 'resume'; purpose: LaunchPurpose }
   | { kind: 'launch'; purpose: LaunchPurpose };
 
+/** A PR row leads with Merge, or Mark Ready for Review on the owner's draft; someone else's draft has none. */
+function pullRequestAction(pr: IntakeItem): PrimaryAction | null {
+  if (pr.metadata.draft === true) return pr.metadata.role === 'author' ? { kind: 'mark-ready', pr } : null;
+  const availability = mergeAvailability(pr);
+  if ('blocked' in availability) return { kind: 'merge-blocked', reason: availability.blocked };
+  return { kind: 'merge', pr, method: availability.methods[0]! };
+}
+
 /**
- * The one button a row leads with. A PR ready to merge comes first, then a Claude session already open for what the
- * ticket needs now, then opening one.
+ * The one button a row leads with. A PR row: Merge or Mark Ready. A ticket: its PR ready to merge first, then a Claude
+ * session already open for what the ticket needs now, then opening one.
  */
 export function primaryAction(
   item: IntakeItem,
   items: readonly IntakeItem[],
   sessions: OpenSessions,
 ): PrimaryAction | null {
+  if (item.kind === 'github-pr') return pullRequestAction(item);
   const purpose = launchPurpose(item);
   if (purpose === null) return null;
   const merge = mergeablePullRequest(item, items);
@@ -78,16 +92,37 @@ export function primaryAction(
   return { kind: 'launch', purpose };
 }
 
-/** The primary button's label and icon. `iconAfter` puts the icon after the label: "Start ▷", "Resume ▷". */
-export function primaryPresentation(action: PrimaryAction): { label: string; icon: IconName; iconAfter?: true } {
+/** What the + next to the primary offers. */
+export type MoreAction = { type: 'merge'; method: MergeMethod } | { type: 'close' } | { type: 'remove' };
+
+/**
+ * The +'s actions: on a PR row, the repo's merge methods the primary doesn't use (none while GitHub would refuse), then
+ * Close on the owner's own PR; Remove on an item the owner added (`addedAt`).
+ */
+export function moreActions(item: IntakeItem, primary: PrimaryAction | null, addedAt: IsoDate | null): MoreAction[] {
+  const actions: MoreAction[] = [];
+  if (item.kind === 'github-pr') {
+    const availability = mergeAvailability(item);
+    if ('methods' in availability && primary?.kind === 'merge') {
+      for (const method of availability.methods) if (method !== primary.method) actions.push({ type: 'merge', method });
+    }
+    if (offersClose(item)) actions.push({ type: 'close' });
+  }
+  if (addedAt !== null) actions.push({ type: 'remove' });
+  return actions;
+}
+
+/** The primary button's label and icon. Every primary reads "Label ▷": the icon goes after the label. */
+export function primaryPresentation(action: PrimaryAction, item: IntakeItem): { label: string; icon: IconName } {
   switch (action.kind) {
     case 'merge':
-      return { label: 'Merge PR', icon: 'merge' };
+    case 'merge-blocked':
+      return { label: item.kind === 'github-pr' ? 'Merge' : 'Merge PR', icon: 'play' };
+    case 'mark-ready':
+      return { label: 'Mark Ready for Review', icon: 'play' };
     case 'resume':
-      return { label: 'Resume', icon: 'play', iconAfter: true };
+      return { label: 'Resume', icon: 'play' };
     case 'launch':
-      return action.purpose === 'qa'
-        ? { label: 'QA', icon: 'check' }
-        : { label: 'Start', icon: 'play', iconAfter: true };
+      return { label: action.purpose === 'qa' ? 'QA' : 'Start', icon: 'play' };
   }
 }

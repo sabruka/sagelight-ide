@@ -1,19 +1,20 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import type { BumpDirection, IntakeEntry, IntakeItem, ItemId, LaunchPlan, LaunchPurpose } from '@shared/domain';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
+import { HoverCard } from '../../ui/HoverCard';
 import { Icon } from '../../ui/Icon';
 import { InlineError } from '../../ui/InlineError';
 import { formatRelative } from '../../ui/time';
-import { primaryPresentation, type PrimaryAction } from './item-launch';
+import { moreActions, primaryPresentation, type MoreAction, type PrimaryAction } from './item-launch';
 import { titleWithShortcut } from './keymap';
-import { offersMerge, type PullRequestAction } from './merge';
+import type { PullRequestAction } from './merge';
 import { approversLabel, isReadyToPickUp, metadataHighlights, readApprovers } from './metadata';
 import { describeHidden, DIRECTION_PRESENTATION, HORIZON_LABEL, KIND_PRESENTATION } from './presentation';
 import {
   BUMP_HINTS,
   LaunchConfirm,
-  MergeMenu,
+  MoreMenu,
   PARK_HINTS,
   PullRequestConfirm,
   ReasonInput,
@@ -27,7 +28,8 @@ export type RowPanel =
   | { kind: 'bump'; direction: BumpDirection }
   | { kind: 'park' }
   | { kind: 'snooze' }
-  | { kind: 'merge' }
+  /** The + menu next to the primary. */
+  | { kind: 'more' }
   /** `pr` is the ticket's linked PR when Merge PR on a ticket row asked; else the row's own PR. */
   | { kind: 'pr-confirm'; action: PullRequestAction; pr?: IntakeItem }
   /** Start or QA found a folder: the owner confirms it before Claude opens. */
@@ -73,7 +75,7 @@ interface IntakeRowProps {
   now: Date;
   /** Start or QA is finding the folder for this row. */
   planning: boolean;
-  /** Merge PR, Resume, QA or Start; null when the row has none. */
+  /** Merge, Mark Ready for Review, Resume, QA or Start; null when the row has none. */
   primary: PrimaryAction | null;
   actions: RowActions;
 }
@@ -93,6 +95,10 @@ export function IntakeRow(props: IntakeRowProps) {
 
   const toggle = (next: RowPanel) =>
     panel?.kind === next.kind ? actions.closePanel() : actions.openPanel(item.id, next);
+  const pickMore = (action: MoreAction) => {
+    // Remove arrives with added items (Part 6 of the 2026-12-07 plan).
+    if (action.type !== 'remove') actions.openPanel(item.id, { kind: 'pr-confirm', action });
+  };
 
   return (
     <li
@@ -202,16 +208,6 @@ export function IntakeRow(props: IntakeRowProps) {
                 onClose={actions.closePanel}
                 onSnooze={(until) => actions.snooze(entry, until)}
               />
-              {offersMerge(item) && (
-                <MergeMenu
-                  item={item}
-                  open={panel?.kind === 'merge'}
-                  disabled={busy}
-                  onToggle={() => toggle({ kind: 'merge' })}
-                  onClose={actions.closePanel}
-                  onPick={(action) => actions.openPanel(item.id, { kind: 'pr-confirm', action })}
-                />
-              )}
             </>
           )}
           {primary && (
@@ -221,6 +217,16 @@ export function IntakeRow(props: IntakeRowProps) {
               planning={planning}
               busy={busy}
               onRun={() => actions.primary(entry, primary)}
+              more={
+                <MoreMenu
+                  actions={moreActions(item, primary, null)}
+                  open={panel?.kind === 'more'}
+                  disabled={busy}
+                  onToggle={() => toggle({ kind: 'more' })}
+                  onClose={actions.closePanel}
+                  onPick={(action) => pickMore(action)}
+                />
+              }
             />
           )}
           <Button
@@ -299,41 +305,54 @@ interface PrimaryButtonProps {
   planning: boolean;
   busy: boolean;
   onRun: () => void;
+  /** The + joined to its right. */
+  more: ReactNode;
 }
 
-/**
- * The row's primary action, with a + joined to its right for the other actions. The + does nothing yet.
- */
-function PrimaryButton({ action, item, planning, busy, onRun }: PrimaryButtonProps) {
-  const { label, icon, iconAfter } = primaryPresentation(action);
+/** What the primary does, for its tooltip. */
+function primaryHint(action: PrimaryAction, item: IntakeItem): string {
   const subject = item.kind === 'jira' ? item.externalId : 'this message';
-  const title =
-    action.kind === 'merge'
-      ? `${titleWithShortcut('start')}: merge ${action.pr.externalId}`
-      : action.kind === 'resume'
-        ? `${titleWithShortcut('start')}: switch to the Claude session open on ${subject}`
-        : `${titleWithShortcut('start')}: ${PURPOSE_HINT[action.purpose]} ${subject}`;
+  switch (action.kind) {
+    case 'merge':
+      return `merge ${action.pr.externalId}`;
+    case 'merge-blocked':
+      return action.reason;
+    case 'mark-ready':
+      return `mark ${action.pr.externalId} ready for review`;
+    case 'resume':
+      return `switch to the Claude session open on ${subject}`;
+    case 'launch':
+      return `${PURPOSE_HINT[action.purpose]} ${subject}`;
+  }
+}
+
+/** The row's primary action, "Label ▷", with the + joined to its right. */
+function PrimaryButton({ action, item, planning, busy, onRun, more }: PrimaryButtonProps) {
+  const { label, icon } = primaryPresentation(action, item);
+  const body = planning ? 'Finding the repo…' : label;
   return (
     <div role="group" aria-label="Primary action" className="ml-1 flex items-center">
-      <Button
-        icon={planning ? 'refresh' : iconAfter ? undefined : icon}
-        spinning={planning}
-        title={title}
-        disabled={busy}
-        onClick={onRun}
-        className="rounded-r-none"
-      >
-        {planning ? 'Finding the repo…' : label}
-        {!planning && iconAfter && <Icon name={icon} size={13} />}
-      </Button>
-      <Button
-        icon="plus"
-        aria-label="More actions"
-        title="More actions"
-        disabled={busy}
-        onClick={() => {}}
-        className="-ml-px rounded-l-none"
-      />
+      {action.kind === 'merge-blocked' ? (
+        <HoverCard content={`Can't merge: ${action.reason}`}>
+          <Button aria-disabled="true" className="cursor-default rounded-r-none opacity-40">
+            {body}
+            <Icon name={icon} size={13} />
+          </Button>
+        </HoverCard>
+      ) : (
+        <Button
+          icon={planning ? 'refresh' : undefined}
+          spinning={planning}
+          title={`${titleWithShortcut('start')}: ${primaryHint(action, item)}`}
+          disabled={busy}
+          onClick={onRun}
+          className="rounded-r-none"
+        >
+          {body}
+          {!planning && <Icon name={icon} size={13} />}
+        </Button>
+      )}
+      <div className="-ml-px flex">{more}</div>
     </div>
   );
 }

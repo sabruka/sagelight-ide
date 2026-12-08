@@ -59,19 +59,24 @@ test('an approved PR names its approvers, and its expanded row lists them', asyn
   await expect(pr).toContainText('Approved by alex-invented, robin-invented');
 });
 
-test('Merge, Squash and merge, Confirm runs gh pr merge <url> --squash, then refreshes GitHub', async () => {
+/** A row's primary button, and the + joined to it. */
+const primaryOf = (name: string) =>
+  row(name).getByRole('group', { name: 'Primary action' }).getByRole('button').first();
+const plusOf = (name: string) => row(name).getByRole('button', { name: 'More actions' });
+
+test('Merge leads the PR row; the + offers the other method and Close; Confirm runs gh pr merge <url> --squash, then refreshes GitHub', async () => {
   const pr = row('Cache feature flags per request');
   await select('Cache feature flags per request');
-  await pr.getByRole('button', { name: 'Merge', exact: true }).click();
+  await expect(primaryOf('Cache feature flags per request')).toHaveText('Merge');
 
-  const menu = page.getByRole('menu', { name: 'Merge' });
-  await expect(menu.getByRole('menuitem')).toHaveText([
-    /^Squash and merge/,
+  await plusOf('Cache feature flags per request').click();
+  await expect(page.getByRole('menu', { name: 'More actions' }).getByRole('menuitem')).toHaveText([
     /^Rebase and merge/,
     /^Close without merging/,
   ]);
-  await menu.getByRole('menuitem', { name: /Squash and merge/ }).click();
+  await page.keyboard.press('Escape');
 
+  await primaryOf('Cache feature flags per request').click();
   const confirm = pr.getByRole('group', { name: 'Confirm merge' });
   await expect(confirm).toContainText('Squash and merge acme/web#88 into main?');
   expect(merges()).toEqual([]);
@@ -83,28 +88,31 @@ test('Merge, Squash and merge, Confirm runs gh pr merge <url> --squash, then ref
   await expect.poll(() => refreshedAfter(merges()[0]!)).toBe(true);
 });
 
-test('a blocked PR shows why on the m key and cannot be merged', async () => {
-  const draft = row('WIP: split the settings page');
-  await select('WIP: split the settings page');
+test('a blocked PR shows Merge disabled, says why on hover, and neither a click nor m merges it', async () => {
+  const blocked = row('Add retry budget to the invoice exporter');
+  await select('Add retry budget to the invoice exporter');
+  const merge = primaryOf('Add retry budget to the invoice exporter');
+  await expect(merge).toHaveText('Merge');
+  await expect(merge).toHaveAttribute('aria-disabled', 'true');
+
+  await merge.hover();
+  await expect(page.getByRole('tooltip')).toHaveText("Can't merge: Blocked: needs approval or required checks");
+  await merge.click({ force: true });
   await page.keyboard.press('m');
 
-  const reason = page.getByRole('menu', { name: 'Merge' }).getByRole('menuitem').first();
-  await expect(reason).toHaveText('Draft');
-  await expect(reason).toBeDisabled();
-  await reason.click({ force: true });
-
-  await expect(draft.getByRole('group', { name: 'Confirm merge' })).toHaveCount(0);
-  expect(merges().filter((call) => call.includes('/pull/91'))).toEqual([]);
+  await expect(blocked.getByRole('group', { name: 'Confirm merge' })).toHaveCount(0);
+  expect(merges().filter((call) => call.includes('/pull/412'))).toEqual([]);
 });
 
-test('Close without merging, Confirm runs gh pr close <url> and nothing more, then refreshes GitHub', async () => {
+test('Close without merging, from the + on the owner’s draft, runs gh pr close <url> and nothing more, then refreshes GitHub', async () => {
   const draft = row('WIP: split the settings page');
   await select('WIP: split the settings page');
-  await draft.getByRole('button', { name: 'Merge', exact: true }).click();
-  await page
-    .getByRole('menu', { name: 'Merge' })
-    .getByRole('menuitem', { name: /Close without merging/ })
-    .click();
+  await expect(primaryOf('WIP: split the settings page')).toHaveText('Mark Ready for Review');
+  await plusOf('WIP: split the settings page').click();
+  await expect(page.getByRole('menu', { name: 'More actions' }).getByRole('menuitem')).toHaveText([
+    /^Close without merging/,
+  ]);
+  await page.getByRole('menuitem', { name: /Close without merging/ }).click();
 
   const confirm = draft.getByRole('group', { name: 'Confirm close' });
   await expect(confirm).toContainText('Close acme/web#91 without merging?');
@@ -118,13 +126,12 @@ test('Close without merging, Confirm runs gh pr close <url> and nothing more, th
 });
 
 test('someone else’s PR offers no close, and main refuses one asked for anyway', async () => {
-  const review = row('Add retry budget to the invoice exporter');
   await select('Add retry budget to the invoice exporter');
-  await review.getByRole('button', { name: 'Merge', exact: true }).click();
+  const plus = plusOf('Add retry budget to the invoice exporter');
+  await expect(plus).toHaveAttribute('aria-disabled', 'true');
+  await plus.hover();
+  await expect(page.getByRole('tooltip')).toHaveText('No other actions yet');
 
-  await expect(page.getByRole('menu', { name: 'Merge' }).getByRole('menuitem')).toHaveText([
-    'Blocked: needs approval or required checks',
-  ]);
   const refused = await page.evaluate(() =>
     window.sagelight.pullRequests.close({ itemId: 'github-pr:acme/billing#412' as never }).then(
       () => null,
@@ -158,11 +165,11 @@ test('ignoring every approver in Settings re-reads GitHub, and the PR is blocked
   const pr = row('Cache feature flags per request');
   await expect(pr.getByTitle(/^Approved by/)).toHaveCount(0);
   await select('Cache feature flags per request');
-  await page.keyboard.press('m');
-  await expect(page.getByRole('menu', { name: 'Merge' }).getByRole('menuitem').first()).toHaveText(
-    'Needs an approval from someone other than alex-invented, robin-invented',
+  await primaryOf('Cache feature flags per request').hover();
+  await expect(page.getByRole('tooltip')).toHaveText(
+    "Can't merge: Needs an approval from someone other than alex-invented, robin-invented",
   );
-  await page.keyboard.press('Escape');
+  await page.mouse.move(0, 0);
 
   // A free refresh keeps each row's rationale; the next ranking writes it from the approvers that count.
   await page.evaluate(() => window.sagelight.intake.refresh());

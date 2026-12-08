@@ -1,20 +1,14 @@
 import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import type { IntakeItem, LaunchPlan } from '@shared/domain';
 import { Button } from '../../ui/Button';
+import { HoverCard } from '../../ui/HoverCard';
 import { Icon, type IconName } from '../../ui/Icon';
 import { Kbd } from '../../ui/Kbd';
 import { Menu, type MenuItem } from '../../ui/Menu';
 import { Popover } from '../../ui/Popover';
 import { formatWhen } from '../../ui/time';
-import { TERMINAL_APP_LABEL } from './item-launch';
-import { titleWithShortcut } from './keymap';
-import {
-  confirmQuestion,
-  MERGE_METHOD_PRESENTATION,
-  mergeAvailability,
-  offersClose,
-  type PullRequestAction,
-} from './merge';
+import { TERMINAL_APP_LABEL, type MoreAction } from './item-launch';
+import { confirmQuestion, MERGE_METHOD_PRESENTATION, type PullRequestAction } from './merge';
 import { SNOOZE_PRESETS, snoozeUntilDate } from './snooze';
 
 interface ReasonInputProps {
@@ -150,58 +144,76 @@ export function SnoozeMenu({ open, disabled, now, onToggle, onClose, onSnooze }:
   );
 }
 
-interface MergeMenuProps {
-  item: IntakeItem;
+const MORE_ACTION_ITEM = (action: MoreAction): Omit<MenuItem, 'onSelect'> => {
+  switch (action.type) {
+    case 'merge':
+      return {
+        id: action.method,
+        label: MERGE_METHOD_PRESENTATION[action.method].label,
+        hint: MERGE_METHOD_PRESENTATION[action.method].hint,
+      };
+    case 'close':
+      return {
+        id: 'close',
+        label: 'Close without merging',
+        hint: 'Keeps the branch; reopen it on GitHub',
+        icon: 'x',
+        danger: true,
+      };
+    case 'remove':
+      return {
+        id: 'remove',
+        label: 'Remove from Intake',
+        hint: 'Unpins it; it stays if a source still returns it',
+        icon: 'x',
+      };
+  }
+};
+
+interface MoreMenuProps {
+  actions: readonly MoreAction[];
   open: boolean;
   disabled: boolean;
   onToggle: () => void;
   onClose: () => void;
-  onPick: (action: PullRequestAction) => void;
+  onPick: (action: MoreAction) => void;
 }
 
-/**
- * The repo's merge methods, or one disabled entry saying why GitHub would refuse; on the owner's own PRs, "Close
- * without merging" set apart at the bottom. Picking only asks to confirm.
- */
-export function MergeMenu({ item, open, disabled, onToggle, onClose, onPick }: MergeMenuProps) {
-  const availability = mergeAvailability(item);
-  const merges: MenuItem[] =
-    'blocked' in availability
-      ? [{ id: 'blocked', label: availability.blocked, icon: 'alert', disabled: true, onSelect: () => {} }]
-      : availability.methods.map((method) => ({
-          id: method,
-          label: MERGE_METHOD_PRESENTATION[method].label,
-          hint: MERGE_METHOD_PRESENTATION[method].hint,
-          onSelect: () => onPick({ type: 'merge', method }),
-        }));
-  const close: MenuItem = {
-    id: 'close',
-    label: 'Close without merging',
-    hint: 'Keeps the branch; reopen it on GitHub',
-    icon: 'x',
-    danger: true,
-    onSelect: () => onPick({ type: 'close' }),
-  };
-  const items = offersClose(item) ? [...merges, close] : merges;
+/** The + joined to the primary: the row's other actions. Disabled, saying so on hover, when there are none. */
+export function MoreMenu({ actions, open, disabled, onToggle, onClose, onPick }: MoreMenuProps) {
+  const plus = 'rounded-l-none';
+  if (actions.length === 0) {
+    return (
+      <HoverCard content="No other actions yet" align="end">
+        <Button
+          icon="plus"
+          aria-label="More actions"
+          aria-disabled="true"
+          className={`${plus} cursor-default opacity-40`}
+        />
+      </HoverCard>
+    );
+  }
   return (
     <Popover
       open={open}
       onClose={onClose}
       anchor={
         <Button
-          variant="ghost"
-          icon="merge"
-          title={titleWithShortcut('merge')}
+          icon="plus"
+          aria-label="More actions"
+          title="More actions"
           aria-expanded={open}
           disabled={disabled}
           onClick={onToggle}
-        >
-          Merge
-          <Icon name="chevron-down" size={11} />
-        </Button>
+          className={plus}
+        />
       }
     >
-      <Menu label="Merge" items={items} />
+      <Menu
+        label="More actions"
+        items={actions.map((action) => ({ ...MORE_ACTION_ITEM(action), onSelect: () => onPick(action) }))}
+      />
     </Popover>
   );
 }

@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import type { IntakeItem, OpenSessions } from '@shared/domain';
-import { launchPurpose, linkedPullRequests, mergeablePullRequest, offersStart, primaryAction } from './item-launch';
+import type { IntakeItem, IsoDate, OpenSessions } from '@shared/domain';
+import {
+  launchPurpose,
+  linkedPullRequests,
+  mergeablePullRequest,
+  moreActions,
+  offersStart,
+  primaryAction,
+  primaryPresentation,
+  type PrimaryAction,
+} from './item-launch';
 import { testItem } from './test-entries';
 
 const ticket = testItem('jira', 'PLAT-482');
@@ -94,7 +103,66 @@ describe('primaryAction', () => {
     expect(primaryAction(inQa, [], { [inQa.id]: ['qa'] })).toEqual({ kind: 'resume', purpose: 'qa' });
   });
 
-  it('has nothing for PRs, issues and alerts', () => {
-    for (const item of others) expect(primaryAction(item, [], none)).toBeNull();
+  it('has nothing for issues and alerts', () => {
+    for (const item of others.slice(1)) expect(primaryAction(item, [], none)).toBeNull();
+  });
+
+  it('merges a PR row GitHub would merge, with its first allowed method', () => {
+    const clean = pr('web#1', { mergeMethods: 'merge,squash' });
+    expect(primaryAction(clean, [], none)).toEqual({ kind: 'merge', pr: clean, method: 'squash' });
+  });
+
+  it('shows Merge disabled, with the reason, on a PR row GitHub would refuse', () => {
+    expect(primaryAction(pr('web#1', { mergeState: 'dirty' }), [], none)).toEqual({
+      kind: 'merge-blocked',
+      reason: 'Has conflicts',
+    });
+  });
+
+  it("marks the owner's own draft ready, and offers nothing on someone else's", () => {
+    const mine = pr('web#1', { draft: true, role: 'author' });
+    expect(primaryAction(mine, [], none)).toEqual({ kind: 'mark-ready', pr: mine });
+    expect(primaryAction(pr('web#2', { draft: true, role: 'review-requested' }), [], none)).toBeNull();
+  });
+});
+
+describe('moreActions', () => {
+  it("offers a PR's other merge methods, then Close on the owner's own PR", () => {
+    const mine = pr('web#1', { role: 'author', mergeMethods: 'squash,merge,rebase' });
+    expect(moreActions(mine, primaryAction(mine, [], {}), null)).toEqual([
+      { type: 'merge', method: 'merge' },
+      { type: 'merge', method: 'rebase' },
+      { type: 'close' },
+    ]);
+  });
+
+  it("offers nothing on someone else's blocked PR", () => {
+    const blocked = pr('web#1', { role: 'review-requested', mergeState: 'blocked' });
+    expect(moreActions(blocked, primaryAction(blocked, [], {}), null)).toEqual([]);
+  });
+
+  it("offers Close on the owner's draft", () => {
+    const draft = pr('web#1', { role: 'author', draft: true });
+    expect(moreActions(draft, primaryAction(draft, [], {}), null)).toEqual([{ type: 'close' }]);
+  });
+
+  it('offers Remove on an item the owner added', () => {
+    expect(moreActions(ticket, null, '2026-12-07T09:00:00.000Z' as IsoDate)).toEqual([{ type: 'remove' }]);
+    expect(moreActions(ticket, null, null)).toEqual([]);
+  });
+});
+
+describe('primaryPresentation', () => {
+  const ready = pr('web#1');
+  it.each<[PrimaryAction, IntakeItem, string]>([
+    [{ kind: 'merge', pr: ready, method: 'squash' }, ready, 'Merge'],
+    [{ kind: 'merge', pr: ready, method: 'squash' }, inReview, 'Merge PR'],
+    [{ kind: 'merge-blocked', reason: 'Has conflicts' }, ready, 'Merge'],
+    [{ kind: 'mark-ready', pr: ready }, ready, 'Mark Ready for Review'],
+    [{ kind: 'resume', purpose: 'pick-up' }, ticket, 'Resume'],
+    [{ kind: 'launch', purpose: 'qa' }, ticket, 'QA'],
+    [{ kind: 'launch', purpose: 'pick-up' }, ticket, 'Start'],
+  ])('labels %o on that row %#', (action, item, label) => {
+    expect(primaryPresentation(action, item).label).toBe(label);
   });
 });

@@ -158,13 +158,13 @@ test.afterAll(async () => {
   rmSync(scratch, { recursive: true, force: true });
 });
 
-test('each row leads with its primary action and a + beside it; Enter on a PR opens nothing', async () => {
+test('each row leads with its primary action and a + beside it; Enter on a blocked PR opens nothing', async () => {
   for (const [title, primary] of [
     [TICKET, 'Start'],
     [SLACK, 'Start'],
     [QA_TICKET, 'QA'],
     [REVIEW_TICKET, 'Merge PR'],
-    [PR, null],
+    [PR, 'Merge'],
     [ALERT, null],
   ] as const) {
     // A row shows its buttons while selected.
@@ -180,15 +180,15 @@ test('each row leads with its primary action and a + beside it; Enter on a PR op
   await expect(page.getByRole('button', { name: 'Hand off' })).toHaveCount(0);
   await expect(page.getByLabel('Keyboard shortcuts')).toContainText('Primary action');
 
-  // The + does nothing yet.
+  // A ticket's + has nothing to offer yet.
   await row(TICKET).click({ position: { x: 12, y: 10 } });
-  await row(TICKET).getByRole('button', { name: 'More actions' }).click();
-  await expect(confirm(TICKET)).toHaveCount(0);
+  await expect(row(TICKET).getByRole('button', { name: 'More actions' })).toHaveAttribute('aria-disabled', 'true');
 
   await row(PR).click({ position: { x: 12, y: 10 } });
   await page.keyboard.press('Enter');
   await page.waitForTimeout(500);
   await expect(page.getByRole('group', { name: 'Confirm the folder' })).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Confirm merge' })).toHaveCount(0);
   expect(terminalAppCalls()).toEqual([]);
 });
 
