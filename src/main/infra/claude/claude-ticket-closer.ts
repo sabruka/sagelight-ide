@@ -64,7 +64,7 @@ const isWontDoResolution = (fields: unknown): boolean => {
  * comment, character for character, then make that one move. Anything else is denied before any permission rule (see
  * SdkClaudeRunner).
  */
-export class ClaudeTicketCloser implements TicketActions {
+export class ClaudeTicketCloser implements Pick<TicketActions, 'closeWontDo'> {
   constructor(private readonly deps: Pick<ClaudeSourceDeps, 'runner' | 'catalog' | 'settings'>) {}
 
   async closeWontDo(ticket: Ticket, comment: string, signal: AbortSignal): Promise<void> {

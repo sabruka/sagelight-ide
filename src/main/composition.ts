@@ -52,6 +52,7 @@ import { nodeWorktreeFs, WorktreeJanitor } from './infra/maintenance/worktrees';
 import { FinishedWindows } from './infra/maintenance/finished-windows';
 import { RecordingTicketActions } from './infra/jira/recording-ticket-actions';
 import { ClaudeTicketCloser } from './infra/claude/claude-ticket-closer';
+import { ClaudeTicketMover } from './infra/claude/claude-ticket-mover';
 import { FileClipboard } from './infra/clipboard/file-clipboard';
 import { ClaudeIntakeAssistant } from './infra/claude/claude-intake-assistant';
 import { registerAssistantIpc } from './ipc/assistant';
@@ -240,8 +241,17 @@ export function compose(): Composition {
     // e2e runs record the write instead; Claude is off there anyway.
     actions: process.env.SAGELIGHT_FAKE_JIRA_WRITES
       ? new RecordingTicketActions(process.env.SAGELIGHT_FAKE_JIRA_WRITES)
-      : new ClaudeTicketCloser(claude),
+      : {
+          closeWontDo: (ticket, comment, signal) => new ClaudeTicketCloser(claude).closeWontDo(ticket, comment, signal),
+          moveToInReview: (ticket, signal) => new ClaudeTicketMover(claude).moveToInReview(ticket, signal),
+        },
     closed: (itemId) => intake.park(itemId, null),
+    // Only Jira: its status is what changed. A Claude scout call, no re-ranking.
+    moved: () => {
+      intake
+        .refreshSource('jira')
+        .catch((error: unknown) => console.error('[intake] Jira refresh after a move failed', error));
+    },
   });
 
   // ======================================================================== launches
