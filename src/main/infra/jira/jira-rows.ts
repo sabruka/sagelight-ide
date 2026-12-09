@@ -125,9 +125,10 @@ export class JiraRows implements ApiRows, KnownItemRefresher {
     if (!this.deps.api.configured()) return false;
     try {
       await this.deps.api.myself(signal);
+      this.deps.fallbacks.succeeded();
       return true;
     } catch (error) {
-      if (signal.aborted) throw error;
+      if (signal.aborted) throw signal.reason;
       if (error instanceof JiraUnavailable) this.deps.fallbacks.record(error.message);
       else if (error instanceof JiraRejected) this.logFailure(error);
       else throw error;

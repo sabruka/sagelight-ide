@@ -190,19 +190,27 @@ describe('JiraRows.ready', () => {
     expect(fallbacks.notice()).toBeNull();
   });
 
-  it('rethrows a caller abort', async () => {
+  it("rejects with the caller's reason on an abort, whatever myself threw", async () => {
     const controller = new AbortController();
     const reason = new Error('quit');
     controller.abort(reason);
-    const { rows } = makeRows(
+    const { rows, fallbacks } = makeRows(
       {},
       {
         myself: async () => {
-          throw reason;
+          throw new JiraUnavailable('Could not reach Jira: aborted');
         },
       },
     );
     await expect(rows.ready(controller.signal)).rejects.toBe(reason);
+    expect(fallbacks.notice()).toBeNull();
+  });
+
+  it('clears a stale fallback notice when myself answers', async () => {
+    const { rows, fallbacks } = makeRows({});
+    fallbacks.record('x');
+    expect(await rows.ready(signal)).toBe(true);
+    expect(fallbacks.notice()).toBeNull();
   });
 });
 

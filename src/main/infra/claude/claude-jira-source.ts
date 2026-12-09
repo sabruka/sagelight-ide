@@ -136,7 +136,7 @@ const slimPrompt = (today: string, translations: StatusTranslations) => `Today i
 
 ${groups(translations)}
 
-For each issue give its key, siteUrl, assignment and summary only: the key exactly as Jira returns it, the base URL of its site, and one or two sentences on what is being asked of the owner. Do not read sprints, the Flagged field or the Development field, and do not look up the tickets the owner added by hand or worked on: Sagelight reads those itself. Answer with the structured output only.`;
+For each issue give its key, siteUrl, assignment and summary only: the key exactly as Jira returns it, the base URL of its site, and one or two sentences on what is being asked of the owner. Do not report each issue's sprint, flag or Development field; use the open sprint only to find the ready-to-pick-up group. Do not look up the tickets the owner added by hand or worked on: Sagelight reads those itself. Answer with the structured output only.`;
 
 /** One ticket read again on its own: what a full run learns of it across its several searches. */
 const oneSchema = addedIssueSchema.extend({
