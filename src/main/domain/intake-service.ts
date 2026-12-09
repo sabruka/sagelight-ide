@@ -11,6 +11,7 @@ import type {
   ItemId,
   PriorityFeedback,
   SourceId,
+  SourceStatus,
 } from '@shared/domain';
 import {
   bumpFeedback,
@@ -36,6 +37,7 @@ import {
   type ItemLookup,
   type ItemSource,
   type ItemStateStore,
+  type KnownItemRefresher,
   type Prioritizer,
   type RankingResult,
 } from './ports';
@@ -63,6 +65,8 @@ export interface Timers {
 export interface IntakeServiceDeps {
   sources: readonly RegisteredSource[];
   claudeJobs?: readonly ClaudeJob[];
+  /** Re-read a source's known rows on a free refresh, beside the sources. */
+  knownRefreshers?: readonly KnownItemRefresher[];
   prioritizer: Prioritizer;
   /** Used when `prioritizer` fails or times out. */
   fallback: Prioritizer;
@@ -160,6 +164,7 @@ export class IntakeService implements ItemLookup {
     return this.launch(
       kind,
       this.deps.sources.filter((s) => kind === 'full' || s.cost === 'free'),
+      kind === 'free',
     );
   }
 
@@ -173,7 +178,7 @@ export class IntakeService implements ItemLookup {
     const running = this.running;
     if (running?.sourceIds.includes(sourceId)) return running.done;
     if (running) return running.done.catch(() => undefined).then(() => this.refreshSource(sourceId));
-    return this.launch('free', [registered]);
+    return this.launch('free', [registered], false);
   }
 
   /**
@@ -198,10 +203,11 @@ export class IntakeService implements ItemLookup {
     }
   }
 
-  private launch(kind: RefreshKind, sources: readonly RegisteredSource[]): Promise<void> {
+  private launch(kind: RefreshKind, sources: readonly RegisteredSource[], withRefreshers: boolean): Promise<void> {
     const done = this.runRefresh(
       kind,
       sources.map((s) => s.source),
+      withRefreshers,
     ).finally(() => {
       this.running = null;
     });
@@ -261,13 +267,23 @@ export class IntakeService implements ItemLookup {
     this.dispatch({ type: 'settings-changed', autoRefresh, at: this.now() });
   }
 
-  private async runRefresh(kind: RefreshKind, sources: readonly ItemSource[]): Promise<void> {
-    this.dispatch({ type: 'refresh-started', kind, sourceIds: sources.map((s) => s.id), at: this.now() });
+  private async runRefresh(kind: RefreshKind, sources: readonly ItemSource[], withRefreshers: boolean): Promise<void> {
+    const fetched = new Set(sources.map((s) => s.id));
+    const refreshers = withRefreshers
+      ? (this.deps.knownRefreshers ?? []).filter((r) => !fetched.has(r.sourceId) && r.available())
+      : [];
+    const before = new Map(refreshers.map((r) => [r.sourceId, this.state.sources[r.sourceId]]));
+    const sourceIds = [...sources.map((s) => s.id), ...refreshers.map((r) => r.sourceId)];
+    this.dispatch({ type: 'refresh-started', kind, sourceIds, at: this.now() });
     const jobs = kind === 'full' ? (this.deps.claudeJobs ?? []) : [];
     await Promise.all([
       ...sources.map(async (source) => {
         const outcome = await this.fetchFrom(source);
         this.dispatch({ type: 'source-finished', sourceId: source.id, outcome, at: this.now() });
+      }),
+      ...refreshers.map(async (refresher) => {
+        const outcome = await this.refreshKnown(refresher, before.get(refresher.sourceId)!);
+        this.dispatch({ type: 'source-finished', sourceId: refresher.sourceId, outcome, at: this.now() });
       }),
       ...jobs.map((job) => this.runJob(job)),
     ]);
@@ -282,6 +298,22 @@ export class IntakeService implements ItemLookup {
       await this.withTimeout((signal) => job.run(signal), this.deps.sourceTimeoutMs ?? 90_000);
     } catch (error) {
       console.error(`[intake] ${job.name} failed: ${messageOf(error)}`);
+    }
+  }
+
+  /** The failure is the refresher's to log; the chip keeps the status it had before the pass. */
+  private async refreshKnown(refresher: KnownItemRefresher, before: SourceStatus): Promise<SourceOutcome> {
+    const rows = this.state.list.filter((row) => row.item.sourceId === refresher.sourceId).map((row) => row.item);
+    try {
+      const items = await this.withTimeout(
+        (signal) => refresher.refresh(rows, signal),
+        this.deps.sourceTimeoutMs ?? 90_000,
+      );
+      const addedCopies = [...items].flatMap(([id, item]) => (item !== null && this.state.added.has(id) ? [item] : []));
+      if (addedCopies.length > 0) this.deps.addedItemStore.add(addedCopies, this.now());
+      return { type: 'refreshed', items };
+    } catch {
+      return { type: 'kept', status: before };
     }
   }
 

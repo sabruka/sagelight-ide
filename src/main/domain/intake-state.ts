@@ -28,7 +28,11 @@ export type AutoRefresh = AppSettings['autoRefresh'];
 export type SourceOutcome =
   | { type: 'ok'; items: readonly IntakeItem[] }
   | { type: 'error'; message: string }
-  | { type: 'needs-setup'; hint: string };
+  | { type: 'needs-setup'; hint: string }
+  /** Known rows read again without a model call: fresh copies by id, null for a row that leaves. */
+  | { type: 'refreshed'; items: ReadonlyMap<ItemId, IntakeItem | null> }
+  /** The pass failed: the chip goes back to the status it had before the refresh started. */
+  | { type: 'kept'; status: SourceStatus };
 
 export interface IntakeState {
   /** Every known item in display order, hidden ones included (they keep their slot). */
@@ -284,6 +288,13 @@ function apply(state: IntakeState, event: IntakeEvent): IntakeState {
     }
     case 'source-finished': {
       const { outcome, sourceId, at } = event;
+      if (outcome.type === 'kept') return { ...state, sources: { ...state.sources, [sourceId]: outcome.status } };
+      if (outcome.type === 'refreshed') {
+        let merged = state;
+        for (const [id, item] of outcome.items) merged = refreshItem(merged, id, item);
+        const count = merged.list.filter((row) => row.item.sourceId === sourceId).length;
+        return { ...merged, sources: { ...state.sources, [sourceId]: { state: 'ok', finishedAt: at, count } } };
+      }
       const status: SourceStatus =
         outcome.type === 'ok'
           ? { state: 'ok', finishedAt: at, count: outcome.items.length }
