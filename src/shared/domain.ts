@@ -82,7 +82,7 @@ export type ItemVisibility =
 export type SourceStatus =
   | { state: 'idle' }
   | { state: 'running'; startedAt: IsoDate }
-  | { state: 'ok'; finishedAt: IsoDate; count: number }
+  | { state: 'ok'; finishedAt: IsoDate; count: number; notice?: string }
   | { state: 'error'; finishedAt: IsoDate; message: string }
   | { state: 'needs-setup'; hint: string };
 

@@ -135,7 +135,9 @@ export function describeSource(status: SourceStatus, now: Date): SourceChip {
         ...chip,
         tone: 'good',
         text: String(status.count),
-        detail: `${status.count} items, ${formatRelative(status.finishedAt, now)}`,
+        detail: status.notice
+          ? `${status.count} items, ${formatRelative(status.finishedAt, now)}\n${status.notice}`
+          : `${status.count} items, ${formatRelative(status.finishedAt, now)}`,
       };
     case 'error':
       return { ...chip, tone: 'bad', text: 'failed', detail: status.message };

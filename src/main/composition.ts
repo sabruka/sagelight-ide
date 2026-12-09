@@ -7,6 +7,9 @@ import Store from 'electron-store';
 import { safeStorage, app, clipboard, ClipboardItem } from 'electron';
 import type { AgentCatalog, ItemLookup, SettingsStore, ClaudeRunner } from './domain/ports';
 import { JiraApi } from './infra/jira/jira-api';
+import { JiraApiReader } from './infra/jira/jira-api-reader';
+import { JiraFallbacks } from './infra/jira/jira-fallbacks';
+import { JiraRows } from './infra/jira/jira-rows';
 import { registerSettingsIpc } from './ipc/settings';
 import { execFileText } from './infra/github/exec';
 import { PersistentSettingsStore } from './infra/settings/persistent-settings-store';
@@ -157,13 +160,21 @@ export function compose(): Composition {
     );
   const addedItems = new SqliteAddedItemStore(db);
   const addedJiraKeys = () => addedItems.all().flatMap(({ item }) => (item.kind === 'jira' ? [item.externalId] : []));
+  const workedJiraKeys = () =>
+    [...workedOn.all()].flatMap((id) => (id.startsWith('jira:') ? [id.slice('jira:'.length)] : []));
+  const jiraRows = new JiraRows({
+    api: jiraApi,
+    reader: new JiraApiReader(jiraApi),
+    fallbacks: new JiraFallbacks(),
+    translations: () => settings.get().statusTranslations,
+    addedKeys: addedJiraKeys,
+    workedKeys: workedJiraKeys,
+  });
   const intake = new IntakeService({
     sources: [
       { source: new GhSource({ ignoredReviewers: () => settings.get().ignoredReviewers }), cost: 'free' },
       {
-        source: new ClaudeJiraSource(claude, addedJiraKeys, () =>
-          [...workedOn.all()].flatMap((id) => (id.startsWith('jira:') ? [id.slice('jira:'.length)] : [])),
-        ),
+        source: new ClaudeJiraSource(claude, addedJiraKeys, workedJiraKeys, { rows: jiraRows }),
         cost: 'claude',
       },
       ...(SLACK_SHOWN
@@ -176,6 +187,7 @@ export function compose(): Composition {
         : []),
       { source: new ClaudeAlertSource(claude), cost: 'claude' },
     ],
+    knownRefreshers: [jiraRows],
     // A full refresh reads the review channel too; the watcher below also reads it on its own clock.
     claudeJobs: [{ name: 'review channel', run: (): Promise<void> => reviewWatcher.runNow() }],
     prioritizer: new ClaudePrioritizer(claude),

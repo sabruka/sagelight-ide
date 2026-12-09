@@ -1,7 +1,11 @@
-import type { IntakeItem } from '@shared/domain';
+import type { IntakeItem, ItemId } from '@shared/domain';
 import type { StatusTranslations } from '@shared/statuses';
+import { JIRA_KEY, type JiraMetadata } from '../../domain/metadata';
+import type { KnownItemRefresher } from '../../domain/ports';
 import { jiraItem, type JiraIssue } from '../claude/claude-jira-source';
-import type { ApiIssue } from './jira-api-reader';
+import { JiraUnavailable, type JiraApi } from './jira-api';
+import type { ApiIssue, JiraApiReader } from './jira-api-reader';
+import type { JiraFallbacks } from './jira-fallbacks';
 import { settled } from './jira-rules';
 
 /** What Intake knows of a ticket's row that the API cannot say. */
@@ -50,4 +54,88 @@ export function keepsRow(
   if (context.added) return true;
   if (settled(issue.status, issue.statusCategory, translations)) return false;
   return context.worked || issue.assignee === null || issue.heldByOwner;
+}
+
+/** A ticket a search found, with what the search alone says of it. */
+export interface FoundTicket {
+  key: string;
+  ready: boolean;
+  summary: string | null;
+  added: boolean;
+  worked: boolean;
+}
+
+/** What ClaudeJiraSource needs from the API side; JiraRows implements it, tests fake it. */
+export interface ApiRows {
+  handles(item: IntakeItem): boolean;
+  onSite(url: string): boolean;
+  refresh(items: readonly IntakeItem[], signal: AbortSignal): Promise<ReadonlyMap<ItemId, IntakeItem | null>>;
+  /** Why the API could not serve the latest read, as a line for the chip; null when it did. */
+  notice(): string | null;
+}
+
+export interface JiraRowsDeps {
+  api: JiraApi;
+  reader: JiraApiReader;
+  fallbacks: JiraFallbacks;
+  translations: () => StatusTranslations;
+  addedKeys: () => readonly string[];
+  workedKeys: () => readonly string[];
+}
+
+/** Intake's Jira rows, read through the REST API: the free refresh's known-row refresher and the row's refresh. */
+export class JiraRows implements ApiRows, KnownItemRefresher {
+  readonly sourceId = 'jira';
+
+  constructor(private readonly deps: JiraRowsDeps) {}
+
+  available(): boolean {
+    return this.deps.api.configured();
+  }
+
+  handles(item: IntakeItem): boolean {
+    return item.kind === 'jira' && JIRA_KEY.test(item.externalId) && this.deps.api.handles(item.url);
+  }
+
+  onSite(url: string): boolean {
+    return this.deps.api.handles(url);
+  }
+
+  notice(): string | null {
+    return this.deps.fallbacks.notice();
+  }
+
+  async refresh(items: readonly IntakeItem[], signal: AbortSignal): Promise<ReadonlyMap<ItemId, IntakeItem | null>> {
+    const handled = items.filter((item) => this.handles(item));
+    let issues: ReadonlyMap<string, ApiIssue>;
+    try {
+      issues = await this.deps.reader.read(
+        handled.map((item) => item.externalId),
+        signal,
+      );
+    } catch (error) {
+      if (error instanceof JiraUnavailable) this.deps.fallbacks.record(error.message);
+      throw error;
+    }
+    this.deps.fallbacks.succeeded();
+    const added = new Set(this.deps.addedKeys());
+    const worked = new Set(this.deps.workedKeys());
+    const translations = this.deps.translations();
+    const result = new Map<ItemId, IntakeItem | null>();
+    for (const item of handled) {
+      const issue = issues.get(item.externalId);
+      // A moved ticket comes back under its new key: this row's key is gone.
+      const found = issue && issue.key === item.externalId ? issue : null;
+      const context = { added: added.has(item.externalId), worked: worked.has(item.externalId) };
+      const fresh =
+        found && keepsRow(found, context, translations)
+          ? apiItem(found, {
+              ready: (item.metadata as JiraMetadata).assignment === 'unassigned',
+              summary: item.summary,
+            })
+          : null;
+      result.set(item.id, fresh?.id === item.id ? fresh : null);
+    }
+    return result;
+  }
 }

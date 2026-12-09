@@ -49,6 +49,8 @@ export interface ItemSource {
    * needs the owner (merged, closed, answered, resolved). Rejects when the source cannot say.
    */
   fetchOne(item: IntakeItem, signal: AbortSignal): Promise<IntakeItem | null>;
+  /** A line the source's chip shows beside its count, e.g. that a cheaper path was unavailable; null when none. */
+  notice?(): string | null;
 }
 
 /** Re-reads items already in Intake without a model call, on the free auto-refresh. */
