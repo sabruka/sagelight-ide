@@ -105,6 +105,28 @@ describe('ApiTicketActions.moveTicket', () => {
     expect(t.fallbackCalls).toEqual([]);
   });
 
+  it('picks Done over Cancelled with the default translations, whatever order Jira lists them in', async () => {
+    const t = setup({ transitions: [to('51', 'Cancelled'), to('41', 'Done')] });
+    await t.actions.moveTicket(ticket, 'done', signal);
+    expect(t.calls.at(-1)).toEqual(['transition', 'GG-1', '41', signal]);
+  });
+
+  it('ranks the targets by Sagelight name first, then the translations in their listed order', async () => {
+    const t = setup({
+      translations: { 'in-qa': ['QA Ready', 'Testing'] },
+      transitions: [to('61', 'Testing'), to('31', 'QA Ready'), to('21', 'Done')],
+    });
+    await t.actions.moveTicket(ticket, 'in-qa', signal);
+    expect(t.calls.at(-1)).toEqual(['transition', 'GG-1', '31', signal]);
+
+    const withLabel = setup({
+      translations: { 'in-qa': ['QA Ready'] },
+      transitions: [to('31', 'QA Ready'), to('32', 'in  qa')],
+    });
+    await withLabel.actions.moveTicket(ticket, 'in-qa', signal);
+    expect(withLabel.calls.at(-1)).toEqual(['transition', 'GG-1', '32', signal]);
+  });
+
   it('rejects when no transition leads to Done, naming where it can go', async () => {
     const t = setup({ transitions: [to('11', 'In Progress'), to('31', 'In QA')] });
     const error = await t.actions.moveTicket(ticket, 'done', signal).catch((e: unknown) => e);

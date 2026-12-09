@@ -1,5 +1,5 @@
 import type { SprintPerson } from '@shared/domain';
-import { IDE_STATUS_LABEL, matchStatus, type MoveTarget, type StatusTranslations } from '@shared/statuses';
+import { IDE_STATUS_LABEL, matchStatus, statusRank, type MoveTarget, type StatusTranslations } from '@shared/statuses';
 import type { TicketActions } from '../../domain/ports';
 import type { Ticket } from '../../domain/tickets';
 import { sprintBoardJql } from '../claude/claude-sprint-people';
@@ -45,7 +45,14 @@ export class ApiTicketActions implements TicketActions {
     if (transitions === UNAVAILABLE) return fallback.moveTicket(ticket, to, signal, assignee);
     const label = IDE_STATUS_LABEL[to];
     const translations = this.deps.translations();
-    const chosen = transitions.find((t) => matchStatus(t.to.name, translations) === to);
+    // Jira's order is arbitrary, and Done's translations include Cancelled: take the best-ranked name, not the first.
+    const chosen = transitions
+      .filter((t) => matchStatus(t.to.name, translations) === to)
+      .reduce<JiraTransition | undefined>(
+        (best, t) =>
+          best && statusRank(best.to.name, to, translations) <= statusRank(t.to.name, to, translations) ? best : t,
+        undefined,
+      );
     if (!chosen) {
       const where =
         transitions.length > 0 ? `It can move to: ${destinations(transitions)}.` : 'Jira offers no transitions.';

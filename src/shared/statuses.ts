@@ -38,6 +38,13 @@ export const statusNames = (status: IdeStatus, translations: StatusTranslations)
   ...translations[status].filter((name) => normal(name) !== normal(IDE_STATUS_LABEL[status])),
 ];
 
+/**
+ * Where a Jira status name falls among the status's names: 0 for Sagelight's own, then each translation in its listed
+ * order, so the best of several matching transitions can be chosen. -1 for a name that is not one of them.
+ */
+export const statusRank = (name: string, status: IdeStatus, translations: StatusTranslations): number =>
+  statusNames(status, translations).findIndex((n) => normal(n) === normal(name));
+
 /** The status a Jira status name means, ignoring case and spacing; null for one Sagelight has no meaning for. */
 export function matchStatus(name: string, translations: StatusTranslations): IdeStatus | null {
   const wanted = normal(name);

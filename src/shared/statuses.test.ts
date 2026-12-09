@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { IntakeItem } from './domain';
-import { DEFAULT_STATUS_TRANSLATIONS, ideStatusOf, matchStatus, statusNames } from './statuses';
+import { DEFAULT_STATUS_TRANSLATIONS, ideStatusOf, matchStatus, statusNames, statusRank } from './statuses';
 
 const translations = { ...DEFAULT_STATUS_TRANSLATIONS, 'in-progress': ['Doing', 'in progress'] };
 const ticket = (metadata: IntakeItem['metadata']) => ({ kind: 'jira', metadata }) as IntakeItem;
@@ -19,6 +19,15 @@ describe('matchStatus', () => {
 describe('statusNames', () => {
   it("lists Sagelight's own name first, without repeating it", () => {
     expect(statusNames('in-progress', translations)).toEqual(['In Progress', 'Doing']);
+  });
+});
+
+describe('statusRank', () => {
+  it("ranks Sagelight's own name first, then the translations in order, ignoring case and spacing", () => {
+    expect(statusRank('done', 'done', DEFAULT_STATUS_TRANSLATIONS)).toBe(0);
+    expect(statusRank('Closed', 'done', DEFAULT_STATUS_TRANSLATIONS)).toBe(1);
+    expect(statusRank(' cancelled ', 'done', DEFAULT_STATUS_TRANSLATIONS)).toBe(3);
+    expect(statusRank('In QA', 'done', DEFAULT_STATUS_TRANSLATIONS)).toBe(-1);
   });
 });
 
