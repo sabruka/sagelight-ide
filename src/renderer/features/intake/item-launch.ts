@@ -11,6 +11,7 @@ import {
   type TerminalApp,
 } from '@shared/domain';
 import { jiraKeysOf, projectsOf } from '@shared/jira-keys';
+import { ideStatusOf, NEXT_STATUS, type MoveTarget } from '@shared/statuses';
 import type { IconName } from '../../ui/Icon';
 import { mergeAvailability, offersClose } from './merge';
 
@@ -19,16 +20,13 @@ export const offersStart = (item: Pick<IntakeItem, 'kind'>): boolean => item.kin
 
 export const TERMINAL_APP_LABEL: Record<TerminalApp, string> = { iterm: 'iTerm', herdr: 'Herdr', native: 'Workspace' };
 
-/** Whether a Jira ticket's status reads `status`, ignoring case and spacing. */
-function hasStatus(item: IntakeItem, status: string): boolean {
-  const value = item.metadata.status;
-  return item.kind === 'jira' && typeof value === 'string' && value.trim().toLowerCase() === status;
-}
-
-/** What Claude would open for: QA on a ticket In QA, else Start. Null where Claude opens for nothing. */
+/**
+ * What Claude would open for: QA on a ticket In QA (or a status the owner translates to it), else Start. Null where
+ * Claude opens for nothing.
+ */
 export function launchPurpose(item: IntakeItem): LaunchPurpose | null {
   if (!offersStart(item)) return null;
-  return hasStatus(item, 'in qa') ? 'qa' : 'pick-up';
+  return item.kind === 'jira' && ideStatusOf(item) === 'in-qa' ? 'qa' : 'pick-up';
 }
 
 /** The PRs in Intake whose title or branch names the ticket's key: `PLAT-482 Fix login`, `plat-482-fix-login`. */
@@ -43,14 +41,14 @@ const humanApprovals = (pr: IntakeItem): number =>
   typeof pr.metadata.approvals === 'number' ? pr.metadata.approvals : 0;
 
 /**
- * The PR a ticket In Review can merge now: linked, approved by a person (ignored reviewers don't count), and one
+ * The PR a ticket In Review (or a status the owner translates to it) can merge now: linked, approved by a person (ignored reviewers don't count), and one
  * GitHub would merge. Its first allowed method, in MERGE_METHODS order.
  */
 export function mergeablePullRequest(
   ticket: IntakeItem,
   items: readonly IntakeItem[],
 ): { pr: IntakeItem; method: MergeMethod } | null {
-  if (!hasStatus(ticket, 'in review')) return null;
+  if (ticket.kind !== 'jira' || ideStatusOf(ticket) !== 'in-review') return null;
   for (const pr of linkedPullRequests(ticket, items)) {
     const availability = mergeAvailability(pr);
     if (humanApprovals(pr) > 0 && 'methods' in availability && availability.methods[0]) {
@@ -102,7 +100,8 @@ export type MoreAction =
   | { type: 'copy-review-request' }
   | { type: 'close' }
   | { type: 'close-wont-do' }
-  | { type: 'move-to-in-review' }
+  /** Move Ticket to In Review, or Move to In QA. */
+  | { type: 'move-ticket'; to: MoveTarget }
   | { type: 'remove' }
   /** Start or QA in a worker app other than the one Settings names. */
   | { type: 'launch-with'; purpose: LaunchPurpose; app: TerminalApp };
@@ -110,12 +109,9 @@ export type MoreAction =
 /**
  * The +'s actions: on a PR row, the repo's merge methods the primary doesn't use (none while GitHub would refuse), then
  * Copy Review Request Message on every PR, then Close on the owner's own PR; Move Ticket to In Review on a Jira ticket
- * In Progress, and Close Ticket as Won't Do on every Jira ticket; Remove on an item the owner added (`addedAt`); last, when Start or QA leads, Start (or QA) with each worker
+ * In Progress or Move to In QA on one In Review (each read with the owner's status translations), and Close Ticket as Won't Do on every Jira ticket; Remove on an item the owner added (`addedAt`); last, when Start or QA leads, Start (or QA) with each worker
  * app, for a launch in a different one than Settings names.
  */
-const inProgress = ({ metadata }: IntakeItem): boolean =>
-  typeof metadata.status === 'string' && metadata.status.trim().toLowerCase() === 'in progress';
-
 export function moreActions(item: IntakeItem, primary: PrimaryAction | null, addedAt: IsoDate | null): MoreAction[] {
   const actions: MoreAction[] = [];
   if (item.kind === 'github-pr') {
@@ -126,7 +122,8 @@ export function moreActions(item: IntakeItem, primary: PrimaryAction | null, add
     actions.push({ type: 'copy-review-request' });
     if (offersClose(item)) actions.push({ type: 'close' });
   }
-  if (item.kind === 'jira' && inProgress(item)) actions.push({ type: 'move-to-in-review' });
+  const next = item.kind === 'jira' ? NEXT_STATUS[ideStatusOf(item) ?? 'to-do'] : undefined;
+  if (next) actions.push({ type: 'move-ticket', to: next });
   if (item.kind === 'jira') actions.push({ type: 'close-wont-do' });
   if (addedAt !== null) actions.push({ type: 'remove' });
   if (primary?.kind === 'launch') {

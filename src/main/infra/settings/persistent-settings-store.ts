@@ -10,6 +10,7 @@ import {
 import type { SettingsStore } from '../../domain/ports';
 import { CHANNEL, normalizeChannel } from '../../domain/pull-requests';
 import { DEFAULT_SETTINGS } from './defaults';
+import { IDE_STATUSES, IDE_STATUS_LABEL, type IdeStatus } from '@shared/statuses';
 
 /** The slice of electron-store the settings use; a Map-backed fake in tests. */
 export interface KeyValueStore {
@@ -62,6 +63,40 @@ const priorities = z
     return { before: first, after: [...new Set(after)].filter((entry) => !first.includes(entry)) };
   });
 
+/** Each status's other Jira names: trimmed, distinct ignoring case, each name under one status only (the first). */
+const statusTranslations = z
+  .object(
+    Object.fromEntries(
+      IDE_STATUSES.map((status) => [
+        status,
+        z
+          .array(
+            z
+              .string()
+              .trim()
+              .max(100, 'Keep each status name under 100 characters.')
+              .regex(/^[^"\\`\n]*$/, 'A status name has no quotes, backslashes or backticks.'),
+          )
+          .max(50),
+      ]),
+    ) as Record<IdeStatus, z.ZodArray<z.ZodString>>,
+  )
+  .strict()
+  .transform((translations) => {
+    const seen = new Set<string>();
+    const claim = (name: string) => {
+      const key = name.replace(/\s+/g, ' ').toLowerCase();
+      if (name === '' || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    };
+    for (const status of IDE_STATUSES) claim(IDE_STATUS_LABEL[status]);
+    return Object.fromEntries(IDE_STATUSES.map((status) => [status, translations[status].filter(claim)])) as Record<
+      IdeStatus,
+      string[]
+    >;
+  });
+
 const fields = {
   models: z.object({ fetch: z.string().min(1), rank: z.string().min(1) }),
   terminalApp: z.enum(TERMINAL_APPS),
@@ -88,6 +123,7 @@ const fields = {
   workspaceMap: z.record(z.string().min(1), z.string().min(1)),
   autoRefresh: z.object({ free: minutes.nullable(), claude: minutes.nullable() }),
   priorities,
+  statusTranslations,
   theme: z.enum(THEME_IDS),
   /** Stored in FOCUS_IDS order, so a selection has one form. */
   focus: z.array(z.enum(FOCUS_IDS)).transform((list) => FOCUS_IDS.filter((id) => list.includes(id))),
@@ -124,6 +160,9 @@ const storedSchema = z.object({
   workspaceMap: fields.workspaceMap.catch(DEFAULT_SETTINGS.workspaceMap),
   autoRefresh: fields.autoRefresh.catch(DEFAULT_SETTINGS.autoRefresh),
   priorities: fields.priorities.catch({ before: [], after: [] }),
+  statusTranslations: fields.statusTranslations.catch(
+    () => structuredClone(DEFAULT_SETTINGS.statusTranslations) as Record<IdeStatus, string[]>,
+  ),
   theme: fields.theme.catch(DEFAULT_SETTINGS.theme),
   focus: fields.focus.catch([]),
   collapsedGroups: fields.collapsedGroups.catch([]),

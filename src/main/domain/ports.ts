@@ -1,6 +1,7 @@
 // Ports: the interfaces domain services depend on (dependency inversion).
 // Concrete adapters live in src/main/infra and are wired only in src/main/composition.ts.
 
+import type { MoveTarget } from '@shared/statuses';
 import type {
   AgentDefinition,
   AgentFile,
@@ -71,8 +72,8 @@ export interface ItemLookup {
 export interface TicketActions {
   /** Posts `comment` on the ticket, then moves it to Won't Do. Rejects with Jira's error. */
   closeWontDo(ticket: Ticket, comment: string, signal: AbortSignal): Promise<void>;
-  /** Moves the ticket to In Review, and nothing else. Rejects with Jira's error. */
-  moveToInReview(ticket: Ticket, signal: AbortSignal): Promise<void>;
+  /** Moves the ticket to In Review or In QA, or what its board calls it, and nothing else. Rejects with Jira's error. */
+  moveTicket(ticket: Ticket, to: MoveTarget, signal: AbortSignal): Promise<void>;
 }
 
 // ---------- Pull requests ----------

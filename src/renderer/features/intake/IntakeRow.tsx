@@ -1,3 +1,4 @@
+import type { MoveTarget } from '@shared/statuses';
 import type { Nesting, SetEdge } from './related';
 import { useEffect, useRef, type ReactNode } from 'react';
 import type {
@@ -83,8 +84,8 @@ export interface RowActions {
   markReady: (entry: IntakeEntry, pr: IntakeItem) => void;
   /** Posts the owner's comment on the ticket, then closes it as Won't Do. */
   closeWontDo: (entry: IntakeEntry, comment: string) => void;
-  /** Moves the ticket, In Progress, to In Review. */
-  moveToInReview: (entry: IntakeEntry) => void;
+  /** Moves the ticket one step: In Progress to In Review, or In Review to In QA. */
+  moveTicket: (entry: IntakeEntry, to: MoveTarget) => void;
   /** Copy Review Request Message: copies the PR title linked to the PR, to paste in Slack. */
   copyReviewRequest: (entry: IntakeEntry, pr: IntakeItem) => void;
   /** Start or QA in the named worker app instead of the one in Settings. */
@@ -160,7 +161,7 @@ export function IntakeRow(props: IntakeRowProps) {
     if (action.type === 'remove') actions.removeAdded(entry);
     else if (action.type === 'copy-review-request') actions.copyReviewRequest(entry, item);
     else if (action.type === 'close-wont-do') actions.openPanel(item.id, { kind: 'wont-do' });
-    else if (action.type === 'move-to-in-review') actions.moveToInReview(entry);
+    else if (action.type === 'move-ticket') actions.moveTicket(entry, action.to);
     else if (action.type === 'launch-with') actions.launchWith(entry, action.purpose, action.app);
     else actions.openPanel(item.id, { kind: 'pr-confirm', action });
   };

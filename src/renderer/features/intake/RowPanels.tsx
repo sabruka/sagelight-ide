@@ -166,10 +166,10 @@ const MORE_ACTION_ITEM = (action: MoreAction): Omit<MenuItem, 'onSelect'> => {
         icon: 'x',
         danger: true,
       };
-    case 'move-to-in-review':
+    case 'move-ticket':
       return {
-        id: 'move-to-in-review',
-        label: 'Move Ticket to In Review',
+        id: `move-to-${action.to}`,
+        label: action.to === 'in-review' ? 'Move Ticket to In Review' : 'Move to In QA',
         hint: 'Moves it in Jira',
         icon: 'send',
       };

@@ -28,6 +28,7 @@ import type {
   SettingsPatch,
   SourceId,
 } from './domain';
+import type { MoveTarget } from './statuses';
 
 export type Unsubscribe = () => void;
 
@@ -202,8 +203,11 @@ export interface TicketsApi {
    * connector. The ticket leaves Intake.
    */
   closeWontDo(input: { itemId: ItemId; comment: string }): Promise<void>;
-  /** Moves a Jira ticket in Intake that is In Progress to In Review, through Claude, then re-reads Jira. */
-  moveToInReview(input: { itemId: ItemId }): Promise<void>;
+  /**
+   * Moves a Jira ticket in Intake one step, In Progress to In Review or In Review to In QA, through Claude, then
+   * re-reads Jira.
+   */
+  moveTicket(input: { itemId: ItemId; to: MoveTarget }): Promise<void>;
 }
 
 /** The VPets in the bundled pets and the owner's own pets folder, read afresh on each call. */
@@ -265,7 +269,7 @@ export const IPC = {
   },
   tickets: {
     closeWontDo: 'tickets:closeWontDo',
-    moveToInReview: 'tickets:moveToInReview',
+    moveTicket: 'tickets:moveTicket',
   },
   maintenance: {
     worktrees: 'maintenance:worktrees',

@@ -31,6 +31,7 @@ import { SqliteReviewRequestLog } from './infra/sqlite/sqlite-review-request-log
 import { SqlitePinStore } from './infra/sqlite/sqlite-pin-store';
 import { withPins } from './domain/pins';
 import { underwayTickets, withWorkedOn } from './domain/worked-on';
+import { withIdeStatuses } from './domain/ide-status';
 import { SqliteWorkedOnStore } from './infra/sqlite/sqlite-worked-on-store';
 import { claudeOff, SdkClaudeRunner } from './infra/claude/sdk-claude-runner';
 import { GhPullRequestActions } from './infra/github/gh-pull-request-actions';
@@ -132,7 +133,12 @@ export function compose(): Composition {
     return withWorkedOn(snapshot, new Set([...workedOn.all(), ...launched]));
   };
   const withRequests = (snapshot: IntakeSnapshot) =>
-    withWorked(withPins(withReviewRequests(snapshot, reviewRequests.latest()), pins.all()));
+    withWorked(
+      withPins(
+        withReviewRequests(withIdeStatuses(snapshot, settings.get().statusTranslations), reviewRequests.latest()),
+        pins.all(),
+      ),
+    );
   const addedItems = new SqliteAddedItemStore(db);
   const addedJiraKeys = () => addedItems.all().flatMap(({ item }) => (item.kind === 'jira' ? [item.externalId] : []));
   const intake = new IntakeService({
@@ -163,9 +169,15 @@ export function compose(): Composition {
   });
   // GitHub PRs are mapped with the ignored reviewers, so a change to them re-reads GitHub at once (free: gh only).
   let ignoredReviewers = settings.get().ignoredReviewers.join(',');
+  // A change to the status translations relights every row at once.
+  let translations = JSON.stringify(settings.get().statusTranslations);
   disposers.push(
     settingsStore.onChanged((next) => {
       intake.settingsChanged(next.autoRefresh);
+      if (JSON.stringify(next.statusTranslations) !== translations) {
+        translations = JSON.stringify(next.statusTranslations);
+        broadcast(IPC.intake.snapshot, withRequests(intake.snapshot()));
+      }
       if (next.ignoredReviewers.join(',') === ignoredReviewers) return;
       ignoredReviewers = next.ignoredReviewers.join(',');
       intake
@@ -243,10 +255,11 @@ export function compose(): Composition {
       ? new RecordingTicketActions(process.env.SAGELIGHT_FAKE_JIRA_WRITES)
       : {
           closeWontDo: (ticket, comment, signal) => new ClaudeTicketCloser(claude).closeWontDo(ticket, comment, signal),
-          moveToInReview: (ticket, signal) => new ClaudeTicketMover(claude).moveToInReview(ticket, signal),
+          moveTicket: (ticket, to, signal) => new ClaudeTicketMover(claude).moveTicket(ticket, to, signal),
         },
     closed: (itemId) => intake.park(itemId, null),
     // Only Jira: its status is what changed. A Claude scout call, no re-ranking.
+    translations: () => settings.get().statusTranslations,
     moved: () => {
       intake
         .refreshSource('jira')
@@ -319,7 +332,7 @@ export function compose(): Composition {
     docker: new DockerJanitor(execFileText),
     windows: new FinishedWindows({
       windows: () => launches.openWindows(),
-      entries: () => intake.snapshot().entries,
+      entries: () => withIdeStatuses(intake.snapshot(), settings.get().statusTranslations).entries,
       close: (app, handle) => launches.closeWindow(app, handle),
     }),
   });

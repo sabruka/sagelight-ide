@@ -441,11 +441,11 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
           console.info('[fake api] would comment and close as Won’t Do', item.externalId, comment);
           removePr(itemId);
         }),
-      moveToInReview: ({ itemId }) =>
+      moveTicket: ({ itemId, to }) =>
         act(() => {
           const { item } = row(itemId);
           if (item.kind !== 'jira') throw new Error(`${item.externalId} is not a Jira ticket.`);
-          console.info('[fake api] would move to In Review', item.externalId);
+          console.info('[fake api] would move', item.externalId, 'to', to);
         }),
     },
     pets: {

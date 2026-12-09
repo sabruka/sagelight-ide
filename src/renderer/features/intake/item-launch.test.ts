@@ -163,13 +163,28 @@ describe('moreActions', () => {
     );
   });
 
-  it('offers Move Ticket to In Review first on a Jira ticket In Progress, and on no other status', () => {
+  it('offers Move Ticket to In Review on a ticket In Progress, and Move to In QA on one In Review, first', () => {
     const started = testItem('jira', 'PLAT-7', { status: ' In Progress ' });
-    expect(moreActions(started, null, null)).toEqual([{ type: 'move-to-in-review' }, { type: 'close-wont-do' }]);
-    for (const status of ['In Review', 'To Do', 'In QA']) {
-      const other = testItem('jira', 'PLAT-8', { status });
+    expect(moreActions(started, null, null)).toEqual([
+      { type: 'move-ticket', to: 'in-review' },
+      { type: 'close-wont-do' },
+    ]);
+    const reviewing = testItem('jira', 'PLAT-8', { status: 'In Review' });
+    expect(moreActions(reviewing, null, null)).toEqual([
+      { type: 'move-ticket', to: 'in-qa' },
+      { type: 'close-wont-do' },
+    ]);
+    for (const status of ['To Do', 'In QA', 'Done']) {
+      const other = testItem('jira', 'PLAT-9', { status });
       expect(moreActions(other, null, null)).toEqual([{ type: 'close-wont-do' }]);
     }
+  });
+
+  it('reads the status main translated, over the name', () => {
+    const doing = testItem('jira', 'PLAT-7', { status: 'Doing', ideStatus: 'in-progress' });
+    expect(moreActions(doing, null, null)[0]).toEqual({ type: 'move-ticket', to: 'in-review' });
+    const untranslated = testItem('jira', 'PLAT-8', { status: 'In Review', ideStatus: null });
+    expect(moreActions(untranslated, null, null)).toEqual([{ type: 'close-wont-do' }]);
   });
 
   it('offers QA with each terminal app when QA leads, and no Start with while a session is open', () => {

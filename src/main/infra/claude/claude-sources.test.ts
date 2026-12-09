@@ -1,3 +1,4 @@
+import { DEFAULT_STATUS_TRANSLATIONS } from '@shared/statuses';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -164,7 +165,18 @@ describe('ClaudeJiraSource', () => {
     const items = await new ClaudeJiraSource(deps(runner)).fetch(signal);
 
     expect(items.map((i) => i.externalId)).toEqual(['PLAT-101', ...ready.map((issue) => issue.key)]);
-    expect(runner.queries[0]?.prompt).toContain('status != Icebox');
+    expect(runner.queries[0]?.prompt).toContain('AND status not in ("Icebox")');
+  });
+
+  it('leaves out every name the owner gives Icebox, in the JQL and in what comes back', async () => {
+    const parked = { ...assignedIssue, key: 'PLAT-901', status: 'On Ice' };
+    const runner = fakeRunner({ issues: [parked, assignedIssue], sprintKeys: [], flaggedKeys: [], addedIssues: [] });
+    const settings = { statusTranslations: { ...DEFAULT_STATUS_TRANSLATIONS, icebox: ['On Ice'] } };
+
+    const items = await new ClaudeJiraSource(deps(runner, undefined, settings)).fetch(signal);
+
+    expect(items.map((i) => i.externalId)).toEqual(['PLAT-101']);
+    expect(runner.queries[0]?.prompt).toContain('AND status not in ("Icebox", "On Ice")');
   });
 
   it('asks with the jira-scout prompt, its tools, the fetch model and today’s date', async () => {

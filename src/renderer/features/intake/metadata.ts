@@ -4,6 +4,7 @@
 import { approvers, type IntakeItem, type MetadataValue } from '@shared/domain';
 import { calendarDaysBetween, formatDay, parseDate } from '../../ui/time';
 import type { Tone } from '../../ui/tone';
+import { IDE_STATUSES, type IdeStatus } from '@shared/statuses';
 
 type Metadata = IntakeItem['metadata'];
 
@@ -94,12 +95,26 @@ const WAITING_WORDS =
 const MOVING_WORDS =
   /\b(progress|review|qa|test|testing|verify|verification|validation|doing|development|implementing|deploying)\b/i;
 
+const IDE_CATEGORY: Readonly<Record<IdeStatus, StatusCategory>> = {
+  'to-do': 'to-do',
+  icebox: 'to-do',
+  'in-progress': 'in-progress',
+  'in-review': 'in-progress',
+  'in-qa': 'in-progress',
+  done: 'done',
+  'wont-do': 'done',
+};
+
 /**
- * A status's category: Jira's own when the scout gave it, else read from the name, for tickets stored before Sagelight
- * asked for it. Done words win, then waiting words ("Waiting for Review" waits), then work-in-flight words.
+ * A status's category: Jira's own when the scout gave it, else the status the owner's translations make it, else read
+ * from the name, for tickets stored before Sagelight asked for it. Done words win, then waiting words ("Waiting for
+ * Review" waits), then work-in-flight words.
  */
-function statusCategory(status: string, category: MetadataValue | undefined): StatusCategory {
+function statusCategory(status: string, metadata: Metadata): StatusCategory {
+  const category = metadata.statusCategory;
   if (category === 'to-do' || category === 'in-progress' || category === 'done') return category;
+  const ide = IDE_STATUSES.find((candidate) => candidate === metadata.ideStatus);
+  if (ide) return IDE_CATEGORY[ide];
   if (DONE_WORDS.test(status)) return 'done';
   if (WAITING_WORDS.test(status)) return 'to-do';
   return MOVING_WORDS.test(status) ? 'in-progress' : 'to-do';
@@ -119,7 +134,8 @@ export function metadataHighlights(metadata: Metadata, now: Date): Highlight[] {
   // Jira metadata always carries `assignment`; nothing else does.
   const isTicket = typeof metadata.assignment === 'string';
   if (status && isTicket) {
-    highlights.push({ key: 'status', text: status, ...STATUS_TONE[statusCategory(status, metadata.statusCategory)] });
+    // Jira's own name, as is: the translations only decide its color.
+    highlights.push({ key: 'status', text: status, ...STATUS_TONE[statusCategory(status, metadata)] });
   } else if (status) highlights.push({ key: 'status', text: status, tone: 'neutral' });
   if (isTicket && metadata.flagged === true) highlights.push({ key: 'flag', text: 'Has Flag', tone: 'bad' });
   const assignedTo = isTicket ? text(metadata.assignedTo) : null;

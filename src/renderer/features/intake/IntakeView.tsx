@@ -1,3 +1,4 @@
+import { IDE_STATUS_LABEL } from '@shared/statuses';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { projectsOf } from '@shared/jira-keys';
 import {
@@ -136,7 +137,11 @@ function Intake({ snapshot, focus, collapsed, slack, navigate }: IntakeProps) {
   // Green-dot rows lead each group; then a set gathers under its highest member, so one pinned or green member pulls
   // the whole set up.
   const working = (entry: IntakeEntry) => workingOn(entry, sessions);
-  const started = finishWhatYouStarted(focusGroups(visible, focus.value), working);
+  // A yellow dot ranks like a green one: work the owner started, off their hands for now but still on their radar.
+  const started = finishWhatYouStarted(
+    focusGroups(visible, focus.value),
+    (entry) => working(entry) || steppedAway(entry, sessions),
+  );
   const groups = shownGroups(gatherGroups(started, sets, nesting), collapsed.value);
   const headers = showsGroupHeaders(groups);
   /** The order the list shows and j/k walk: the groups one after another, without the collapsed ones' rows. */
@@ -323,10 +328,10 @@ function Intake({ snapshot, focus, collapsed, slack, navigate }: IntakeProps) {
         },
         neighbourOf(entry),
       ),
-    moveToInReview: (entry) =>
+    moveTicket: (entry, to) =>
       void run(entry, async () => {
-        await sagelight.tickets.moveToInReview({ itemId: entry.item.id });
-        return `Moved ${entry.item.externalId} to In Review.`;
+        await sagelight.tickets.moveTicket({ itemId: entry.item.id, to });
+        return `Moved ${entry.item.externalId} to ${IDE_STATUS_LABEL[to]}.`;
       }),
     launchWith: (entry, purpose, app) => void planLaunch(entry, purpose, app),
     copyReviewRequest: (entry, pr) =>

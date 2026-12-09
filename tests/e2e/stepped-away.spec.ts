@@ -26,11 +26,12 @@ test.beforeAll(async () => {
   dbFile = join(userData, 'sagelight.db');
   const held = (key: string, title: string, metadata: Record<string, string>) =>
     item('jira', key, title, 'PLAT', { key, ...metadata });
+  // Ranked with the dark ticket first: the green and yellow ones still lead.
   seedIntake(dbFile, [
+    held('PLAT-4', NEVER, { status: 'In QA', assignment: 'assigned', assignedTo: 'Ben Leblanc' }),
     held('PLAT-1', MINE, { status: 'In Progress', assignment: 'assigned' }),
     held('PLAT-2', LAUNCHED, { status: 'In QA', assignment: 'assigned', assignedTo: 'Ben Leblanc' }),
     held('PLAT-3', HANDED_BACK, { status: 'In Progress', assignment: 'unassigned' }),
-    held('PLAT-4', NEVER, { status: 'In QA', assignment: 'assigned', assignedTo: 'Ben Leblanc' }),
   ]);
   const db = openDb();
   db.prepare('INSERT INTO worked_on (item_id, since) VALUES (?, ?)').run('jira:PLAT-3', '2026-12-01T09:00:00.000Z');
@@ -95,4 +96,11 @@ test('your started ticket is remembered, so it turns yellow once it moves to som
       }
     })
     .toEqual([{ item_id: 'jira:PLAT-1' }, { item_id: 'jira:PLAT-3' }]);
+});
+
+test('yellow rows rank with green ones, above a better-ranked dark row', async () => {
+  const rows = page.getByRole('list', { name: 'Intake items' }).getByRole('listitem');
+  await expect
+    .poll(() => rows.evaluateAll((list) => list.map((row) => row.getAttribute('aria-label'))))
+    .toEqual([MINE, LAUNCHED, HANDED_BACK, NEVER]);
 });

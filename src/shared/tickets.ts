@@ -2,22 +2,19 @@
 // tickets the owner worked on, and the renderer lights their rows.
 
 import type { IntakeItem } from './domain';
+import { ideStatusOf, type IdeStatus } from './statuses';
 
-/** Jira statuses that mean work has not started. Any other status (In Progress, In Review, QA, Blocked) has. */
-const NOT_STARTED = new Set(['to do', 'todo', 'backlog', 'open', 'new', 'ready', 'selected for development']);
+const NOT_STARTED: readonly (IdeStatus | null)[] = ['to-do', 'icebox'];
+const FINISHED: readonly (IdeStatus | null)[] = ['done', 'wont-do'];
 
-/** Jira statuses that mean the work is over. */
-const FINISHED = new Set(['done', 'closed', 'resolved', "won't do", 'cancelled', 'canceled']);
+const hasStatus = ({ metadata }: IntakeItem): boolean =>
+  typeof metadata.status === 'string' && metadata.status.trim() !== '';
 
-const status = ({ metadata }: IntakeItem): string | null =>
-  typeof metadata.status === 'string' ? metadata.status.trim().toLowerCase() : null;
+/** Work has started: any status but To Do or Icebox and their translations (In Progress, In Review, In QA, Blocked). */
+export const ticketStarted = (item: IntakeItem): boolean => hasStatus(item) && !NOT_STARTED.includes(ideStatusOf(item));
 
-export const ticketStarted = (item: IntakeItem): boolean => {
-  const current = status(item);
-  return current !== null && !NOT_STARTED.has(current);
-};
-
-export const ticketFinished = (item: IntakeItem): boolean => FINISHED.has(status(item) ?? '');
+/** The work is over: Done or Won't Do, or one of their translations. */
+export const ticketFinished = (item: IntakeItem): boolean => FINISHED.includes(ideStatusOf(item));
 
 /** Someone other than the owner holds the ticket (`assignedTo`, set only then). */
 export const heldBySomeoneElse = ({ metadata }: IntakeItem): boolean =>
