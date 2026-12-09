@@ -909,6 +909,18 @@ describe('ClaudeJiraSource.fetchOne through the API', () => {
     expect(runner.queries).toHaveLength(0);
   });
 
+  it('rethrows a caller abort without asking Claude', async () => {
+    const runner = fakeRunner(one);
+    const reason = new Error('aborted by caller');
+    const source = new ClaudeJiraSource(deps(runner), undefined, undefined, {
+      rows: rowsThat(async () => {
+        throw reason;
+      }),
+    });
+    await expect(source.fetchOne(await seeded(), signal)).rejects.toBe(reason);
+    expect(runner.queries).toHaveLength(0);
+  });
+
   it('uses Claude for a ticket on another site', async () => {
     const runner = fakeRunner(one);
     const refresh = async () => {

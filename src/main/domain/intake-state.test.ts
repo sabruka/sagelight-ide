@@ -485,3 +485,18 @@ describe('known-row refresh outcomes', () => {
     expect(next.list).toBe(running.list);
   });
 });
+
+describe('ok outcome notice', () => {
+  const finish = (notice: string) =>
+    run(empty(), {
+      type: 'source-finished',
+      sourceId: 'jira',
+      outcome: { type: 'ok', items: [], notice },
+      at: T1,
+    }).sources['jira'];
+
+  it('sets status.notice only for a non-empty string', () => {
+    expect(finish('')).not.toHaveProperty('notice');
+    expect(finish('x')).toMatchObject({ state: 'ok', notice: 'x' });
+  });
+});
