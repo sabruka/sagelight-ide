@@ -66,7 +66,7 @@ import { AssistantDesk } from './ipc/assistant-desk';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { SLACK_SHOWN, type IntakeSnapshot, type IsoDate, type LaunchToken } from '@shared/domain';
+import { SLACK_SHOWN, type IntakeItem, type IntakeSnapshot, type IsoDate, type LaunchToken } from '@shared/domain';
 import { ClaudeLaunchAdvisor } from './infra/claude/claude-launch-advisor';
 import { JsonLaunchRecords } from './infra/launch/launch-records';
 import { LaunchService } from './infra/launch/launch-service';
@@ -174,7 +174,11 @@ export function compose(): Composition {
     sources: [
       { source: new GhSource({ ignoredReviewers: () => settings.get().ignoredReviewers }), cost: 'free' },
       {
-        source: new ClaudeJiraSource(claude, addedJiraKeys, workedJiraKeys, { rows: jiraRows }),
+        // Late-bound: `intake` exists by the time a fetch asks for a row.
+        source: new ClaudeJiraSource(claude, addedJiraKeys, workedJiraKeys, {
+          rows: jiraRows,
+          knownItem: (id): IntakeItem | null => intake.get(id),
+        }),
         cost: 'claude',
       },
       ...(SLACK_SHOWN

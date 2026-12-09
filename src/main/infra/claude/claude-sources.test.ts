@@ -5,11 +5,13 @@ import { describe, expect, it } from 'vitest';
 import { SourceNeedsSetupError } from '../../domain/ports';
 import { expectContractItems } from '../../domain/testing/item-source-contract';
 import { JiraRejected, JiraUnavailable } from '../jira/jira-api';
-import type { ApiRows } from '../jira/jira-rows';
-import { ClaudeJiraSource } from './claude-jira-source';
+import type { ApiRows, FoundTicket } from '../jira/jira-rows';
+import { READY_LIMIT } from '../jira/jira-rules';
+import { itemId, type IntakeItem } from '@shared/domain';
+import { ClaudeJiraSource, jiraItem, manySchema, outputSchema, slimSchema } from './claude-jira-source';
 import type { PullRequestReviewLookup, PullRequestReviewState } from '../../domain/ports';
 import { ClaudeSlackSource } from './claude-slack-source';
-import { InvalidAgentOutputError } from './structured';
+import { InvalidAgentOutputError, jsonSchemaOf } from './structured';
 import { deps, fakeCatalog, fakeRunner } from './testing';
 
 const signal = new AbortController().signal;
@@ -863,6 +865,10 @@ describe('ClaudeJiraSource.fetchOne through the API', () => {
     onSite: () => handles,
     refresh,
     notice: () => 'a notice',
+    ready: async () => false,
+    build: async () => {
+      throw new Error('must not be called');
+    },
   });
 
   it('reads through the API when the ticket is on the configured site, without Claude', async () => {
@@ -928,6 +934,219 @@ describe('ClaudeJiraSource.fetchOne through the API', () => {
     };
     const source = new ClaudeJiraSource(deps(runner), undefined, undefined, { rows: rowsThat(refresh, false) });
     await source.fetchOne(await seeded(), signal);
+    expect(runner.queries).toHaveLength(1);
+  });
+});
+
+describe('ClaudeJiraSource.fetch through the API', () => {
+  const SITE = 'https://example.atlassian.net';
+  const OTHER = 'https://other.atlassian.net';
+  const slim = (key: string, over: Record<string, unknown> = {}) => ({
+    key,
+    siteUrl: SITE,
+    assignment: 'assigned',
+    summary: `The scout on ${key}`,
+    ...over,
+  });
+  const { assignment: _a, ...fields } = assignedIssue;
+  const one = (key: string, over: Record<string, unknown> = {}) => ({
+    ...fields,
+    key,
+    summary: `Claude on ${key}`,
+    assignedTo: null,
+    unassigned: false,
+    inOpenSprint: false,
+    flagged: false,
+    merged: false,
+    ...over,
+  });
+  const rowOf = (key: string, summary: string, siteUrl = SITE): IntakeItem =>
+    jiraItem({ ...assignedIssue, key, summary, siteUrl, statusCategory: 'in-progress', assignment: 'assigned' }, null);
+  const apiItemOf = (ticket: FoundTicket): IntakeItem => rowOf(ticket.key, ticket.summary ?? '');
+  const fakeRows = (
+    opts: { ready?: boolean; build?: (found: readonly FoundTicket[]) => Promise<IntakeItem[]> } = {},
+  ) => {
+    const built: FoundTicket[][] = [];
+    const rows: ApiRows = {
+      handles: () => true,
+      onSite: (url) => url.startsWith(SITE),
+      refresh: async () => new Map(),
+      notice: () => null,
+      ready: async () => opts.ready ?? true,
+      build: async (found) => {
+        built.push([...found]);
+        return opts.build ? opts.build(found) : found.map(apiItemOf);
+      },
+    };
+    return { rows, built };
+  };
+  const source = (
+    runner: ReturnType<typeof fakeRunner>,
+    rows: ApiRows,
+    { added = [], worked = [], known = [] }: { added?: string[]; worked?: string[]; known?: IntakeItem[] } = {},
+  ) =>
+    new ClaudeJiraSource(
+      deps(runner),
+      () => added,
+      () => worked,
+      { rows, knownItem: (id) => known.find((item) => item.id === id) ?? null },
+    );
+  const unavailable = async (): Promise<IntakeItem[]> => {
+    throw new JiraUnavailable('Jira is down');
+  };
+
+  it('with the API ready, the scout gets the slim prompt and schema', async () => {
+    const runner = fakeRunner({ issues: [] });
+    await source(runner, fakeRows().rows, { added: ['GG-9'], worked: ['GG-7'] }).fetch(signal);
+
+    const query = runner.queries[0]!;
+    expect(query.schema).toEqual(jsonSchemaOf(slimSchema));
+    for (const word of ['sprintKeys', 'flaggedKeys', 'mergedKeys', 'addedIssues'])
+      expect(query.prompt).not.toContain(word);
+    expect(query.prompt).not.toContain('GG-9');
+    expect(query.prompt).toContain(String(READY_LIMIT));
+    expect(query.prompt).toContain('status not in ("Icebox")');
+    expect(query.maxTurns).toBe(25);
+  });
+
+  it('the API fills every field', async () => {
+    const runner = fakeRunner({ issues: [slim('GG-1'), slim('GG-2', { assignment: 'unassigned' })] });
+    const returned: IntakeItem[] = [];
+    const { rows, built } = fakeRows({
+      build: async (found) => {
+        returned.push(...found.map(apiItemOf));
+        return returned;
+      },
+    });
+    const known = [rowOf('GG-9', 'The row on GG-9')];
+
+    const items = await source(runner, rows, { added: ['GG-9', 'GG-1'], worked: ['GG-7'], known }).fetch(signal);
+
+    expect(built).toEqual([
+      [
+        { key: 'GG-1', ready: false, summary: 'The scout on GG-1', added: true, worked: false },
+        { key: 'GG-2', ready: true, summary: 'The scout on GG-2', added: false, worked: false },
+        { key: 'GG-9', ready: false, summary: 'The row on GG-9', added: true, worked: false },
+        { key: 'GG-7', ready: false, summary: null, added: false, worked: true },
+      ],
+    ]);
+    expect(items).toEqual(returned);
+    expect(runner.queries).toHaveLength(1);
+  });
+
+  it("myself failing runs today's full prompt", async () => {
+    const runner = fakeRunner({ issues: [], sprintKeys: [], flaggedKeys: [], mergedKeys: [], addedIssues: [] });
+    const { rows, built } = fakeRows({ ready: false });
+    await source(runner, rows).fetch(signal);
+
+    expect(runner.queries[0]?.schema).toEqual(jsonSchemaOf(outputSchema));
+    expect(runner.queries[0]?.maxTurns).toBe(40);
+    expect(built).toEqual([]);
+  });
+
+  it('the API failing after the slim run reads those keys in one Claude call', async () => {
+    const runner = fakeRunner(
+      { issues: [slim('GG-1'), slim('GG-2', { assignment: 'unassigned' })] },
+      { issues: [one('GG-1'), one('GG-2', { unassigned: true, inOpenSprint: true }), one('GG-9')] },
+    );
+    const { rows } = fakeRows({ build: unavailable });
+
+    const items = await source(runner, rows, { added: ['GG-9'] }).fetch(signal);
+
+    expect(runner.queries).toHaveLength(2);
+    const query = runner.queries[1]!;
+    expect(query.schema).toEqual(jsonSchemaOf(manySchema));
+    expect(query.maxTurns).toBe(30);
+    for (const key of ['GG-1', 'GG-2', 'GG-9']) expect(query.prompt).toContain(key);
+    expect(items.map((item) => item.id)).toEqual(['jira:GG-1', 'jira:GG-2', 'jira:GG-9']);
+    expect(items[1]?.metadata).toMatchObject({ assignment: 'unassigned', sprint: 'Invented Sprint 42' });
+    expect(items[0]?.metadata).toMatchObject({ assignment: 'assigned', sprint: null });
+  });
+
+  it('asks again when the Claude read answers about a key it was not asked for', async () => {
+    const runner = fakeRunner({ issues: [slim('GG-1')] }, { issues: [one('GG-5')] }, { issues: [one('GG-1')] });
+    const items = await source(runner, fakeRows({ build: unavailable }).rows).fetch(signal);
+
+    expect(runner.queries).toHaveLength(3);
+    expect(items.map((item) => item.id)).toEqual(['jira:GG-1']);
+  });
+
+  it('tickets on another site are read with Claude, the rest through the API', async () => {
+    const runner = fakeRunner(
+      { issues: [slim('GG-1'), slim('GG-2', { siteUrl: `${OTHER}/` })] },
+      { issues: [one('GG-2', { siteUrl: OTHER }), one('GG-9', { siteUrl: OTHER })] },
+    );
+    const { rows, built } = fakeRows();
+    const known = [rowOf('GG-9', 'The row on GG-9', OTHER)];
+
+    const items = await source(runner, rows, { added: ['GG-9', 'GG-8'], known }).fetch(signal);
+
+    expect(built.map((found) => found.map((ticket) => ticket.key))).toEqual([['GG-1', 'GG-8']]);
+    const claude = runner.queries[1]!.prompt;
+    expect(claude).toContain('GG-2');
+    expect(claude).toContain('GG-9');
+    expect(claude).not.toContain('GG-1');
+    expect(claude).not.toContain('GG-8');
+    expect(items.map((item) => item.id)).toEqual(['jira:GG-1', 'jira:GG-8', 'jira:GG-2', 'jira:GG-9']);
+  });
+
+  it('added and worked-on tickets keep their row summary on the Claude fallback read too', async () => {
+    const runner = fakeRunner(
+      { issues: [slim('GG-1')] },
+      { issues: [one('GG-1'), one('GG-9'), one('GG-7'), one('GG-6')] },
+    );
+    const known = [rowOf('GG-9', 'The row on GG-9'), rowOf('GG-7', 'The row on GG-7'), rowOf('GG-6', '')];
+
+    const items = await source(runner, fakeRows({ build: unavailable }).rows, {
+      added: ['GG-9'],
+      worked: ['GG-7', 'GG-6'],
+      known,
+    }).fetch(signal);
+
+    expect(items.map((item) => item.summary)).toEqual([
+      'The scout on GG-1',
+      'The row on GG-9',
+      'The row on GG-7',
+      'Claude on GG-6',
+    ]);
+  });
+
+  it("the Claude read applies today's rules: Icebox only when added, worked-on until settled, the ready limit", async () => {
+    const ready = Array.from({ length: READY_LIMIT + 2 }, (_, i) => `RD-${i + 1}`);
+    const runner = fakeRunner(
+      { issues: [slim('GG-1'), ...ready.map((key) => slim(key, { assignment: 'unassigned' }))] },
+      {
+        issues: [
+          one('GG-1', { status: 'Icebox' }),
+          ...ready.map((key) => one(key, { unassigned: true })),
+          one('GG-9', { status: 'Icebox' }),
+          one('GG-7', { status: 'Done', statusCategory: 'done' }),
+          one('GG-6', { unassigned: true }),
+        ],
+      },
+    );
+
+    const items = await source(runner, fakeRows({ build: unavailable }).rows, {
+      added: ['GG-9'],
+      worked: ['GG-7', 'GG-6'],
+    }).fetch(signal);
+
+    expect(items.map((item) => item.externalId)).toEqual([...ready.slice(0, READY_LIMIT), 'GG-9', 'GG-6']);
+    // Only a ticket the scout found ready reads as unassigned; GG-6 nobody holds, but it was not found ready.
+    expect(items.find((item) => item.id === itemId('jira', 'GG-6'))?.metadata).toMatchObject({
+      assignment: 'assigned',
+    });
+  });
+
+  it("JiraRejected from build fails the refresh with Jira's message", async () => {
+    const runner = fakeRunner({ issues: [slim('GG-1')] });
+    const { rows } = fakeRows({
+      build: async () => {
+        throw new JiraRejected('Jira says no', 400);
+      },
+    });
+
+    await expect(source(runner, rows).fetch(signal)).rejects.toThrow('Jira says no');
     expect(runner.queries).toHaveLength(1);
   });
 });

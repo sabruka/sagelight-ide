@@ -1,12 +1,12 @@
 import { matchStatus, statusNames, type StatusTranslations } from '@shared/statuses';
 import { z } from 'zod';
-import { itemId, type IntakeItem, type IsoDate, type ItemId } from '@shared/domain';
+import { itemId, type AgentDefinition, type IntakeItem, type IsoDate, type ItemId } from '@shared/domain';
 import { fingerprint } from '../../domain/fingerprint';
 import { JIRA_KEY, type JiraMetadata } from '../../domain/metadata';
 import type { ItemSource } from '../../domain/ports';
 import { JiraUnavailable } from '../jira/jira-api';
 import { OPEN_SPRINT, READY_LIMIT, settled } from '../jira/jira-rules';
-import type { ApiRows } from '../jira/jira-rows';
+import type { ApiRows, FoundTicket } from '../jira/jira-rows';
 import { localDate, runValidated, scout, type ClaudeSourceDeps } from './structured';
 
 const issueSchema = z.object({
@@ -55,7 +55,7 @@ const addedIssueSchema = issueSchema.omit({ assignment: true }).extend({
 /** The query whose result decides sprint membership: an issue's own sprint field also lists closed sprints. */
 const OPEN_SPRINT_JQL = 'assignee = currentUser() AND sprint in openSprints() AND resolution = Unresolved';
 
-const outputSchema = z.object({
+export const outputSchema = z.object({
   issues: z.array(issueSchema),
   sprintKeys: z
     .array(issueSchema.shape.key)
@@ -71,8 +71,13 @@ const outputSchema = z.object({
   addedIssues: z.array(addedIssueSchema).describe('The tickets the owner added by hand, each once'),
 });
 
+/** What the scout returns when the API fills every field: only enough to find each ticket, and its one-liner. */
+export const slimSchema = z.object({
+  issues: z.array(issueSchema.pick({ key: true, siteUrl: true, assignment: true, summary: true })),
+});
+
 /** Parked work, Icebox or what the owner's board calls it: the owner never wants it in Intake. */
-const iced = (issue: JiraIssue, translations: StatusTranslations) =>
+const iced = (issue: Pick<JiraIssue, 'status'>, translations: StatusTranslations) =>
   matchStatus(issue.status, translations) === 'icebox';
 
 /** The JQL that leaves out every name for Icebox. Settings refuses a name with a quote or backslash in it. */
@@ -97,6 +102,14 @@ const addedStep = (added: readonly string[], worked: readonly string[]) => {
     : `Then fetch the tickets the owner added to Intake by hand, whoever holds them and whatever their status, Icebox and done ones included, and the unresolved ones they worked on, whoever holds them now: \`${jql}\`. List each in "addedIssues", with "assignedTo" naming the assignee when it is someone other than the owner. Leave out a key Jira cannot find.`;
 };
 
+/** The scout's two groups, the same in the full and the slim prompt. */
+const groups = (
+  translations: StatusTranslations,
+) => `Find the Jira work that needs the owner's attention, in two groups. Leave out issues in the Icebox status in both (add \`AND ${icebox(translations)}\` to each search):
+
+1. Unresolved issues assigned to the owner. Set "assignment" to "assigned".
+2. Ready to pick up: unassigned issues in the first column (the "To Do" status category) of the owner's open sprint. Find that sprint from the owner's assigned issues (\`sprint in openSprints()\`), then search it, for example \`sprint = <id> AND assignee is EMPTY AND statusCategory = "To Do"\`. Set "assignment" to "unassigned". List at most ${READY_LIMIT}, highest priority first. Skip this group when the owner has no open sprint.`;
+
 const prompt = (
   today: string,
   addedKeys: readonly string[],
@@ -104,10 +117,7 @@ const prompt = (
   translations: StatusTranslations,
 ) => `Today is ${today}.
 
-Find the Jira work that needs the owner's attention, in two groups. Leave out issues in the Icebox status in both (add \`AND ${icebox(translations)}\` to each search):
-
-1. Unresolved issues assigned to the owner. Set "assignment" to "assigned".
-2. Ready to pick up: unassigned issues in the first column (the "To Do" status category) of the owner's open sprint. Find that sprint from the owner's assigned issues (\`sprint in openSprints()\`), then search it, for example \`sprint = <id> AND assignee is EMPTY AND statusCategory = "To Do"\`. Set "assignment" to "unassigned". List at most ${READY_LIMIT}, highest priority first. Skip this group when the owner has no open sprint.
+${groups(translations)}
 
 Then run the JQL \`${OPEN_SPRINT_JQL}\` and list every key it returns in "sprintKeys", even when you cannot see a sprint on the issue itself; an empty list when it returns nothing.
 
@@ -120,6 +130,13 @@ Then read the Development field of every key you list: the summary Jira keeps of
 Give each issue's "status" as its status's name exactly as Jira gives it, unchanged. Give each issue's "statusCategory" from its status's category as Jira reports it, not from the status name. Set an issue's "sprint" to the name of its open sprint when you know it, else null.
 
 For each issue give the key exactly as Jira returns it and the base URL of its site. Answer with the structured output only.`;
+
+/** The slim prompt: the scout only finds the tickets; Sagelight reads their fields through Jira's API. */
+const slimPrompt = (today: string, translations: StatusTranslations) => `Today is ${today}.
+
+${groups(translations)}
+
+For each issue give its key, siteUrl, assignment and summary only: the key exactly as Jira returns it, the base URL of its site, and one or two sentences on what is being asked of the owner. Do not read sprints, the Flagged field or the Development field, and do not look up the tickets the owner added by hand or worked on: Sagelight reads those itself. Answer with the structured output only.`;
 
 /** One ticket read again on its own: what a full run learns of it across its several searches. */
 const oneSchema = addedIssueSchema.extend({
@@ -139,8 +156,42 @@ Set "flagged" to whether its Flagged field is set. Read its Development field (f
 
 Give the key exactly as Jira returns it and the base URL of its site. Answer with the structured output only.`;
 
+/** Several tickets read again in one run, each as `oneSchema` reads one: the slim run's fallback. */
+export const manySchema = z.object({ issues: z.array(oneSchema) });
+
+const manyPrompt = (today: string, keys: readonly string[]) => `Today is ${today}.
+
+Read the Jira issues ${keys.join(', ')} and nothing else, for example with \`key in (${keys.join(', ')})\`. Leave out a key Jira cannot find. Give each issue's "status" as its status's name exactly as Jira gives it, unchanged, and its "statusCategory" from its status's category as Jira reports it. Set "assignedTo" to the assignee's display name when someone other than the owner (atlassianUserInfo) holds it, else null; "unassigned" to true when nobody holds it.
+
+Run \`key in (${keys.join(', ')}) AND sprint in openSprints()\`: set each issue's "inOpenSprint" to whether it returns the issue, and "sprint" to the name of that open sprint when you know it, else null.
+
+Set each issue's "flagged" to whether its Flagged field is set. Read each issue's Development field (fetch it by name if the issue leaves it out), the summary Jira keeps of the pull requests GitHub links to it, for example \`{pullrequest={dataType=pullrequest, state=MERGED, stateCount=2}, …}\`: set "merged" to whether the pull request state is MERGED.
+
+Give each key exactly as Jira returns it and the base URL of its site. Answer with the structured output only.`;
+
 export type JiraIssue = z.infer<typeof issueSchema>;
 type AddedIssue = z.infer<typeof addedIssueSchema>;
+type OneIssue = z.infer<typeof oneSchema>;
+
+/**
+ * A ticket read on its own as an Intake item. Unassigned only when it was ready to pick up and nobody holds it yet;
+ * a summary from elsewhere (the scout's, the row's) wins over the one this read wrote.
+ */
+function oneItem(output: OneIssue, context: Pick<FoundTicket, 'ready' | 'summary'>): IntakeItem {
+  const { assignedTo, unassigned, inOpenSprint, flagged, merged, ...fields } = output;
+  const issue: JiraIssue = {
+    ...fields,
+    summary: context.summary || fields.summary,
+    assignment: context.ready && unassigned ? 'unassigned' : 'assigned',
+  };
+  return jiraItem(issue, inOpenSprint ? issue.sprint || OPEN_SPRINT : null, { flagged, merged, assignedTo });
+}
+
+/** At most READY_LIMIT tickets still ready to pick up, the first ones; every other ticket. */
+function withinReadyLimit(items: readonly IntakeItem[]): IntakeItem[] {
+  let ready = 0;
+  return items.filter((item) => (item.metadata as JiraMetadata).assignment !== 'unassigned' || ready++ < READY_LIMIT);
+}
 
 /**
  * Sprint membership from the query, not the issue's fields: an assigned issue is in the open sprint only when the
@@ -212,13 +263,21 @@ export class ClaudeJiraSource implements ItemSource {
   /** Why the Jira API could not serve the latest read, when Claude stood in. */
   notice = (): string | null => this.options.rows?.notice() ?? null;
 
-  async fetch(signal: AbortSignal): Promise<IntakeItem[]> {
-    const agent = scout(this.deps.catalog, 'jira-scout');
-    const translations = this.deps.settings.get().statusTranslations;
-    // Only well-formed keys reach the JQL.
+  /** The added keys, and the worked-on ones not added; only well-formed keys reach the JQL. */
+  private revisitKeys(): { addedKeys: string[]; workedKeys: string[] } {
     const addedKeys = [...new Set(this.addedKeys())].filter((key) => JIRA_KEY.test(key));
     const added = new Set(addedKeys);
     const workedKeys = [...new Set(this.workedKeys())].filter((key) => JIRA_KEY.test(key) && !added.has(key));
+    return { addedKeys, workedKeys };
+  }
+
+  async fetch(signal: AbortSignal): Promise<IntakeItem[]> {
+    const agent = scout(this.deps.catalog, 'jira-scout');
+    const { rows } = this.options;
+    if (rows && (await rows.ready(signal))) return this.fetchSlim(rows, agent, signal);
+    const translations = this.deps.settings.get().statusTranslations;
+    const { addedKeys, workedKeys } = this.revisitKeys();
+    const added = new Set(addedKeys);
     const worked = new Set(workedKeys);
     const output = await runValidated(
       this.deps.runner,
@@ -267,6 +326,104 @@ export class ClaudeJiraSource implements ItemSource {
   }
 
   /**
+   * The scout only finds tickets; Jira's API reads them and the owner's added and worked-on ones. A ticket on another
+   * site, or every one when the API stops answering, is read with Claude instead, by the same rules.
+   */
+  private async fetchSlim(rows: ApiRows, agent: AgentDefinition, signal: AbortSignal): Promise<IntakeItem[]> {
+    const { models, statusTranslations } = this.deps.settings.get();
+    const output = await runValidated(
+      this.deps.runner,
+      {
+        systemPrompt: agent.prompt,
+        prompt: slimPrompt(localDate(this.deps.clock.now()), statusTranslations),
+        model: models.fetch,
+        allowedTools: agent.tools,
+        maxTurns: 25,
+        signal,
+      },
+      slimSchema,
+    );
+    const { addedKeys, workedKeys } = this.revisitKeys();
+    const added = new Set(addedKeys);
+    const worked = new Set(workedKeys);
+    // Each ticket once, with the URL that says which site it is on: the scout's, else its row's (none: the configured site).
+    const tickets = new Map<string, { ticket: FoundTicket; url: string | null }>();
+    for (const issue of output.issues) {
+      if (tickets.has(issue.key)) continue;
+      const ticket = {
+        key: issue.key,
+        ready: issue.assignment === 'unassigned',
+        summary: issue.summary,
+        added: added.has(issue.key),
+        worked: worked.has(issue.key),
+      };
+      tickets.set(issue.key, { ticket, url: issue.siteUrl });
+    }
+    for (const key of [...addedKeys, ...workedKeys]) {
+      if (tickets.has(key)) continue;
+      const row = this.options.knownItem?.(itemId('jira', key)) ?? null;
+      const ticket = {
+        key,
+        ready: false,
+        summary: row?.summary || null,
+        added: added.has(key),
+        worked: worked.has(key),
+      };
+      tickets.set(key, { ticket, url: row?.url ?? null });
+    }
+    const onSite: FoundTicket[] = [];
+    const offSite: FoundTicket[] = [];
+    for (const { ticket, url } of tickets.values()) (url === null || rows.onSite(url) ? onSite : offSite).push(ticket);
+
+    let fromApi: IntakeItem[] = [];
+    let byClaude = offSite;
+    if (onSite.length > 0) {
+      try {
+        fromApi = await rows.build(onSite, signal);
+      } catch (error) {
+        // Only an unavailable API falls back; Jira's own refusal and a caller's abort fail the refresh.
+        if (!(error instanceof JiraUnavailable)) throw error;
+        byClaude = [...onSite, ...offSite];
+      }
+    }
+    const fromClaude = byClaude.length > 0 ? await this.readWithClaude(byClaude, signal) : [];
+    return withinReadyLimit([...new Map([...fromApi, ...fromClaude].map((item) => [item.id, item])).values()]);
+  }
+
+  /**
+   * The found tickets read with Claude in one run, by today's rules: Icebox only when added, worked-on ones until they
+   * are settled, added ones always.
+   */
+  private async readWithClaude(tickets: readonly FoundTicket[], signal: AbortSignal): Promise<IntakeItem[]> {
+    const agent = scout(this.deps.catalog, 'jira-scout');
+    const { models, statusTranslations } = this.deps.settings.get();
+    const asked = new Map(tickets.map((ticket) => [ticket.key, ticket]));
+    const keys = [...asked.keys()];
+    const output = await runValidated(
+      this.deps.runner,
+      {
+        systemPrompt: agent.prompt,
+        prompt: manyPrompt(localDate(this.deps.clock.now()), keys),
+        model: models.fetch,
+        allowedTools: agent.tools,
+        maxTurns: 30,
+        signal,
+      },
+      manySchema.refine((answer) => answer.issues.every((issue) => asked.has(issue.key)), {
+        message: `every key must be one of ${keys.join(', ')}`,
+        path: ['issues'],
+      }),
+    );
+    return output.issues.flatMap((issue) => {
+      const ticket = asked.get(issue.key)!;
+      const gone =
+        iced(issue, statusTranslations) ||
+        (ticket.worked && settled(issue.status, issue.statusCategory, statusTranslations));
+      return !ticket.added && gone ? [] : [oneItem(issue, ticket)];
+    });
+  }
+
+  /**
    * Reads one ticket again: its status, who holds it, its sprint, flag and merged PRs. Null once it is done, Won't Do
    * or in the Icebox, by Jira's category or the owner's translations; Intake keeps one the owner added regardless.
    */
@@ -297,8 +454,7 @@ export class ClaudeJiraSource implements ItemSource {
       oneSchema.refine((issue) => issue.key === key, { message: `key must be ${key}`, path: ['key'] }),
     );
     if (settled(output.status, output.statusCategory, statusTranslations)) return null;
-    const { assignedTo, unassigned, inOpenSprint, flagged, merged, ...fields } = output;
-    const issue: JiraIssue = { ...fields, assignment: unassigned ? 'unassigned' : 'assigned' };
-    return jiraItem(issue, inOpenSprint ? issue.sprint || OPEN_SPRINT : null, { flagged, merged, assignedTo });
+    // Read on its own, a ticket nobody holds reads as ready to pick up, and keeps the summary this read wrote.
+    return oneItem(output, { ready: true, summary: null });
   }
 }
