@@ -35,14 +35,19 @@ test.beforeAll(async () => {
   const db = openDb();
   db.prepare('INSERT INTO worked_on (item_id, since) VALUES (?, ?)').run('jira:PLAT-3', '2026-12-01T09:00:00.000Z');
   db.close();
-  // The owner once started Claude on PLAT-2, in a Workspace Space that is gone now.
+  // The owner ran QA on PLAT-2 in a Workspace Space that is still open: an open session, on Ben's ticket.
   writeFileSync(
     join(userData, 'launches.json'),
-    JSON.stringify([{ itemId: 'jira:PLAT-2', purpose: 'qa', app: 'native', handle: 'gone-space' }]),
+    JSON.stringify([{ itemId: 'jira:PLAT-2', purpose: 'qa', app: 'native', handle: 'qa-space' }]),
+  );
+  mkdirSync(join(userData, 'workspace'));
+  writeFileSync(
+    join(userData, 'workspace', 'spaces.json'),
+    JSON.stringify([{ id: 'qa-space', name: 'QA PLAT-2', folder: scratch, sessionId: 'qa-session' }]),
   );
   writeFileSync(
     join(userData, 'settings.json'),
-    JSON.stringify({ settings: { autoRefresh: { free: null, claude: null } } }),
+    JSON.stringify({ settings: { autoRefresh: { free: null, claude: null }, terminalApp: 'native' } }),
   );
   app = await electron.launch({ args: [root], env: { ...process.env, SAGELIGHT_USER_DATA: userData } });
   page = await app.firstWindow();
@@ -63,7 +68,13 @@ const green = (title: string) =>
 const yellow = (title: string) =>
   page.getByRole('listitem', { name: title }).getByRole('img', { name: "You worked on this; it's no longer yours" });
 
-test('a ticket you worked on that someone else, or nobody, holds now lights yellow; one you never touched stays dark', async () => {
+test('a ticket you worked on that someone else, or nobody, holds now lights yellow, open session or not; one you never touched stays dark', async () => {
+  // The QA session is open: the row offers Resume.
+  const launched = page.getByRole('listitem', { name: LAUNCHED });
+  await launched.click({ position: { x: 12, y: 10 } });
+  await expect(launched.getByRole('group', { name: 'Primary action' }).getByRole('button').first()).toHaveText(
+    'Resume',
+  );
   await expect(green(MINE)).toBeVisible();
   await expect(yellow(MINE)).toHaveCount(0);
   await expect(yellow(LAUNCHED)).toBeVisible();

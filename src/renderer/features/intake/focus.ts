@@ -30,18 +30,19 @@ const started = ({ item }: IntakeEntry) => ticketStarted(item);
 /**
  * Something the owner is actively working on, lit green on its row: a Jira ticket assigned to them (one stored without
  * an assignment counts) that has started and is not finished, a PR they wrote or are asked to review, or any item with
- * a Claude session still open.
+ * a Claude session still open. A ticket someone else holds is never green, open session or not.
  */
 export const workingOn = (entry: IntakeEntry, sessions: OpenSessions): boolean => {
   const { item } = entry;
+  if (item.kind === 'jira' && heldBySomeoneElse(item)) return false;
   if ((sessions[item.id]?.length ?? 0) > 0) return true;
   if (item.kind === 'github-pr') return item.metadata.role === 'author' || item.metadata.role === 'review-requested';
   return ownTicketUnderway(item);
 };
 
 /**
- * A ticket the owner worked on that is no longer theirs, lit yellow on its row: someone else holds it, or nobody does,
- * and it is not finished. A row lit green is never yellow.
+ * A ticket the owner worked on that is no longer theirs, lit yellow on its row: someone else holds it (even with a
+ * Claude session still open on it), or nobody does, and it is not finished. A row lit green is never yellow.
  */
 export const steppedAway = (entry: IntakeEntry, sessions: OpenSessions): boolean => {
   const { item } = entry;
