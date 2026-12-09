@@ -1,9 +1,19 @@
 import { appendFileSync } from 'node:fs';
+import type { SprintPerson } from '@shared/domain';
 import type { MoveTarget } from '@shared/statuses';
 import type { TicketActions } from '../../domain/ports';
 import type { Ticket } from '../../domain/tickets';
 
-/** Stands in for Jira in end-to-end runs (SAGELIGHT_FAKE_JIRA_WRITES): records each write as a JSON line. */
+/** The sprint board end-to-end runs see. */
+export const FAKE_SPRINT_PEOPLE: readonly SprintPerson[] = [
+  { accountId: 'acct-ana', displayName: 'Ana Ortiz' },
+  { accountId: 'acct-sam', displayName: 'Sam Quinn' },
+];
+
+/**
+ * Stands in for Jira in end-to-end runs (SAGELIGHT_FAKE_JIRA_WRITES): records each write as a JSON line, and reads
+ * FAKE_SPRINT_PEOPLE as every sprint board.
+ */
 export class RecordingTicketActions implements TicketActions {
   constructor(private readonly path: string) {}
 
@@ -11,7 +21,17 @@ export class RecordingTicketActions implements TicketActions {
     appendFileSync(this.path, `${JSON.stringify({ type: 'closeWontDo', key, site, comment })}\n`);
   }
 
-  async moveTicket({ key, site }: Ticket, to: MoveTarget, _signal?: AbortSignal): Promise<void> {
-    appendFileSync(this.path, `${JSON.stringify({ type: 'moveTicket', key, site, to })}\n`);
+  async moveTicket(
+    { key, site }: Ticket,
+    to: MoveTarget,
+    _signal?: AbortSignal,
+    assignee?: SprintPerson,
+  ): Promise<void> {
+    const write = { type: 'moveTicket', key, site, to, ...(assignee ? { assignee: assignee.accountId } : {}) };
+    appendFileSync(this.path, `${JSON.stringify(write)}\n`);
+  }
+
+  async sprintPeople(_ticket: Ticket, _sprint: string | null, _signal?: AbortSignal): Promise<SprintPerson[]> {
+    return [...FAKE_SPRINT_PEOPLE];
   }
 }

@@ -1,5 +1,5 @@
-import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import type { IntakeItem, LaunchPlan } from '@shared/domain';
+import { useEffect, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import type { IntakeItem, LaunchPlan, SprintPerson } from '@shared/domain';
 import { Button } from '../../ui/Button';
 import { HoverCard } from '../../ui/HoverCard';
 import { Icon, type IconName } from '../../ui/Icon';
@@ -167,6 +167,14 @@ const MORE_ACTION_ITEM = (action: MoreAction): Omit<MenuItem, 'onSelect'> => {
         danger: true,
       };
     case 'move-ticket':
+      if (action.assign) {
+        return {
+          id: `move-to-${action.to}-assign`,
+          label: 'Move to In QA and Assign',
+          hint: 'Moves it in Jira and hands it to someone on the sprint board',
+          icon: 'send',
+        };
+      }
       return {
         id: `move-to-${action.to}`,
         label: action.to === 'in-review' ? 'Move Ticket to In Review' : 'Move to In QA',
@@ -593,6 +601,105 @@ export function LaunchConfirm({ plan, busy, onChoose }: LaunchConfirmProps) {
       ) : (
         <span className="pl-5 text-micro text-fg-faint">{plan.why}</span>
       )}
+    </div>
+  );
+}
+
+interface AssignPickerProps {
+  ticket: IntakeItem;
+  busy: boolean;
+  /** Reads who is on the ticket's sprint board. */
+  load: () => Promise<SprintPerson[]>;
+  /** Moves the ticket to In QA, assigned to `person`, or left as it is when null. */
+  onPick: (person: SprintPerson | null) => void;
+  onCancel: () => void;
+}
+
+/**
+ * Move to In QA and Assign: reads the ticket's sprint board, then offers everyone on it, and Move to In QA without
+ * assigning for someone who is not. A filter narrows a long board; Escape cancels.
+ */
+export function AssignPicker({ ticket, busy, load, onPick, onCancel }: AssignPickerProps) {
+  const [people, setPeople] = useState<SprintPerson[] | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [filter, setFilter] = useState('');
+  useEffect(() => {
+    let live = true;
+    load().then(
+      (found) => live && setPeople(found),
+      (cause: unknown) => live && setFailure(cause instanceof Error ? cause.message : String(cause)),
+    );
+    return () => {
+      live = false;
+    };
+    // Read the board once per opening.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const needle = filter.trim().toLowerCase();
+  const shown = (people ?? []).filter((person) => person.displayName.toLowerCase().includes(needle));
+
+  return (
+    <div
+      role="group"
+      aria-label="Move to In QA and Assign"
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        onCancel();
+      }}
+      onClick={(event) => event.stopPropagation()}
+      className="grid gap-1.5 pt-1 pb-1.5 pl-7"
+    >
+      <div className="flex items-center gap-2">
+        <Icon name="send" size={13} className="text-accent-300" />
+        <span className="min-w-0 truncate text-meta text-fg-strong">{`Move ${ticket.externalId} to In QA and assign it to:`}</span>
+      </div>
+      {people === null && failure === null && (
+        <span className="flex items-center gap-1.5 text-meta text-fg-muted">
+          <Icon name="refresh" size={12} className="animate-spin" /> Reading the sprint board…
+        </span>
+      )}
+      {failure !== null && <span className="text-meta text-bad">{failure}</span>}
+      {people !== null && (
+        <>
+          {people.length > 6 && (
+            <input
+              autoFocus
+              value={filter}
+              onChange={(event) => setFilter(event.target.value)}
+              aria-label="Filter the sprint board"
+              placeholder="Filter by name"
+              className="w-56 rounded bg-canvas px-2 py-1 text-meta text-fg-strong ring-1 ring-line outline-none placeholder:text-fg-faint focus:ring-accent-500"
+            />
+          )}
+          <ul aria-label="Sprint board" className="flex flex-wrap gap-1.5">
+            {shown.map((person, index) => (
+              <li key={person.accountId}>
+                <Button autoFocus={index === 0 && people.length <= 6} disabled={busy} onClick={() => onPick(person)}>
+                  {person.displayName}
+                </Button>
+              </li>
+            ))}
+            {people.length === 0 && (
+              <li className="text-meta text-fg-muted">Nobody is assigned on the sprint board.</li>
+            )}
+          </ul>
+        </>
+      )}
+      <div className="flex items-center gap-2">
+        <Button
+          variant="primary"
+          disabled={busy}
+          icon={busy ? 'refresh' : 'send'}
+          spinning={busy}
+          onClick={() => onPick(null)}
+        >
+          {busy ? 'Moving…' : 'Move to In QA without assigning'}
+        </Button>
+        <Button disabled={busy} onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
     </div>
   );
 }

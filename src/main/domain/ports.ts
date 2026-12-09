@@ -1,3 +1,4 @@
+import type { SprintPerson } from '@shared/domain';
 // Ports: the interfaces domain services depend on (dependency inversion).
 // Concrete adapters live in src/main/infra and are wired only in src/main/composition.ts.
 
@@ -73,7 +74,9 @@ export interface TicketActions {
   /** Posts `comment` on the ticket, then moves it to Won't Do. Rejects with Jira's error. */
   closeWontDo(ticket: Ticket, comment: string, signal: AbortSignal): Promise<void>;
   /** Moves the ticket to In Review or In QA, or what its board calls it, and nothing else. Rejects with Jira's error. */
-  moveTicket(ticket: Ticket, to: MoveTarget, signal: AbortSignal): Promise<void>;
+  moveTicket(ticket: Ticket, to: MoveTarget, signal: AbortSignal, assignee?: SprintPerson): Promise<void>;
+  /** Everyone assigned an issue on the ticket's sprint board (`sprint`, else its project's open sprints), by name. */
+  sprintPeople(ticket: Ticket, sprint: string | null, signal: AbortSignal): Promise<SprintPerson[]>;
 }
 
 // ---------- Pull requests ----------

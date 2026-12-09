@@ -328,11 +328,14 @@ function Intake({ snapshot, focus, collapsed, slack, navigate }: IntakeProps) {
         },
         neighbourOf(entry),
       ),
-    moveTicket: (entry, to) =>
+    moveTicket: (entry, to, assignee) =>
       void run(entry, async () => {
-        await sagelight.tickets.moveTicket({ itemId: entry.item.id, to });
-        return `Moved ${entry.item.externalId} to ${IDE_STATUS_LABEL[to]}.`;
+        const assign = assignee ? { assignee: { accountId: assignee.accountId } } : {};
+        await sagelight.tickets.moveTicket({ itemId: entry.item.id, to, ...assign });
+        const moved = `Moved ${entry.item.externalId} to ${IDE_STATUS_LABEL[to]}`;
+        return assignee ? `${moved} and assigned it to ${assignee.displayName}.` : `${moved}.`;
       }),
+    sprintPeople: (entry) => sagelight.tickets.sprintPeople({ itemId: entry.item.id }),
     launchWith: (entry, purpose, app) => void planLaunch(entry, purpose, app),
     copyReviewRequest: (entry, pr) =>
       void run(entry, async () => {

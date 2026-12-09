@@ -1,4 +1,4 @@
-// Move Ticket to In Review and Move to In QA, and a status translated in Settings, end to end with a throwaway profile. Claude is off and SAGELIGHT_FAKE_JIRA_WRITES records
+// Move Ticket to In Review, Move to In QA (and Assign), and a status translated in Settings, end to end with a throwaway profile. Claude is off and SAGELIGHT_FAKE_JIRA_WRITES records
 // the write instead of reaching Jira, so nothing moves anywhere.
 
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
@@ -63,10 +63,39 @@ test('the + on a ticket In Review offers Move to In QA, and no Move Ticket to In
   await openMore(REVIEWING);
   await expect(page.getByRole('menuitem', { name: /Close Ticket as Won't Do/ })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: /Move Ticket to In Review/ })).toHaveCount(0);
-  await page.getByRole('menuitem', { name: /Move to In QA/ }).click();
+  await page.getByRole('menuitem', { name: /Move to In QA(?! and Assign)/ }).click();
 
   await expect(row(REVIEWING).getByRole('status')).toHaveText('Moved PLAT-483 to In QA.');
   expect(jiraWrites()).toEqual([{ type: 'moveTicket', key: 'PLAT-483', site: 'acme.atlassian.net', to: 'in-qa' }]);
+});
+
+test('Move to In QA and Assign offers the sprint board, and hands the ticket to the one picked', async () => {
+  await openMore(REVIEWING);
+  await page.getByRole('menuitem', { name: /Move to In QA and Assign/ }).click();
+  const picker = row(REVIEWING).getByRole('group', { name: 'Move to In QA and Assign' });
+  const board = picker.getByRole('list', { name: 'Sprint board' });
+  await expect(board.getByRole('button')).toHaveText(['Ana Ortiz', 'Sam Quinn']);
+  await board.getByRole('button', { name: 'Sam Quinn' }).click();
+
+  await expect(row(REVIEWING).getByRole('status')).toHaveText('Moved PLAT-483 to In QA and assigned it to Sam Quinn.');
+  expect(jiraWrites().at(-1)).toEqual({
+    type: 'moveTicket',
+    key: 'PLAT-483',
+    site: 'acme.atlassian.net',
+    to: 'in-qa',
+    assignee: 'acct-sam',
+  });
+});
+
+test('someone not on the board: Move to In QA without assigning moves it and leaves the assignee alone', async () => {
+  await openMore(REVIEWING);
+  await page.getByRole('menuitem', { name: /Move to In QA and Assign/ }).click();
+  const picker = row(REVIEWING).getByRole('group', { name: 'Move to In QA and Assign' });
+  await expect(picker.getByRole('list', { name: 'Sprint board' }).getByRole('button')).toHaveCount(2);
+  await picker.getByRole('button', { name: 'Move to In QA without assigning' }).click();
+
+  await expect(row(REVIEWING).getByRole('status')).toHaveText('Moved PLAT-483 to In QA.');
+  expect(jiraWrites().at(-1)).toEqual({ type: 'moveTicket', key: 'PLAT-483', site: 'acme.atlassian.net', to: 'in-qa' });
 });
 
 test('the + on a ticket In Progress offers Move Ticket to In Review, which moves it at once', async () => {

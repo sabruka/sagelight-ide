@@ -419,3 +419,9 @@ export interface WorkspaceSpace {
 export interface WorkspaceSnapshot {
   spaces: WorkspaceSpace[];
 }
+
+/** Someone with a ticket on a sprint board, as Jira names them: who Move to In QA and Assign can hand a ticket to. */
+export interface SprintPerson {
+  accountId: string;
+  displayName: string;
+}

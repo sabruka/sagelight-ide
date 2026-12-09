@@ -100,8 +100,8 @@ export type MoreAction =
   | { type: 'copy-review-request' }
   | { type: 'close' }
   | { type: 'close-wont-do' }
-  /** Move Ticket to In Review, or Move to In QA. */
-  | { type: 'move-ticket'; to: MoveTarget }
+  /** Move Ticket to In Review, or Move to In QA; `assign` asks who to hand it to first (Move to In QA and Assign). */
+  | { type: 'move-ticket'; to: MoveTarget; assign?: true }
   | { type: 'remove' }
   /** Start or QA in a worker app other than the one Settings names. */
   | { type: 'launch-with'; purpose: LaunchPurpose; app: TerminalApp };
@@ -124,6 +124,7 @@ export function moreActions(item: IntakeItem, primary: PrimaryAction | null, add
   }
   const next = item.kind === 'jira' ? NEXT_STATUS[ideStatusOf(item) ?? 'to-do'] : undefined;
   if (next) actions.push({ type: 'move-ticket', to: next });
+  if (next === 'in-qa') actions.push({ type: 'move-ticket', to: next, assign: true });
   if (item.kind === 'jira') actions.push({ type: 'close-wont-do' });
   if (addedAt !== null) actions.push({ type: 'remove' });
   if (primary?.kind === 'launch') {

@@ -447,6 +447,11 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
           if (item.kind !== 'jira') throw new Error(`${item.externalId} is not a Jira ticket.`);
           console.info('[fake api] would move', item.externalId, 'to', to);
         }),
+      sprintPeople: () =>
+        act(() => [
+          { accountId: 'acct-ana', displayName: 'Ana Ortiz' },
+          { accountId: 'acct-sam', displayName: 'Sam Quinn' },
+        ]),
     },
     pets: {
       list: () => reply({ folder: '~/Library/Application Support/Sagelight/pets', pets: [] }),

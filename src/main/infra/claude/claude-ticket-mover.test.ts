@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { ClaudeRunner, StructuredQuery } from '../../domain/ports';
 import { JIRA_COMMENT, JIRA_READ, JIRA_TRANSITION } from './claude-ticket-closer';
 import { DEFAULT_STATUS_TRANSLATIONS } from '@shared/statuses';
-import { ClaudeTicketMover } from './claude-ticket-mover';
+import { ClaudeTicketMover, JIRA_EDIT } from './claude-ticket-mover';
 import { deps } from './testing';
 
 const ticket = { key: 'PLAT-482', site: 'acme.atlassian.net', title: 'Debounce the search box' };
 const signal = new AbortController().signal;
 const IN_REVIEW = 'In Review';
-const done = { moved: true, status: IN_REVIEW, error: null };
+const done = { moved: true, status: IN_REVIEW, error: null, assigned: null };
 /** No translation for In Review, so the run moves straight to it. */
 const plain = { statusTranslations: { ...DEFAULT_STATUS_TRANSLATIONS, 'in-review': [] } };
 
@@ -72,7 +72,12 @@ describe('ClaudeTicketMover', () => {
   });
 
   it("rejects with Jira's error when the ticket could not move", async () => {
-    const { runner } = scriptedRun({ moved: false, status: null, error: 'No transition to In Review; try In QA.' });
+    const { runner } = scriptedRun({
+      moved: false,
+      status: null,
+      error: 'No transition to In Review; try In QA.',
+      assigned: null,
+    });
 
     await expect(
       new ClaudeTicketMover(deps(runner, undefined, plain)).moveTicket(ticket, 'in-review', signal),
@@ -85,7 +90,7 @@ describe('ClaudeTicketMover', () => {
       new ClaudeTicketMover(deps(claimed.runner, undefined, plain)).moveTicket(ticket, 'in-review', signal),
     ).rejects.toThrow('it was not moved to In Review');
 
-    const elsewhere = scriptedRun({ moved: true, status: 'In QA', error: null }, [move()]);
+    const elsewhere = scriptedRun({ moved: true, status: 'In QA', error: null, assigned: null }, [move()]);
     await expect(
       new ClaudeTicketMover(deps(elsewhere.runner, undefined, plain)).moveTicket(ticket, 'in-review', signal),
     ).rejects.toThrow('PLAT-482 landed in In QA, not In Review.');
@@ -93,7 +98,7 @@ describe('ClaudeTicketMover', () => {
 
   it('with translations, lists the transitions first and accepts any name the board may use, exactly as written', async () => {
     const settings = { statusTranslations: { ...DEFAULT_STATUS_TRANSLATIONS, 'in-qa': ['QA', 'Testing'] } };
-    const { runner, queries, verdicts } = scriptedRun({ moved: true, status: 'Testing', error: null }, [
+    const { runner, queries, verdicts } = scriptedRun({ moved: true, status: 'Testing', error: null, assigned: null }, [
       move({ targetStatus: { name: 'testing' } }),
       move({ targetStatus: { name: 'Testing' } }),
     ]);
@@ -103,5 +108,63 @@ describe('ClaudeTicketMover', () => {
     expect(verdicts).toEqual([false, true]);
     expect(queries[0]?.prompt).toContain('to In QA.');
     expect(queries[0]?.prompt).toContain('This board may call that status "In QA" or "QA" or "Testing". First list');
+  });
+
+  describe('Move to In QA and Assign', () => {
+    const ana = { accountId: 'acct-ana', displayName: 'Ana Ortiz' };
+    const toQa = (input: Record<string, unknown> = {}) => move({ targetStatus: { name: 'In QA' }, ...input });
+    const assign = (input: Record<string, unknown> = {}): [string, Record<string, unknown>] => [
+      JIRA_EDIT,
+      {
+        cloudId: 'acme.atlassian.net',
+        issueIdOrKey: 'PLAT-482',
+        fields: { assignee: { accountId: 'acct-ana' } },
+        ...input,
+      },
+    ];
+    const qaOnly = { statusTranslations: { ...DEFAULT_STATUS_TRANSLATIONS, 'in-qa': [] } };
+    const assignedAnswer = { moved: true, status: 'In QA', error: null, assigned: true };
+
+    it('lets through one assignment to that person, only after the move, and nothing else on the ticket', async () => {
+      const { runner, queries, verdicts } = scriptedRun(assignedAnswer, [
+        assign(),
+        toQa(),
+        assign({ fields: { assignee: { accountId: 'acct-sam' } } }),
+        assign({ fields: { assignee: { accountId: 'acct-ana' }, labels: ['x'] } }),
+        assign({ issueIdOrKey: 'PLAT-483' }),
+        assign({ rankBeforeIssue: 'PLAT-1' }),
+        assign(),
+        assign(),
+      ]);
+
+      await new ClaudeTicketMover(deps(runner, undefined, qaOnly)).moveTicket(ticket, 'in-qa', signal, ana);
+
+      expect(verdicts).toEqual([false, true, false, false, false, false, true, false]);
+      expect(queries[0]?.allowedTools).toEqual([JIRA_READ, JIRA_TRANSITION, JIRA_EDIT]);
+      expect(queries[0]?.prompt).toContain('assign it to Ana Ortiz');
+      expect(queries[0]?.prompt).toContain('{"assignee": {"accountId": "acct-ana"}}');
+    });
+
+    it('rejects, saying it moved, when the assignment did not go through', async () => {
+      const refused = scriptedRun(
+        { moved: true, status: 'In QA', error: 'User cannot be assigned.', assigned: false },
+        [toQa(), assign()],
+      );
+      await expect(
+        new ClaudeTicketMover(deps(refused.runner, undefined, qaOnly)).moveTicket(ticket, 'in-qa', signal, ana),
+      ).rejects.toThrow('Moved PLAT-482 to In QA, but could not assign it to Ana Ortiz: User cannot be assigned.');
+
+      const claimed = scriptedRun(assignedAnswer, [toQa()]);
+      await expect(
+        new ClaudeTicketMover(deps(claimed.runner, undefined, qaOnly)).moveTicket(ticket, 'in-qa', signal, ana),
+      ).rejects.toThrow('could not assign it to Ana Ortiz.');
+    });
+
+    it('offers no assignment without an assignee', async () => {
+      const { runner, queries, verdicts } = scriptedRun({ ...assignedAnswer, assigned: null }, [toQa(), assign()]);
+      await new ClaudeTicketMover(deps(runner, undefined, qaOnly)).moveTicket(ticket, 'in-qa', signal);
+      expect(verdicts).toEqual([true, false]);
+      expect(queries[0]?.allowedTools).toEqual([JIRA_READ, JIRA_TRANSITION]);
+    });
   });
 });

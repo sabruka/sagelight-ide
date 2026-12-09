@@ -137,6 +137,45 @@ describe('Workspace', () => {
     expect(workspace.has(spaceId)).toBe(true);
   });
 
+  it('on launch, reopens each Space whose Claude was still going, telling one cut off mid-work to continue', () => {
+    const store = new InMemorySpaceStore();
+    const first = setup(store);
+    const working = first.workspace.openClaude({ ...launch, title: 'working' });
+    const waiting = first.workspace.openClaude({ ...launch, title: 'waiting' });
+    const exited = first.workspace.openClaude({ ...launch, title: 'exited' });
+    const [, waitingClaude] = first.workspace.snapshot().spaces.map((space) => space.tabs[0]!.id);
+    first.workspace.hookEvent(waitingClaude!, { hook_event_name: 'Notification' });
+    first.ptys[2]!.end(0);
+    first.workspace.dispose();
+
+    const { workspace, ptys } = setup(store);
+    expect(workspace.snapshot().spaces.map((space) => space.agent)).toEqual(['ended', 'ended', 'ended']);
+    expect(workspace.resumeInterrupted()).toBe(2);
+
+    expect(ptys.map((pty) => pty.options.argv[2])).toEqual([store.load()[0]!.sessionId, store.load()[1]!.sessionId]);
+    expect(ptys[0]!.options.argv.slice(1, 2)).toEqual(['--resume']);
+    expect(ptys[0]!.options.argv.slice(-2)).toEqual(['--', 'Please continue.']);
+    expect(ptys[1]!.options.argv).not.toContain('Please continue.');
+    expect(workspace.isRunning(working)).toBe(true);
+    expect(workspace.isRunning(waiting)).toBe(true);
+    expect(workspace.isRunning(exited)).toBe(false);
+    expect(workspace.snapshot().spaces.map((space) => space.agent)).toEqual(['working', 'idle', 'ended']);
+  });
+
+  it('reopens nothing from a file written before agent states were remembered, or a Claude whose tab was closed', () => {
+    const store = new InMemorySpaceStore();
+    store.save([{ id: 's1', name: 'old', folder: '/Users/me/git/web', sessionId: 'abc' }]);
+    const first = setup(store);
+    const closed = first.workspace.openClaude(launch);
+    first.workspace.closeTab(first.workspace.snapshot().spaces[1]!.tabs[0]!.id);
+    first.workspace.dispose();
+
+    const { workspace, ptys } = setup(store);
+    expect(workspace.resumeInterrupted()).toBe(0);
+    expect(ptys).toEqual([]);
+    expect(workspace.has(closed)).toBe(true);
+  });
+
   it('closes a tab, and a whole Space, killing what runs there and forgetting the Space', () => {
     const { workspace, ptys, store } = setup();
     const spaceId = workspace.openClaude(launch);

@@ -2,6 +2,7 @@
 // The preload exposes an object of type `SagelightApi` as `window.sagelight`.
 
 import type {
+  SprintPerson,
   AppSettings,
   BumpDirection,
   IntakeSnapshot,
@@ -207,7 +208,12 @@ export interface TicketsApi {
    * Moves a Jira ticket in Intake one step, In Progress to In Review or In Review to In QA, through Claude, then
    * re-reads Jira.
    */
-  moveTicket(input: { itemId: ItemId; to: MoveTarget }): Promise<void>;
+  moveTicket(input: { itemId: ItemId; to: MoveTarget; assignee?: { accountId: string } }): Promise<void>;
+  /**
+   * Everyone assigned an issue on the sprint board of a Jira ticket In Review, read through Claude: who Move to In QA
+   * and Assign may hand it to. Sorted by name.
+   */
+  sprintPeople(input: { itemId: ItemId }): Promise<SprintPerson[]>;
 }
 
 /** The VPets in the bundled pets and the owner's own pets folder, read afresh on each call. */
@@ -270,6 +276,7 @@ export const IPC = {
   tickets: {
     closeWontDo: 'tickets:closeWontDo',
     moveTicket: 'tickets:moveTicket',
+    sprintPeople: 'tickets:sprintPeople',
   },
   maintenance: {
     worktrees: 'maintenance:worktrees',

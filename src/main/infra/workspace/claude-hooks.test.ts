@@ -56,4 +56,15 @@ describe('claudeArgv', () => {
       settings,
     ]);
   });
+
+  it('resumes with a prompt when given one', () => {
+    expect(claudeArgv(['/bin/claude'], { resume: 'abc', prompt: 'Please continue.' }, settings).slice(1)).toEqual([
+      '--resume',
+      'abc',
+      '--settings',
+      settings,
+      '--',
+      'Please continue.',
+    ]);
+  });
 });
