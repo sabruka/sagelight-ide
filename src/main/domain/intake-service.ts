@@ -10,6 +10,7 @@ import type {
   IsoDate,
   ItemId,
   PriorityFeedback,
+  SourceId,
 } from '@shared/domain';
 import {
   bumpFeedback,
@@ -95,7 +96,7 @@ const messageOf = (error: unknown): string => (error instanceof Error ? error.me
 
 export class IntakeService implements ItemLookup {
   private state: IntakeState;
-  private running: { kind: RefreshKind; done: Promise<void> } | null = null;
+  private running: { kind: RefreshKind; sourceIds: readonly SourceId[]; done: Promise<void> } | null = null;
   private queuedFull: Promise<void> | null = null;
   private readonly lifetime = new AbortController();
   private cancelAutoRefresh: Array<() => void> = [];
@@ -156,10 +157,33 @@ export class IntakeService implements ItemLookup {
         });
       return this.queuedFull;
     }
-    const done = this.runRefresh(kind).finally(() => {
+    return this.launch(
+      kind,
+      this.deps.sources.filter((s) => kind === 'full' || s.cost === 'free'),
+    );
+  }
+
+  /**
+   * Fetches one source on its own and merges its items without ranking: new ones go where the heuristic puts them, as
+   * on a free refresh. Joins a refresh already fetching that source, and runs right after one that is not.
+   */
+  refreshSource(sourceId: SourceId): Promise<void> {
+    const registered = this.deps.sources.find((s) => s.source.id === sourceId);
+    if (!registered) return Promise.reject(new Error(`No ${sourceId} source`));
+    const running = this.running;
+    if (running?.sourceIds.includes(sourceId)) return running.done;
+    if (running) return running.done.catch(() => undefined).then(() => this.refreshSource(sourceId));
+    return this.launch('free', [registered]);
+  }
+
+  private launch(kind: RefreshKind, sources: readonly RegisteredSource[]): Promise<void> {
+    const done = this.runRefresh(
+      kind,
+      sources.map((s) => s.source),
+    ).finally(() => {
       this.running = null;
     });
-    this.running = { kind, done };
+    this.running = { kind, sourceIds: sources.map((s) => s.source.id), done };
     return done;
   }
 
@@ -215,8 +239,7 @@ export class IntakeService implements ItemLookup {
     this.dispatch({ type: 'settings-changed', autoRefresh, at: this.now() });
   }
 
-  private async runRefresh(kind: RefreshKind): Promise<void> {
-    const sources = this.deps.sources.filter((s) => kind === 'full' || s.cost === 'free').map((s) => s.source);
+  private async runRefresh(kind: RefreshKind, sources: readonly ItemSource[]): Promise<void> {
     this.dispatch({ type: 'refresh-started', kind, sourceIds: sources.map((s) => s.id), at: this.now() });
     const jobs = kind === 'full' ? (this.deps.claudeJobs ?? []) : [];
     await Promise.all([

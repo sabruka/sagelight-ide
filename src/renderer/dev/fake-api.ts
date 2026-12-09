@@ -248,15 +248,19 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
     return { app: found.app, title: found.title, folder: folder.replace(HOME, '~') };
   }
 
+  function refresh() {
+    refreshing ??= runRefresh().finally(() => {
+      refreshing = null;
+    });
+    return refreshing;
+  }
+
   return {
     intake: {
       getSnapshot: () => reply(snapshot()),
-      refresh: () => {
-        refreshing ??= runRefresh().finally(() => {
-          refreshing = null;
-        });
-        return refreshing;
-      },
+      refresh,
+      // The fake's sources are pretend, so one source refreshes like all of them.
+      refreshSource: () => refresh(),
       onSnapshot: snapshots.on,
       openExternal: (id) => act(() => console.info('[fake api] would open', row(id).item.url)),
       // The fake has no sources behind it, so a removed item always leaves.

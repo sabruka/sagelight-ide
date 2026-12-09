@@ -230,6 +230,59 @@ describe('refresh', () => {
   });
 });
 
+describe('refreshSource', () => {
+  it('refreshes one source on its own, without ranking, and leaves the others as they were', async () => {
+    const github = source('github', [review]);
+    const jira = source('jira', [ticket]);
+    const prioritizer = claude(() => []);
+    const { intake } = service({
+      sources: [
+        { source: github, cost: 'free' },
+        { source: jira, cost: 'claude' },
+      ],
+      prioritizer,
+    });
+    await intake.refresh();
+    const githubStatus = intake.snapshot().sources.github;
+    const another = makeItem('jira', 'PLAT-2');
+    jira.next = [ticket, another];
+    clock.set('2026-12-07T09:05:00Z');
+
+    await intake.refreshSource('jira');
+
+    expect([github.calls, jira.calls, prioritizer.calls.length]).toEqual([1, 2, 1]);
+    expect(intake.snapshot()).toMatchObject({
+      refreshing: false,
+      rankedBy: 'claude',
+      sources: { github: githubStatus, jira: { state: 'ok', count: 2, finishedAt: iso('2026-12-07T09:05:00Z') } },
+    });
+    expect(order(intake.snapshot())).toContain('PLAT-2');
+  });
+
+  it('joins a refresh that covers the source, and runs right after one that does not', async () => {
+    const github = source('github', [review]);
+    const jira = source('jira', [ticket]);
+    const { intake } = service({
+      sources: [
+        { source: github, cost: 'free' },
+        { source: jira, cost: 'claude' },
+      ],
+    });
+
+    await Promise.all([intake.refresh(), intake.refreshSource('jira'), intake.refreshSource('github')]);
+    expect([github.calls, jira.calls]).toEqual([1, 1]);
+
+    await Promise.all([intake.refresh('free'), intake.refreshSource('jira'), intake.refreshSource('jira')]);
+    expect([github.calls, jira.calls]).toEqual([2, 2]);
+  });
+
+  it('rejects a source Intake does not have', async () => {
+    const { intake } = service({ sources: [{ source: source('github', []), cost: 'free' }] });
+
+    await expect(intake.refreshSource('alerts')).rejects.toThrow('No alerts source');
+  });
+});
+
 describe('owner actions', () => {
   async function refreshed(overrides: Partial<IntakeServiceDeps> = {}) {
     const result = service({

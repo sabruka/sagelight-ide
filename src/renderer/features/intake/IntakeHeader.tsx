@@ -17,12 +17,14 @@ interface IntakeHeaderProps {
   now: Date;
   refreshError: string | null;
   onRefresh: () => void;
+  onRefreshSource: (id: SourceId) => void;
   onDismissRefreshError: () => void;
   navigate: (view: ViewId) => void;
 }
 
 export function IntakeHeader(props: IntakeHeaderProps) {
-  const { snapshot, activeCount, now, refreshError, onRefresh, onDismissRefreshError, navigate } = props;
+  const { snapshot, activeCount, now, refreshError, onRefresh, onRefreshSource, onDismissRefreshError, navigate } =
+    props;
   const ranked =
     snapshot.lastRefreshedAt === null
       ? 'Never refreshed'
@@ -33,7 +35,14 @@ export function IntakeHeader(props: IntakeHeaderProps) {
       <PageHeader title="Intake" meta={activeCount}>
         <ul aria-label="Sources" className="flex items-center gap-1">
           {SOURCE_IDS.filter((id) => SLACK_SHOWN || id !== 'slack').map((id) => (
-            <SourceChip key={id} id={id} snapshot={snapshot} now={now} onSetup={() => navigate('settings')} />
+            <SourceChip
+              key={id}
+              id={id}
+              snapshot={snapshot}
+              now={now}
+              onSetup={() => navigate('settings')}
+              onRefresh={() => onRefreshSource(id)}
+            />
           ))}
         </ul>
         <span className="truncate text-micro text-fg-faint">{ranked}</span>
@@ -71,9 +80,11 @@ interface SourceChipProps {
   snapshot: IntakeSnapshot;
   now: Date;
   onSetup: () => void;
+  /** Refreshes this source on its own, without re-ranking. */
+  onRefresh: () => void;
 }
 
-function SourceChip({ id, snapshot, now, onSetup }: SourceChipProps) {
+function SourceChip({ id, snapshot, now, onSetup, onRefresh }: SourceChipProps) {
   const chip = describeSource(snapshot.sources[id], now);
   const body = (
     <>
@@ -83,7 +94,11 @@ function SourceChip({ id, snapshot, now, onSetup }: SourceChipProps) {
     </>
   );
   const shape = 'flex h-6 items-center gap-1.5 rounded px-2 text-micro ring-1 ring-line-soft ring-inset';
+  const clickable = `${shape} hover:bg-hover disabled:cursor-default disabled:hover:bg-transparent`;
   const status = snapshot.sources[id];
+  // One refresh at a time, as with the Refresh button.
+  const busy = snapshot.refreshing;
+  const refreshLabel = `Refresh ${SOURCE_LABEL[id]} only`;
   if (status.state === 'error') {
     return (
       <li>
@@ -94,10 +109,11 @@ function SourceChip({ id, snapshot, now, onSetup }: SourceChipProps) {
                 {SOURCE_LABEL[id]} failed {formatRelative(status.finishedAt, now)}
               </p>
               <p className="mt-1 whitespace-pre-wrap text-fg-muted">{status.message}</p>
+              <p className="mt-1 text-fg-faint">Click to refresh {SOURCE_LABEL[id]} only.</p>
             </>
           }
         >
-          <button type="button" className={`${shape} hover:bg-hover`}>
+          <button type="button" aria-label={refreshLabel} disabled={busy} onClick={onRefresh} className={clickable}>
             {body}
           </button>
         </HoverCard>
@@ -118,9 +134,16 @@ function SourceChip({ id, snapshot, now, onSetup }: SourceChipProps) {
   }
   return (
     <li>
-      <span title={chip.detail} className={shape}>
+      <button
+        type="button"
+        aria-label={refreshLabel}
+        title={busy ? chip.detail : `${chip.detail}. Click to refresh ${SOURCE_LABEL[id]} only.`}
+        disabled={busy}
+        onClick={onRefresh}
+        className={clickable}
+      >
         {body}
-      </span>
+      </button>
     </li>
   );
 }
