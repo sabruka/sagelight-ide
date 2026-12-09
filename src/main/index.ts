@@ -2,10 +2,14 @@ import { app, type BrowserWindow } from 'electron';
 import { join } from 'node:path';
 import { compose } from './composition';
 import { appIconPath } from './paths';
+import { ignoreBrokenPipes } from './platform/broken-pipe';
 import { desktop } from './platform/desktop';
 import { withToolFolders } from './platform/search-path';
 import { runSelftest, selftestRequested } from './selftest';
 import { createAppWindow } from './windows';
+
+// Before anything logs: a closed launcher terminal must not turn every console line into an Uncaught Exception.
+ignoreBrokenPipes([process.stdout, process.stderr]);
 
 // Finder-launched apps get a minimal PATH; gh and claude must still resolve.
 process.env.PATH = withToolFolders(process.env.PATH, process.platform);
