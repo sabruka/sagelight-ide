@@ -479,6 +479,12 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
         });
         return structuredClone(settings);
       },
+      testJira: () =>
+        reply(
+          settings.jira.site && settings.jira.email && settings.hasJiraToken
+            ? { ok: true as const, displayName: 'Owner Invented' }
+            : { ok: false as const, message: 'Set the site, email and token first.' },
+        ),
       checkPrerequisites: () => reply(seedPrerequisites()),
       pickFolder: () => reply(`${HOME}/git/picked-folder`),
     },

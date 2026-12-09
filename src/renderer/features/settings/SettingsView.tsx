@@ -1,6 +1,6 @@
 import { IDE_STATUSES, IDE_STATUS_LABEL, type IdeStatus } from '@shared/statuses';
 import { useRef, useState } from 'react';
-import { TERMINAL_APPS, type AppSettings, type Prerequisite, type SettingsPatch } from '@shared/domain';
+import { JIRA_SITE, TERMINAL_APPS, type AppSettings, type Prerequisite, type SettingsPatch } from '@shared/domain';
 import { sagelight } from '../../api';
 import { currentTheme } from '../../theme/current-theme';
 import { currentPet } from '../pet/current-pet';
@@ -14,10 +14,26 @@ import { TERMINAL_APP_LABEL } from '../intake/item-launch';
 import { claudeUsageNote } from './cost';
 import { Appearance } from './Appearance';
 import { ApiKeyField, PriorityListEditor, WorkspaceMapEditor } from './editors';
+import { JiraSettings } from './JiraSettings';
 import { Field, IntervalSelect, ModelSelect, Section, TextField } from './fields';
 
 const loadSettings = () => sagelight.settings.get();
 const loadPrerequisites = () => sagelight.settings.checkPrerequisites();
+
+/** The site of the first Jira ticket in Intake that sits on a Jira Cloud site: what the Jira site field starts as. */
+const loadSuggestedSite = async (): Promise<string | null> => {
+  const { entries } = await sagelight.intake.getSnapshot();
+  for (const { item } of entries) {
+    if (item.kind !== 'jira') continue;
+    try {
+      const origin = new URL(item.url).origin;
+      if (JIRA_SITE.test(origin)) return origin.toLowerCase();
+    } catch {
+      // A ticket without a usable link suggests nothing.
+    }
+  }
+  return null;
+};
 
 const PREREQUISITE_LABEL: Record<Prerequisite['id'], string> = { claude: 'Claude Code', gh: 'GitHub CLI (gh)' };
 const FREE_INTERVALS = [1, 2, 5, 10, 15, 30, 60];
@@ -97,7 +113,7 @@ function Prerequisites() {
   );
 }
 
-type SectionId = 'claude' | 'refresh' | 'priorities' | 'statuses' | 'github' | 'slack' | 'on-call' | 'start';
+type SectionId = 'claude' | 'refresh' | 'priorities' | 'statuses' | 'jira' | 'github' | 'slack' | 'on-call' | 'start';
 
 /** What Sagelight does with each status: the line under its name in Status translations. */
 const STATUS_ROLE: Record<IdeStatus, string> = {
@@ -159,6 +175,7 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
     error: error?.section === section ? error.message : null,
     onDismissError: () => setError(null),
   });
+  const suggestion = useRemote(loadSuggestedSite);
   const { models, autoRefresh, onCall } = settings;
   const channels = onCall.channels.join(', ');
   const teams = onCall.teams.join(', ');
@@ -248,6 +265,19 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
             </Field>
           );
         })}
+      </Section>
+
+      <Section title="Jira" {...sectionProps('jira')}>
+        {suggestion.state.status !== 'loading' && (
+          <JiraSettings
+            jira={settings.jira}
+            hasJiraToken={settings.hasJiraToken}
+            suggestedSite={suggestion.state.status === 'ready' ? suggestion.state.value : null}
+            onSave={(patch) => void update('jira', (current) => ({ jira: { ...current.jira, ...patch } }))}
+            onSaveToken={(token) => save('jira', () => sagelight.settings.setJiraToken(token))}
+            onTest={() => sagelight.settings.testJira()}
+          />
+        )}
       </Section>
 
       <Section title="GitHub" {...sectionProps('github')}>

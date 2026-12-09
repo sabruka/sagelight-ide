@@ -8,38 +8,77 @@ import { added, ALGORITHM_LABEL, edited, moved, priorityRows, removed } from './
 /** Resolves true when the change was saved, so a form clears only on success. */
 type Save<T> = (value: T) => Promise<boolean>;
 
-export function ApiKeyField({ hasApiKey, onSave }: { hasApiKey: boolean; onSave: Save<string | null> }) {
-  const [key, setKey] = useState('');
+interface SecretFieldProps {
+  isSet: boolean;
+  onSave: Save<string | null>;
+  label: string;
+  placeholder: string;
+  setStatus: string;
+  unsetStatus: string;
+  saveLabel: string;
+}
+
+/** A write-only secret: pasted, stored in the keychain, never shown again. */
+function SecretField({ isSet, onSave, label, placeholder, setStatus, unsetStatus, saveLabel }: SecretFieldProps) {
+  const [secret, setSecret] = useState('');
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (key.trim() !== '' && (await onSave(key.trim()))) setKey('');
+    if (secret.trim() !== '' && (await onSave(secret.trim()))) setSecret('');
   };
   return (
     <div className="grid w-full gap-1.5">
       <span className="flex items-center gap-2 text-meta">
-        <StatusDot tone={hasApiKey ? 'good' : 'neutral'} />
-        {hasApiKey ? 'A key is stored in the OS keychain.' : "Not set. Sagelight uses Claude Code's own login."}
+        <StatusDot tone={isSet ? 'good' : 'neutral'} />
+        {isSet ? setStatus : unsetStatus}
       </span>
       <form onSubmit={(event) => void submit(event)} className="flex items-center gap-2">
         <input
           type="password"
           autoComplete="off"
-          aria-label="Anthropic API key"
-          placeholder={hasApiKey ? 'Paste a new key to replace it' : 'sk-ant-…'}
-          value={key}
-          onChange={(event) => setKey(event.target.value)}
+          aria-label={label}
+          placeholder={isSet ? 'Paste a new one to replace it' : placeholder}
+          value={secret}
+          onChange={(event) => setSecret(event.target.value)}
           className={`${inputClass} flex-1 font-mono`}
         />
-        <Button type="submit" icon="key" disabled={key.trim() === ''}>
-          Save key
+        <Button type="submit" icon="key" disabled={secret.trim() === ''}>
+          {saveLabel}
         </Button>
-        {hasApiKey && (
+        {isSet && (
           <Button variant="danger" onClick={() => void onSave(null)}>
             Clear
           </Button>
         )}
       </form>
     </div>
+  );
+}
+
+export function ApiKeyField({ hasApiKey, onSave }: { hasApiKey: boolean; onSave: Save<string | null> }) {
+  return (
+    <SecretField
+      isSet={hasApiKey}
+      onSave={onSave}
+      label="Anthropic API key"
+      placeholder="sk-ant-…"
+      setStatus="A key is stored in the OS keychain."
+      unsetStatus="Not set. Sagelight uses Claude Code's own login."
+      saveLabel="Save key"
+    />
+  );
+}
+
+export function JiraTokenField({ hasToken, onSave }: { hasToken: boolean; onSave: Save<string | null> }) {
+  return (
+    <SecretField
+      isSet={hasToken}
+      onSave={onSave}
+      label="Jira API token"
+      placeholder="Atlassian API token"
+      setStatus="A token is stored in the OS keychain."
+      unsetStatus="Not set. Sagelight reads Jira through Claude."
+      saveLabel="Save token"
+    />
   );
 }
 

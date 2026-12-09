@@ -74,13 +74,15 @@ interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'va
   label: string;
   value: string;
   onCommit: (value: string) => void;
+  /** Starts the draft here instead of at `value`; blurring with it still saves, since it differs from `value`. */
+  initialDraft?: string;
 }
 
 /**
  * Edits a saved value: commits on Enter or blur, Escape reverts. Give it `key={value}` so a saved value resets the draft.
  */
-export function TextField({ label, value, onCommit, className = '', ...rest }: TextFieldProps) {
-  const [draft, setDraft] = useState(value);
+export function TextField({ label, value, onCommit, initialDraft, className = '', ...rest }: TextFieldProps) {
+  const [draft, setDraft] = useState(initialDraft ?? value);
   const commit = () => {
     if (draft.trim() !== value) onCommit(draft.trim());
   };

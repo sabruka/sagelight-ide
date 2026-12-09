@@ -1,0 +1,190 @@
+// A Jira Cloud stand-in for e2e runs: the app is pointed at it with SAGELIGHT_FAKE_JIRA_API, so no run reaches a real
+// Jira. Tests seed `issues` and `transitions`, and read `requests` to see what the app sent.
+
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+
+export interface FakeIssue {
+  key: string;
+  summary: string;
+  status: string;
+  category: 'new' | 'indeterminate' | 'done';
+  assignee: { accountId: string; displayName: string } | null;
+  sprint: { name: string; state: string } | null;
+  flagged: boolean;
+  development: string | null;
+  updated: string;
+}
+
+export interface FakeJira {
+  url: string;
+  issues: Map<string, FakeIssue>;
+  requests: { method: string; path: string; body: unknown }[];
+  /** While set, every route answers this status. */
+  failWith: number | null;
+  transitions: Map<string, { id: string; name: string; to: string }[]>;
+  close(): Promise<void>;
+}
+
+const OWNER = { accountId: 'acct-owner', displayName: 'Owner Invented' };
+const EXTRA_ASSIGNEES = [
+  { accountId: 'acct-ana', displayName: 'Ana Ortiz' },
+  { accountId: 'acct-sam', displayName: 'Sam Quinn' },
+];
+const FIELDS = [
+  { id: 'customfield_10020', name: 'Sprint', schema: { custom: 'com.pyxis.greenhopper.jira:gh-sprint' } },
+  {
+    id: 'customfield_10000',
+    name: 'Development',
+    schema: { custom: 'com.atlassian.jira.plugins.jira-development-integration-plugin:devsummarycf' },
+  },
+  {
+    id: 'customfield_10021',
+    name: 'Flagged',
+    schema: { custom: 'com.atlassian.jira.plugin.system.customfieldtypes:multicheckboxes' },
+  },
+];
+
+const CATEGORY_NAME = { new: 'To Do', indeterminate: 'In Progress', done: 'Done' } as const;
+
+/** The status category a status name belongs to in this fake: what a transition's `to` lands in. */
+const categoryOf = (status: string): FakeIssue['category'] =>
+  /done|closed|won't do|resolved/i.test(status)
+    ? 'done'
+    : /to do|backlog|icebox|open/i.test(status)
+      ? 'new'
+      : 'indeterminate';
+
+function rawIssue(issue: FakeIssue) {
+  return {
+    key: issue.key,
+    fields: {
+      summary: issue.summary,
+      status: {
+        name: issue.status,
+        statusCategory: { key: issue.category, name: CATEGORY_NAME[issue.category] },
+      },
+      assignee: issue.assignee,
+      customfield_10020: issue.sprint ? [{ name: issue.sprint.name, state: issue.sprint.state }] : null,
+      customfield_10021: issue.flagged ? [{ value: 'Impediment' }] : null,
+      customfield_10000: issue.development
+        ? {
+            json: JSON.stringify({ cachedValue: { summary: { pullrequest: { overall: { details: {} } } } } }),
+            summary: issue.development,
+          }
+        : null,
+      updated: issue.updated,
+    },
+  };
+}
+
+function readBody(req: IncomingMessage): Promise<unknown> {
+  return new Promise((resolve) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (chunk: Buffer) => chunks.push(chunk));
+    req.on('end', () => {
+      const text = Buffer.concat(chunks).toString('utf8');
+      try {
+        resolve(text ? JSON.parse(text) : null);
+      } catch {
+        resolve(text);
+      }
+    });
+  });
+}
+
+export async function startFakeJira(): Promise<FakeJira> {
+  const issues = new Map<string, FakeIssue>();
+  const transitions = new Map<string, { id: string; name: string; to: string }[]>();
+  const requests: FakeJira['requests'] = [];
+  const fake: FakeJira = { url: '', issues, requests, failWith: null, transitions, close: async () => {} };
+
+  const send = (res: ServerResponse, status: number, body?: unknown) => {
+    res.writeHead(status, { 'content-type': 'application/json' });
+    res.end(body === undefined ? '' : JSON.stringify(body));
+  };
+
+  const searchIssues = (jql: string): FakeIssue[] => {
+    const keys = /key\s+in\s*\(([^)]*)\)/i.exec(jql);
+    if (keys) {
+      const wanted = [...(keys[1] ?? '').matchAll(/[A-Za-z][A-Za-z0-9_]*-\d+/g)].map((match) => match[0].toUpperCase());
+      return wanted.flatMap((key) => issues.get(key) ?? []);
+    }
+    // The sprint board: everything with an assignee, plus two teammates' tickets.
+    const assigned = [...issues.values()].filter((issue) => issue.assignee);
+    const extra = EXTRA_ASSIGNEES.map<FakeIssue>((assignee) => ({
+      key: `TEAM-${assignee.accountId.slice(5).toUpperCase()}`,
+      summary: `${assignee.displayName}'s ticket`,
+      status: 'In Progress',
+      category: 'indeterminate',
+      assignee,
+      sprint: { name: 'Sprint 1', state: 'active' },
+      flagged: false,
+      development: null,
+      updated: '2026-12-07T09:00:00.000Z',
+    }));
+    return [...assigned, ...extra];
+  };
+
+  const server = createServer((req, res) => {
+    void (async () => {
+      const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+      const method = req.method ?? 'GET';
+      const body = await readBody(req);
+      requests.push({ method, path: url.pathname, body });
+      if (fake.failWith !== null) return send(res, fake.failWith, { errorMessages: ['Failing on purpose.'] });
+
+      const path = url.pathname;
+      if (method === 'GET' && path === '/rest/api/3/myself') return send(res, 200, OWNER);
+      if (method === 'GET' && path === '/rest/api/3/field') return send(res, 200, FIELDS);
+      if (method === 'POST' && path === '/rest/api/3/search/jql') {
+        const jql = String((body as { jql?: unknown } | null)?.jql ?? '');
+        return send(res, 200, { issues: searchIssues(jql).map(rawIssue) });
+      }
+      const issuePath = /^\/rest\/api\/3\/issue\/([^/]+)\/(transitions|assignee|comment)$/.exec(path);
+      if (issuePath) {
+        const key = decodeURIComponent(issuePath[1] ?? '').toUpperCase();
+        const issue = issues.get(key);
+        if (!issue)
+          return send(res, 404, { errorMessages: ['Issue does not exist or you do not have permission to see it.'] });
+        const available = transitions.get(key) ?? [];
+        if (method === 'GET' && issuePath[2] === 'transitions') {
+          return send(res, 200, {
+            transitions: available.map((t) => ({
+              id: t.id,
+              name: t.name,
+              to: { name: t.to, statusCategory: { key: categoryOf(t.to) } },
+            })),
+          });
+        }
+        if (method === 'POST' && issuePath[2] === 'transitions') {
+          const id = (body as { transition?: { id?: unknown } } | null)?.transition?.id;
+          const chosen = available.find((t) => t.id === id);
+          if (!chosen) return send(res, 400, { errorMessages: ['No such transition.'] });
+          issue.status = chosen.to;
+          issue.category = categoryOf(chosen.to);
+          return send(res, 204);
+        }
+        if (method === 'PUT' && issuePath[2] === 'assignee') {
+          const accountId = (body as { accountId?: unknown } | null)?.accountId;
+          const known = [OWNER, ...EXTRA_ASSIGNEES].find((user) => user.accountId === accountId);
+          issue.assignee = known ?? (typeof accountId === 'string' ? { accountId, displayName: accountId } : null);
+          return send(res, 204);
+        }
+        if (method === 'POST' && issuePath[2] === 'comment') return send(res, 201, { id: '1' });
+      }
+      return send(res, 404, { errorMessages: [`The fake Jira has no ${method} ${path}.`] });
+    })();
+  });
+
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  if (address === null || typeof address === 'string') throw new Error('The fake Jira did not bind a port.');
+
+  fake.url = `http://127.0.0.1:${address.port}`;
+  fake.close = () =>
+    new Promise<void>((resolve) => {
+      server.closeAllConnections();
+      server.close(() => resolve());
+    });
+  return fake;
+}

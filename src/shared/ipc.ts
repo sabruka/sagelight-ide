@@ -24,6 +24,7 @@ import type {
   WorktreeReport,
   WorkspaceSnapshot,
   Prerequisite,
+  JiraConnection,
   TerminalApp,
   ResumeResult,
   SettingsPatch,
@@ -142,6 +143,8 @@ export interface SettingsApi {
   setApiKey(key: string | null): Promise<AppSettings>;
   /** Stores the Jira API token in the OS keychain (safeStorage); null clears it. */
   setJiraToken(token: string | null): Promise<AppSettings>;
+  /** Asks Jira who the saved site, email and token are; never rejects, and never carries the token. */
+  testJira(): Promise<JiraConnection>;
   checkPrerequisites(): Promise<readonly Prerequisite[]>;
   pickFolder(): Promise<string | null>;
 }
@@ -275,6 +278,7 @@ export const IPC = {
     update: 'settings:update',
     setApiKey: 'settings:setApiKey',
     setJiraToken: 'settings:setJiraToken',
+    testJira: 'settings:testJira',
     checkPrerequisites: 'settings:checkPrerequisites',
     pickFolder: 'settings:pickFolder',
   },

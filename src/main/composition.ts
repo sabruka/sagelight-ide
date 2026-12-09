@@ -6,6 +6,7 @@
 import Store from 'electron-store';
 import { safeStorage, app, clipboard, ClipboardItem } from 'electron';
 import type { AgentCatalog, ItemLookup, SettingsStore, ClaudeRunner } from './domain/ports';
+import { JiraApi } from './infra/jira/jira-api';
 import { registerSettingsIpc } from './ipc/settings';
 import { execFileText } from './infra/github/exec';
 import { PersistentSettingsStore } from './infra/settings/persistent-settings-store';
@@ -89,9 +90,23 @@ export function compose(): Composition {
   // ======================================================================== settings
   const settingsStore = new PersistentSettingsStore(new Store({ name: 'settings' }), safeStorage);
   const settings: SettingsStore = settingsStore;
+  // e2e only: SAGELIGHT_FAKE_JIRA_API points every Jira request at a local fake and stands in for the token, so a run
+  // never reaches a real Jira or the keychain. Any other value is ignored.
+  const fakeJira = /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.SAGELIGHT_FAKE_JIRA_API ?? '')
+    ? process.env.SAGELIGHT_FAKE_JIRA_API
+    : undefined;
+  const jiraApi = new JiraApi({
+    credentials: () => {
+      const { site, email } = settings.get().jira;
+      const token = fakeJira ? 'e2e-token' : settings.getJiraToken();
+      return site && email && token ? { site, email, token } : null;
+    },
+    baseUrl: fakeJira,
+  });
   registerSettingsIpc({
     settings,
     checkPrerequisites: () => checkPrerequisites({ exec: execFileText, bundledClaude: claudeExecutablePath }),
+    testJira: () => jiraApi.testConnection(AbortSignal.timeout(20_000)),
   });
 
   // ======================================================================== pets
