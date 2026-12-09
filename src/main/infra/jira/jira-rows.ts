@@ -81,11 +81,15 @@ export interface JiraRowsDeps {
   translations: () => StatusTranslations;
   addedKeys: () => readonly string[];
   workedKeys: () => readonly string[];
+  /** Where a failure the fallback does not cover is logged; console.warn by default. */
+  log?: (line: string) => void;
 }
 
 /** Intake's Jira rows, read through the REST API: the free refresh's known-row refresher and the row's refresh. */
 export class JiraRows implements ApiRows, KnownItemRefresher {
   readonly sourceId = 'jira';
+
+  private readonly failures = new Set<string>();
 
   constructor(private readonly deps: JiraRowsDeps) {}
 
@@ -105,6 +109,14 @@ export class JiraRows implements ApiRows, KnownItemRefresher {
     return this.deps.fallbacks.notice();
   }
 
+  /** Each distinct message once per session: the service swallows the failure, so a 5-minute refresh must not spam. */
+  private logFailure(error: unknown): void {
+    const message = error instanceof Error ? error.message : String(error);
+    if (this.failures.has(message)) return;
+    this.failures.add(message);
+    (this.deps.log ?? ((line: string) => console.warn(line)))(`[jira] refresh failed: ${message}`);
+  }
+
   async refresh(items: readonly IntakeItem[], signal: AbortSignal): Promise<ReadonlyMap<ItemId, IntakeItem | null>> {
     const handled = items.filter((item) => this.handles(item));
     let issues: ReadonlyMap<string, ApiIssue>;
@@ -115,6 +127,7 @@ export class JiraRows implements ApiRows, KnownItemRefresher {
       );
     } catch (error) {
       if (error instanceof JiraUnavailable) this.deps.fallbacks.record(error.message);
+      else if (!signal.aborted) this.logFailure(error);
       throw error;
     }
     this.deps.fallbacks.succeeded();

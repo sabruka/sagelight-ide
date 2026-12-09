@@ -3,7 +3,7 @@ import { DEFAULT_STATUS_TRANSLATIONS } from '@shared/statuses';
 import type { JiraMetadata } from '../../domain/metadata';
 import { itemId, type IntakeItem } from '@shared/domain';
 import { jiraItem } from '../claude/claude-jira-source';
-import { JiraUnavailable } from './jira-api';
+import { JiraRejected, JiraUnavailable } from './jira-api';
 import { JiraFallbacks } from './jira-fallbacks';
 import type { ApiIssue } from './jira-api-reader';
 import { apiItem, JiraRows, keepsRow } from './jira-rows';
@@ -122,7 +122,7 @@ describe('JiraRows.refresh', () => {
 
   const make = (
     issues: Record<string, ApiIssue>,
-    opts: { added?: string[]; worked?: string[]; error?: Error } = {},
+    opts: { added?: string[]; worked?: string[]; error?: Error; failures?: string[] } = {},
   ) => {
     const log: string[] = [];
     const reads: string[][] = [];
@@ -146,6 +146,7 @@ describe('JiraRows.refresh', () => {
       translations: () => DEFAULT_STATUS_TRANSLATIONS,
       addedKeys: () => opts.added ?? [],
       workedKeys: () => opts.worked ?? [],
+      log: (line) => opts.failures?.push(line),
     });
     return { rows, log, reads, fallbacks, succeeded: () => succeeded };
   };
@@ -197,6 +198,25 @@ describe('JiraRows.refresh', () => {
     await expect(rows.refresh([rowOf('GG-1')], signal)).rejects.toBe(error);
     expect(log).toEqual(['[jira] API unavailable, used Claude: Jira is down']);
     expect(fallbacks.notice()).toContain('Jira is down');
+  });
+
+  it('logs another failure once per session and rethrows it', async () => {
+    const error = new JiraRejected('Bad JQL', 400);
+    const failures: string[] = [];
+    const { rows, log } = make({}, { error, failures });
+    await expect(rows.refresh([rowOf('GG-1')], signal)).rejects.toBe(error);
+    await expect(rows.refresh([rowOf('GG-1')], signal)).rejects.toBe(error);
+    expect(failures).toEqual(['[jira] refresh failed: Bad JQL']);
+    expect(log).toEqual([]);
+  });
+
+  it('does not log a caller abort', async () => {
+    const controller = new AbortController();
+    controller.abort(new Error('quit'));
+    const failures: string[] = [];
+    const { rows } = make({}, { error: new Error('quit'), failures });
+    await expect(rows.refresh([rowOf('GG-1')], controller.signal)).rejects.toThrow('quit');
+    expect(failures).toEqual([]);
   });
 
   it('calls succeeded() after a read', async () => {
