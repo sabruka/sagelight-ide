@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { FeedbackId, IntakeItem, ItemId, Ranking } from '@shared/domain';
+import type { FeedbackId, IntakeItem, ItemId, Ranking, SourceStatus } from '@shared/domain';
 import {
   bumpFeedback,
   initialState,
@@ -421,10 +421,14 @@ describe('known-row refresh outcomes', () => {
   const jiraA = makeItem('jira', 'PLAT-10', { metadata: { priority: 'High' } });
   const jiraB = makeItem('jira', 'PLAT-11', { metadata: { priority: 'Low' } });
   const jiraC = makeItem('jira', 'PLAT-12');
-  const refreshed = (items: Array<[IntakeItem, IntakeItem | null]>, at = T2): IntakeEvent => ({
+  const refreshed = (
+    items: Array<[IntakeItem, IntakeItem | null]>,
+    at = T2,
+    before: SourceStatus = { state: 'idle' },
+  ): IntakeEvent => ({
     type: 'source-finished',
     sourceId: 'jira',
-    outcome: { type: 'refreshed', items: new Map(items.map(([old, fresh]) => [old.id, fresh])) },
+    outcome: { type: 'refreshed', items: new Map(items.map(([old, fresh]) => [old.id, fresh])), before },
     at,
   });
   const seeded = () =>
@@ -469,6 +473,18 @@ describe('known-row refresh outcomes', () => {
     expect(next.visibility.has(jiraA.id)).toBe(false);
     expect(next.changedSincePark.has(jiraA.id)).toBe(true);
     expect(next.sources.jira).toMatchObject({ state: 'ok', count: 3 });
+  });
+
+  it('keeps a chip that showed an error or needed setup, and still applies the fresh copies', () => {
+    const failed: SourceStatus = { state: 'error', finishedAt: T1, message: 'The Jira scout failed' };
+    const setup: SourceStatus = { state: 'needs-setup', hint: 'Log in to Jira' };
+    for (const before of [failed, setup]) {
+      const running = reduce(seeded(), { type: 'refresh-started', kind: 'free', sourceIds: ['jira'], at: T2 });
+      const next = reduce(running, refreshed([[jiraA, { ...jiraA, title: 'A renamed' }]], T2, before));
+
+      expect(next.sources.jira).toEqual(before);
+      expect(next.list.some((r) => r.item.title === 'A renamed')).toBe(true);
+    }
   });
 
   it('a kept outcome restores the status it carries and touches no row', () => {

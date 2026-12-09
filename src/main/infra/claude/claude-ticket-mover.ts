@@ -31,11 +31,11 @@ const setKeys = (input: Record<string, unknown>) => Object.keys(input).filter((k
 const quoted = (names: readonly string[]) => names.map((name) => `"${name}"`).join(' or ');
 
 /**
- * Moves a ticket to In Review or In QA, or what the owner's board calls it (Settings → Status translations), through
- * the owner's Atlassian connector, with the `ticket-mover` agent on the source model. The run may make that one move on
- * that one ticket, and list its transitions to find the board's name or explain a refusal. Given an assignee (Move to
- * In QA and Assign), it may then assign the ticket to that one person, once. Anything else is denied before any
- * permission rule (see SdkClaudeRunner).
+ * Moves a ticket to In Review, In QA or Done, or what the owner's board calls it (Settings → Status translations),
+ * through the owner's Atlassian connector, with the `ticket-mover` agent on the source model. The run may make that one
+ * move on that one ticket, and list its transitions to find the board's name or explain a refusal. Given an assignee
+ * (Move to In QA and Assign), it may then assign the ticket to that one person, once. Anything else is denied before
+ * any permission rule (see SdkClaudeRunner).
  */
 export class ClaudeTicketMover {
   constructor(private readonly deps: Pick<ClaudeSourceDeps, 'runner' | 'catalog' | 'settings'>) {}

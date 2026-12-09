@@ -8,7 +8,7 @@ describe('JiraFallbacks', () => {
     fallbacks.record('first');
     fallbacks.record('second');
     fallbacks.record('third');
-    expect(lines).toEqual(['[jira] API unavailable, used Claude: first']);
+    expect(lines).toEqual(['[jira] API unavailable: first']);
     expect(fallbacks.notice()).toBe('Jira API unavailable: used Claude (third)');
   });
 

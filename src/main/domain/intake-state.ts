@@ -29,8 +29,11 @@ export type SourceOutcome =
   | { type: 'ok'; items: readonly IntakeItem[]; notice?: string | null }
   | { type: 'error'; message: string }
   | { type: 'needs-setup'; hint: string }
-  /** Known rows read again without a model call: fresh copies by id, null for a row that leaves. */
-  | { type: 'refreshed'; items: ReadonlyMap<ItemId, IntakeItem | null> }
+  /**
+   * Known rows read again without a model call: fresh copies by id, null for a row that leaves. `before` is the chip
+   * from before the pass: an error or a setup hint stays, since the pass read only rows, not the source.
+   */
+  | { type: 'refreshed'; items: ReadonlyMap<ItemId, IntakeItem | null>; before: SourceStatus }
   /** The pass failed: the chip goes back to the status it had before the refresh started. */
   | { type: 'kept'; status: SourceStatus };
 
@@ -292,8 +295,11 @@ function apply(state: IntakeState, event: IntakeEvent): IntakeState {
       if (outcome.type === 'refreshed') {
         let merged = state;
         for (const [id, item] of outcome.items) merged = refreshItem(merged, id, item);
+        const { before } = outcome;
         const count = merged.list.filter((row) => row.item.sourceId === sourceId).length;
-        return { ...merged, sources: { ...state.sources, [sourceId]: { state: 'ok', finishedAt: at, count } } };
+        const status: SourceStatus =
+          before.state === 'error' || before.state === 'needs-setup' ? before : { state: 'ok', finishedAt: at, count };
+        return { ...merged, sources: { ...state.sources, [sourceId]: status } };
       }
       const status: SourceStatus =
         outcome.type === 'ok'

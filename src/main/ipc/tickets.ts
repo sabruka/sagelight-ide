@@ -26,10 +26,21 @@ export interface TicketsIpcDeps {
   closed: (itemId: ItemId) => void;
   /** Re-reads Jira, so the moved ticket shows its new status. */
   moved: (itemId: ItemId) => void;
+  /** A move or Won't Do failed, perhaps after a partial write: re-reads the row so a retry starts from Jira's state. */
+  failed: (itemId: ItemId) => void;
   translations: () => StatusTranslations;
 }
 
-export function registerTicketsIpc({ items, actions, closed, moved, translations }: TicketsIpcDeps): void {
+export function registerTicketsIpc({ items, actions, closed, moved, failed, translations }: TicketsIpcDeps): void {
+  /** Runs a ticket action; on failure, re-reads the row and rethrows the original error unchanged. */
+  const attempt = async (itemId: ItemId, action: () => Promise<void>): Promise<void> => {
+    try {
+      await action();
+    } catch (error) {
+      failed(itemId);
+      throw error;
+    }
+  };
   // Who each ticket's sprint board showed last: Move to In QA and Assign hands the ticket to one of them, nobody else.
   const boards = new Map<ItemId, readonly SprintPerson[]>();
   ipcMain.handle(IPC.tickets.sprintPeople, async (_event, input: unknown) => {
@@ -49,7 +60,8 @@ export function registerTicketsIpc({ items, actions, closed, moved, translations
     const { itemId, comment } = closeSchema.parse(input);
     const item = items.get(itemId);
     if (!item) throw new Error(`No Intake item ${itemId}`);
-    await actions.closeWontDo(closableTicket(item), comment, AbortSignal.timeout(CLOSE_TIMEOUT_MS));
+    const ticket = closableTicket(item);
+    await attempt(itemId, () => actions.closeWontDo(ticket, comment, AbortSignal.timeout(CLOSE_TIMEOUT_MS)));
     closed(itemId);
   });
   ipcMain.handle(IPC.tickets.moveTicket, async (_event, input: unknown) => {
@@ -61,7 +73,9 @@ export function registerTicketsIpc({ items, actions, closed, moved, translations
       throw new Error(`Assign ${item.externalId} to someone on its sprint board.`);
     }
     const ticket = movableTicket(item, to, translations());
-    await actions.moveTicket(ticket, to, AbortSignal.timeout(CLOSE_TIMEOUT_MS), person || undefined);
+    await attempt(itemId, () =>
+      actions.moveTicket(ticket, to, AbortSignal.timeout(CLOSE_TIMEOUT_MS), person || undefined),
+    );
     moved(itemId);
   });
 }
