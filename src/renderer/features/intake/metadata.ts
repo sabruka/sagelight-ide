@@ -122,14 +122,18 @@ export function metadataHighlights(metadata: Metadata, now: Date): Highlight[] {
     highlights.push({ key: 'status', text: status, ...STATUS_TONE[statusCategory(status, metadata.statusCategory)] });
   } else if (status) highlights.push({ key: 'status', text: status, tone: 'neutral' });
   if (isTicket && metadata.flagged === true) highlights.push({ key: 'flag', text: 'Has Flag', tone: 'bad' });
+  const assignedTo = isTicket ? text(metadata.assignedTo) : null;
+  if (assignedTo) highlights.push({ key: 'assignee', text: `Assigned to: ${assignedTo}`, tone: 'info' });
+  // PR metadata always carries `approvals`; nothing else does.
+  const isPr = typeof metadata.approvals === 'number';
+  const author = isPr && metadata.role !== 'author' ? text(metadata.author) : null;
+  if (author) highlights.push({ key: 'author', text: `Author: ${author}`, tone: 'info' });
   const priority = text(metadata.priority);
   if (priority) highlights.push({ key: 'priority', text: priority, tone: 'neutral' });
   const severity = text(metadata.severity);
   if (severity) highlights.push({ key: 'severity', text: severity, tone: 'neutral' });
   const due = text(metadata.due);
   if (due) highlights.push({ key: 'due', ...dueHighlight(due, now) });
-  // PR metadata always carries `approvals`; nothing else does.
-  const isPr = typeof metadata.approvals === 'number';
   if (isPr && metadata.draft === true) highlights.push({ key: 'draft', text: 'DRAFT', tone: 'neutral', badge: true });
   const ci = readCi(metadata);
   if (ci) highlights.push({ key: 'ci', ...CI_HIGHLIGHT[ci] });
