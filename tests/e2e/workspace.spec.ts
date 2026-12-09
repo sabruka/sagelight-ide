@@ -14,7 +14,7 @@ const OTHER = 'Show the order total on the receipt';
 
 /**
  * Prints its arguments, fires SessionStart, then answers each line it reads between UserPromptSubmit and Stop. "ask me"
- * waits on the owner instead: Notification, no Stop; "work forever" never stops.
+ * waits on the owner instead: Notification, no Stop; "work forever" never stops; "answer later" stops two seconds on.
  */
 const FAKE_CLAUDE = `#!/usr/bin/env node
 const { execSync } = require('node:child_process');
@@ -33,6 +33,14 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
   fire('UserPromptSubmit');
   if (line === 'work forever') {
     console.log('working on it');
+    return;
+  }
+  if (line === 'answer later') {
+    console.log('on it');
+    setTimeout(() => {
+      console.log('answered');
+      fire('Stop');
+    }, 2000);
     return;
   }
   if (line === 'ask me') {
@@ -126,6 +134,23 @@ test('the Workspace tab glows while Claude waits on the owner, and stops once it
   await page.keyboard.press('Enter');
   await expect(space('PLAT-482')).toContainText('Done');
   await expect(tab('Workspace')).not.toHaveAttribute('data-needs-you');
+  await expect(tab('Workspace')).not.toHaveAttribute('data-finished');
+});
+
+test('the Workspace tab glows green when Claude finishes out of sight, until the owner looks', async () => {
+  await terminal('Claude').click();
+  await page.keyboard.type('answer later');
+  await page.keyboard.press('Enter');
+  await expect(space('PLAT-482')).toContainText('Working');
+  await tab('Intake').click();
+  await expect(tab('Workspace')).toHaveAttribute('data-finished', '');
+  await expect(tab('Workspace')).toHaveAttribute('title', /Claude finished/);
+
+  await tab('Workspace').click();
+  await expect(tab('Workspace')).not.toHaveAttribute('data-finished');
+  await tab('Intake').click();
+  await expect(tab('Workspace')).not.toHaveAttribute('data-finished');
+  await tab('Workspace').click();
 });
 
 test('+ Terminal opens a shell in the Space folder beside Claude', async () => {
