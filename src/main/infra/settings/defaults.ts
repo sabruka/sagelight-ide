@@ -25,5 +25,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   // An org account that approves PRs on its own; the owner wants a person's approval before a PR reads as ready.
   ignoredReviewers: ['wott-pr-approver'],
   pet: null,
+  jira: { site: null, email: null },
   hasApiKey: false,
+  hasJiraToken: false,
 };

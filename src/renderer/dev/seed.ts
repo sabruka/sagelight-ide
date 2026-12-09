@@ -620,7 +620,9 @@ export const seedSettings = (scenario: FakeScenario): AppSettings => ({
       : { channels: ['ask-storefront'], teams: ['storefront'] },
   ignoredReviewers: ['wott-pr-approver'],
   pet: null,
+  jira: { site: null, email: null },
   hasApiKey: false,
+  hasJiraToken: false,
 });
 
 export const seedPrerequisites = (): Prerequisite[] => [

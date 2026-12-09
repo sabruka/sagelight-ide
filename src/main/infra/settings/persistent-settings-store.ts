@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   FOCUS_IDS,
   INTAKE_GROUP_IDS,
+  JIRA_SITE,
   TERMINAL_APPS,
   THEME_IDS,
   type AppSettings,
@@ -97,6 +98,26 @@ const statusTranslations = z
     >;
   });
 
+/** The Jira Cloud site as typed: trimmed, lowercased, one trailing `/` dropped; blank is none. */
+const jira = z.object({
+  site: z
+    .string()
+    .nullable()
+    .transform((value) => (value ?? '').trim().toLowerCase().replace(/\/$/, ''))
+    .pipe(
+      z
+        .string()
+        .refine((value) => value === '' || JIRA_SITE.test(value), 'Use an https://<name>.atlassian.net address.'),
+    )
+    .transform((value) => (value === '' ? null : value)),
+  email: z
+    .string()
+    .nullable()
+    .transform((value) => (value ?? '').trim())
+    .pipe(z.union([z.literal(''), z.string().email('Use the email you sign in to Jira with.').max(254)]))
+    .transform((value) => (value === '' ? null : value)),
+});
+
 const fields = {
   models: z.object({ fetch: z.string().min(1), rank: z.string().min(1) }),
   terminalApp: z.enum(TERMINAL_APPS),
@@ -133,6 +154,7 @@ const fields = {
   onCall: z.object({ channels: names, teams: names }),
   ignoredReviewers: names,
   /** A pet's id: the `<VPET>` of its frame files, which has no `_`. */
+  jira,
   pet: z
     .string()
     .trim()
@@ -168,10 +190,11 @@ const storedSchema = z.object({
   collapsedGroups: fields.collapsedGroups.catch([]),
   onCall: fields.onCall.catch({ channels: [...DEFAULT_SETTINGS.onCall.channels], teams: [] }),
   ignoredReviewers: fields.ignoredReviewers.catch([...DEFAULT_SETTINGS.ignoredReviewers]),
+  jira: fields.jira.catch({ site: null, email: null }),
   pet: fields.pet.catch(DEFAULT_SETTINGS.pet),
 });
 
-type StoredSettings = Omit<AppSettings, 'hasApiKey'>;
+type StoredSettings = Omit<AppSettings, 'hasApiKey' | 'hasJiraToken'>;
 
 /**
  * A file from before the PR request channel and the review channels became one `reviewChannel`: the PR request channel
@@ -189,6 +212,7 @@ function withOneReviewChannel(raw: unknown): unknown {
 
 const SETTINGS_KEY = 'settings';
 const API_KEY_KEY = 'anthropicApiKey';
+const JIRA_TOKEN_KEY = 'jiraApiToken';
 
 /** Settings in electron-store; the API key only ever stored encrypted through the OS keychain. */
 export class PersistentSettingsStore implements SettingsStore {
@@ -200,7 +224,11 @@ export class PersistentSettingsStore implements SettingsStore {
     private readonly cipher: SecretCipher,
   ) {
     const stored = storedSchema.safeParse(withOneReviewChannel(kv.get(SETTINGS_KEY) ?? {}));
-    this.settings = { ...(stored.success ? stored.data : DEFAULT_SETTINGS), hasApiKey: this.encryptedKey() !== null };
+    this.settings = {
+      ...(stored.success ? stored.data : DEFAULT_SETTINGS),
+      hasApiKey: this.encrypted(API_KEY_KEY) !== null,
+      hasJiraToken: this.encrypted(JIRA_TOKEN_KEY) !== null,
+    };
   }
 
   get(): AppSettings {
@@ -208,28 +236,52 @@ export class PersistentSettingsStore implements SettingsStore {
   }
 
   update(patch: SettingsPatch): AppSettings {
-    const { hasApiKey, ...current } = this.settings;
+    const { hasApiKey, hasJiraToken, ...current } = this.settings;
     const defined = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
     const next: StoredSettings = { ...current, ...defined };
     this.kv.set(SETTINGS_KEY, next);
-    return this.changed({ ...next, hasApiKey });
+    return this.changed({ ...next, hasApiKey, hasJiraToken });
   }
 
   setApiKey(key: string | null): AppSettings {
-    const trimmed = key?.trim() ?? '';
-    if (trimmed === '') {
-      this.kv.delete(API_KEY_KEY);
-    } else {
-      if (!this.cipher.isEncryptionAvailable()) {
-        throw new Error('The OS keychain is not available, so the API key cannot be stored safely.');
-      }
-      this.kv.set(API_KEY_KEY, this.cipher.encryptString(trimmed).toString('base64'));
-    }
-    return this.changed({ ...this.settings, hasApiKey: trimmed !== '' });
+    const stored = this.storeSecret(API_KEY_KEY, key, 'API key');
+    return this.changed({ ...this.settings, hasApiKey: stored });
   }
 
   getApiKey(): string | null {
-    const encrypted = this.encryptedKey();
+    return this.secret(API_KEY_KEY);
+  }
+
+  setJiraToken(token: string | null): AppSettings {
+    const stored = this.storeSecret(JIRA_TOKEN_KEY, token, 'Jira token');
+    return this.changed({ ...this.settings, hasJiraToken: stored });
+  }
+
+  getJiraToken(): string | null {
+    return this.secret(JIRA_TOKEN_KEY);
+  }
+
+  onChanged(listener: (settings: AppSettings) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  /** Encrypts a trimmed secret under `slot`, or deletes it when blank; whether one is now stored. */
+  private storeSecret(slot: string, value: string | null, label: string): boolean {
+    const trimmed = value?.trim() ?? '';
+    if (trimmed === '') {
+      this.kv.delete(slot);
+      return false;
+    }
+    if (!this.cipher.isEncryptionAvailable()) {
+      throw new Error(`The OS keychain is not available, so the ${label} cannot be stored safely.`);
+    }
+    this.kv.set(slot, this.cipher.encryptString(trimmed).toString('base64'));
+    return true;
+  }
+
+  private secret(slot: string): string | null {
+    const encrypted = this.encrypted(slot);
     if (encrypted === null) return null;
     try {
       return this.cipher.decryptString(Buffer.from(encrypted, 'base64'));
@@ -238,13 +290,8 @@ export class PersistentSettingsStore implements SettingsStore {
     }
   }
 
-  onChanged(listener: (settings: AppSettings) => void): () => void {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
-  }
-
-  private encryptedKey(): string | null {
-    const value = this.kv.get(API_KEY_KEY);
+  private encrypted(slot: string): string | null {
+    const value = this.kv.get(slot);
     return typeof value === 'string' && value !== '' ? value : null;
   }
 

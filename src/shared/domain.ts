@@ -292,9 +292,22 @@ export interface AppSettings {
   ignoredReviewers: readonly string[];
   /** The VPet in the top bar, by its id (`flicker`); null shows none. */
   pet: string | null;
+  /** The one Jira Cloud site and the account email the REST API is called as; null until set. */
+  jira: JiraSettings;
   /** Read-only view: whether an API key is stored in the keychain. */
   hasApiKey: boolean;
+  /** Read-only view: whether a Jira API token is stored in the keychain. */
+  hasJiraToken: boolean;
 }
+
+export interface JiraSettings {
+  /** Origin of the Jira Cloud site, such as `https://acme.atlassian.net`: lowercase, no trailing slash. */
+  site: string | null;
+  email: string | null;
+}
+
+/** A Jira Cloud site origin, as `jira.site` is stored. */
+export const JIRA_SITE = /^https:\/\/[a-z0-9-]+\.atlassian\.net$/i;
 
 // ---------- Pets ----------
 
@@ -311,7 +324,7 @@ export interface PetSummary {
 /** Each action's frames, in order, as PNG data URLs. */
 export type PetFrames = Readonly<Record<string, readonly string[]>>;
 
-export type SettingsPatch = Partial<Omit<AppSettings, 'hasApiKey'>>;
+export type SettingsPatch = Partial<Omit<AppSettings, 'hasApiKey' | 'hasJiraToken'>>;
 
 export interface Prerequisite {
   id: 'claude' | 'gh';
