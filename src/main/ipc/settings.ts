@@ -17,6 +17,9 @@ export function registerSettingsIpc({ settings, checkPrerequisites }: SettingsIp
   ipcMain.handle(IPC.settings.setApiKey, (_event, key: unknown) =>
     settings.setApiKey(z.string().nullable().parse(key)),
   );
+  ipcMain.handle(IPC.settings.setJiraToken, (_event, token: unknown) =>
+    settings.setJiraToken(z.string().nullable().parse(token)),
+  );
   ipcMain.handle(IPC.settings.checkPrerequisites, () => checkPrerequisites());
   ipcMain.handle(IPC.settings.pickFolder, (event) =>
     desktop.pickFolder('Choose a folder', BrowserWindow.fromWebContents(event.sender) ?? undefined),

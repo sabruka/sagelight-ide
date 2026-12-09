@@ -261,10 +261,11 @@ describe('PersistentSettingsStore', () => {
       priorities: { before: [], after: [] },
       statusTranslations: DEFAULT_SETTINGS.statusTranslations,
     };
-    expect(store.get()).toEqual({ ...kept, ...start, hasApiKey: false });
+    const jira = { jira: { site: null, email: null } };
+    expect(store.get()).toEqual({ ...kept, ...start, ...jira, hasApiKey: false, hasJiraToken: false });
 
     store.update({ theme: 'future' });
-    expect(kv.data.get('settings')).toEqual({ ...kept, ...start, theme: 'future' });
+    expect(kv.data.get('settings')).toEqual({ ...kept, ...start, ...jira, theme: 'future' });
   });
 
   it('falls back to the defaults for each corrupt newer setting and keeps the rest', () => {
@@ -321,6 +322,75 @@ describe('PersistentSettingsStore', () => {
     expect(() => store.setApiKey('sk-invented-123')).toThrow(/keychain/);
     expect(kv.data.size).toBe(0);
     expect(store.get().hasApiKey).toBe(false);
+  });
+
+  it('stores the Jira token encrypted, apart from the Anthropic key', () => {
+    const kv = mapStore();
+    const store = new PersistentSettingsStore(kv, cipher());
+
+    store.setJiraToken('tok-1');
+
+    expect(store.get().hasJiraToken).toBe(true);
+    expect(store.get().hasApiKey).toBe(false);
+    expect(kv.data.get('jiraApiToken')).not.toBe('tok-1');
+    expect(JSON.stringify([...kv.data])).not.toContain('tok-1');
+    expect(store.getJiraToken()).toBe('tok-1');
+    expect(new PersistentSettingsStore(kv, cipher()).getJiraToken()).toBe('tok-1');
+  });
+
+  it('clears the Jira token with null or blank', () => {
+    const kv = mapStore();
+    const store = new PersistentSettingsStore(kv, cipher());
+    store.setJiraToken('tok-1');
+
+    expect(store.setJiraToken('  ').hasJiraToken).toBe(false);
+    expect(kv.data.has('jiraApiToken')).toBe(false);
+    store.setJiraToken('tok-1');
+    expect(store.setJiraToken(null).hasJiraToken).toBe(false);
+    expect(store.getJiraToken()).toBeNull();
+  });
+
+  it('refuses to store the Jira token without the keychain', () => {
+    const kv = mapStore();
+    const store = new PersistentSettingsStore(kv, cipher(false));
+
+    expect(() => store.setJiraToken('tok-1')).toThrow(
+      'The OS keychain is not available, so the Jira token cannot be stored safely.',
+    );
+    expect(kv.data.size).toBe(0);
+    expect(store.get().hasJiraToken).toBe(false);
+  });
+
+  it('keeps hasJiraToken across update()', () => {
+    const store = new PersistentSettingsStore(mapStore(), cipher());
+    store.setJiraToken('tok-1');
+
+    expect(store.update({ theme: 'future' }).hasJiraToken).toBe(true);
+  });
+
+  it('normalizes jira.site and refuses other hosts', () => {
+    const parsed = settingsPatchSchema.parse({ jira: { site: ' https://Acme.atlassian.net/ ', email: ' a@b.co ' } });
+    expect(parsed.jira).toEqual({ site: 'https://acme.atlassian.net', email: 'a@b.co' });
+    expect(() => settingsPatchSchema.parse({ jira: { site: 'http://acme.atlassian.net', email: null } })).toThrow();
+    expect(() => settingsPatchSchema.parse({ jira: { site: 'https://evil.test', email: null } })).toThrow();
+    expect(() => settingsPatchSchema.parse({ jira: { site: null, email: 'not-an-email' } })).toThrow();
+    expect(settingsPatchSchema.parse({ jira: { site: '', email: '  ' } }).jira).toEqual({ site: null, email: null });
+  });
+
+  it('reads a settings file without jira as nulls', () => {
+    const store = new PersistentSettingsStore(mapStore({ settings: { theme: 'orchid' } }), cipher());
+
+    expect(store.get()).toMatchObject({ theme: 'orchid', jira: { site: null, email: null }, hasJiraToken: false });
+  });
+
+  it('keeps a stored Jira site and email, and drops a corrupt one', () => {
+    const good = { jira: { site: 'https://acme.atlassian.net', email: 'a@b.co' } };
+    expect(new PersistentSettingsStore(mapStore({ settings: good }), cipher()).get().jira).toEqual(good.jira);
+    const bad = { jira: { site: 'https://evil.test', email: 'a@b.co' } };
+    expect(new PersistentSettingsStore(mapStore({ settings: bad }), cipher()).get().jira).toEqual({
+      site: null,
+      email: null,
+    });
   });
 
   it('notifies listeners of every change', () => {

@@ -264,6 +264,9 @@ export interface SettingsStore {
   setApiKey(key: string | null): AppSettings;
   /** Decrypted key for Claude calls; null when unset. Never sent to the renderer. */
   getApiKey(): string | null;
+  setJiraToken(token: string | null): AppSettings;
+  /** Decrypted Jira API token; null when unset. Never sent to the renderer. */
+  getJiraToken(): string | null;
 }
 
 export interface Clock {

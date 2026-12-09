@@ -6,6 +6,7 @@ import { DEFAULT_SETTINGS } from './defaults';
 export class InMemorySettingsStore implements SettingsStore {
   private settings: AppSettings;
   private apiKey: string | null = null;
+  private jiraToken: string | null = null;
 
   constructor(initial: SettingsPatch = {}) {
     this.settings = { ...DEFAULT_SETTINGS, ...initial };
@@ -28,5 +29,15 @@ export class InMemorySettingsStore implements SettingsStore {
 
   getApiKey(): string | null {
     return this.apiKey;
+  }
+
+  setJiraToken(token: string | null): AppSettings {
+    this.jiraToken = token;
+    this.settings = { ...this.settings, hasJiraToken: token !== null };
+    return this.settings;
+  }
+
+  getJiraToken(): string | null {
+    return this.jiraToken;
   }
 }

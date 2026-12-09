@@ -140,6 +140,8 @@ export interface SettingsApi {
   update(patch: SettingsPatch): Promise<AppSettings>;
   /** Stores the key in the OS keychain (safeStorage); null clears it. */
   setApiKey(key: string | null): Promise<AppSettings>;
+  /** Stores the Jira API token in the OS keychain (safeStorage); null clears it. */
+  setJiraToken(token: string | null): Promise<AppSettings>;
   checkPrerequisites(): Promise<readonly Prerequisite[]>;
   pickFolder(): Promise<string | null>;
 }
@@ -272,6 +274,7 @@ export const IPC = {
     get: 'settings:get',
     update: 'settings:update',
     setApiKey: 'settings:setApiKey',
+    setJiraToken: 'settings:setJiraToken',
     checkPrerequisites: 'settings:checkPrerequisites',
     pickFolder: 'settings:pickFolder',
   },

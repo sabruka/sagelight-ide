@@ -473,6 +473,12 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
         });
         return structuredClone(settings);
       },
+      setJiraToken: async (token) => {
+        await act(() => {
+          settings = { ...settings, hasJiraToken: token !== null && token.trim() !== '' };
+        });
+        return structuredClone(settings);
+      },
       checkPrerequisites: () => reply(seedPrerequisites()),
       pickFolder: () => reply(`${HOME}/git/picked-folder`),
     },
