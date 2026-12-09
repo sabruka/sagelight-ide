@@ -94,6 +94,32 @@ const outputSchema = z
     path: ['workspaceUrl'],
   });
 
+/** One message read again on its own, with its thread. */
+const oneSchema = z.object({
+  found: z.boolean().describe('False when Slack cannot find the message (deleted, or no access)'),
+  ownerAnswered: z
+    .boolean()
+    .describe(
+      'True when the owner replied after the message, in its thread or in the channel after it, or reacted to it',
+    ),
+  replyCount: z.number().int().min(0),
+  ownerInThread: z.boolean().describe('True when the owner posted in this message’s thread before this message'),
+  answeredByOthers: z
+    .boolean()
+    .describe(
+      'True when someone other than the owner and the sender replied after this message in its thread, or reacted to it',
+    ),
+  prUrl: z
+    .string()
+    .nullable()
+    .describe(
+      'When the message asks for a review of a GitHub pull request: its link, as https://github.com/<owner>/<repo>/pull/<number>, from the message or its thread; else null',
+    ),
+});
+
+const onePrompt = (url: string, channelId: string, ts: string) =>
+  `Read the Slack message ${url} (channel ${channelId}, ts ${ts}) and its thread with slack_read_thread, and nothing else. Say whether the owner has answered it since, how many replies its thread has, and who else answered. Answer with the structured output only.`;
+
 /** The on-call part of the prompt; empty when the owner names no on-call channels. */
 const onCallAsk = (channels: readonly string[], since: string) =>
   channels.length === 0
@@ -239,6 +265,44 @@ export class ClaudeSlackSource implements ItemSource {
       .filter((_, index) => waiting[index])
       .map((message) => slackItem(workspaceUrl, message, channels));
     return [...new Map(items.map((item) => [item.id, item])).values()];
+  }
+
+  /**
+   * Reads one message again with its thread. Null once the owner answered it or Slack lost it; a review request also
+   * goes when GitHub says its PR no longer waits, or, when only its review channel brought it, once others answered.
+   */
+  async fetchOne(item: IntakeItem, signal: AbortSignal): Promise<IntakeItem | null> {
+    const [channelId, ts] = item.externalId.split('/');
+    if (item.kind !== 'slack' || !SLACK_CHANNEL_ID.test(channelId ?? '') || !SLACK_TS.test(ts ?? '')) {
+      throw new Error(`Not a Slack message: ${item.externalId}`);
+    }
+    const agent = scout(this.deps.catalog, 'slack-scout');
+    const output = await runValidated(
+      this.deps.runner,
+      {
+        systemPrompt: agent.prompt,
+        prompt: onePrompt(item.url, channelId!, ts!),
+        model: this.deps.settings.get().models.fetch,
+        allowedTools: agent.tools,
+        maxTurns: 10,
+        signal,
+      },
+      oneSchema,
+    );
+    if (!output.found || output.ownerAnswered) return null;
+    const metadata = item.metadata as SlackMetadata;
+    const mention = metadata.mention ?? false;
+    const onlyAsReviewChannelRequest = metadata.reviewRequest && !metadata.isDm && !mention && !metadata.onCall;
+    if (onlyAsReviewChannelRequest && output.answeredByOthers && !output.ownerInThread) return null;
+    const url = metadata.reviewRequest ? GITHUB_PR.exec(output.prUrl ?? '')?.[0] : undefined;
+    if (
+      url !== undefined &&
+      !stillWaiting({ isDm: metadata.isDm, mention }, await this.pullRequests.reviewState(url, signal))
+    ) {
+      return null;
+    }
+    const fresh: SlackMetadata = { ...metadata, replyCount: output.replyCount };
+    return { ...item, metadata: fresh, fingerprint: fingerprint({ updatedAt: item.updatedAt, metadata: fresh }) };
   }
 
   /** A review request that links a GitHub PR asks GitHub whether it still waits; anything else stays. */

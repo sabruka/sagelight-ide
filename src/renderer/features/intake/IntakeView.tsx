@@ -123,6 +123,9 @@ function Intake({ snapshot, focus, collapsed, slack, navigate }: IntakeProps) {
   const [notice, setNotice] = useState<RowNotice | null>(null);
   const [busyId, setBusyId] = useState<ItemId | null>(null);
   const [planningId, setPlanningId] = useState<ItemId | null>(null);
+  // Rows being read again at their source. Apart from busyId: a Claude read takes a while, and must not hold up the
+  // other rows' actions.
+  const [refreshingIds, setRefreshingIds] = useState<ReadonlySet<ItemId>>(() => new Set());
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const promptRef = useRef<HTMLInputElement>(null);
   const { sessions, recheck } = useOpenSessions();
@@ -177,6 +180,25 @@ function Intake({ snapshot, focus, collapsed, slack, navigate }: IntakeProps) {
       setNotice({ itemId: id, tone: 'error', text: errorMessage(error) });
     } finally {
       setBusyId(null);
+    }
+  }
+
+  /** Reads one row's item again; a failure shows on the row. A row that no longer needs the owner leaves. */
+  async function refreshItem(entry: IntakeEntry) {
+    const id = entry.item.id;
+    if (refreshingIds.has(id)) return;
+    setRefreshingIds((ids) => new Set(ids).add(id));
+    setNotice((current) => (current?.itemId === id ? null : current));
+    try {
+      await sagelight.intake.refreshItem(id);
+    } catch (error) {
+      setNotice({ itemId: id, tone: 'error', text: errorMessage(error) });
+    } finally {
+      setRefreshingIds((ids) => {
+        const next = new Set(ids);
+        next.delete(id);
+        return next;
+      });
     }
   }
 
@@ -361,6 +383,7 @@ function Intake({ snapshot, focus, collapsed, slack, navigate }: IntakeProps) {
         await sagelight.intake.openExternal(entry.item.id);
         return null;
       }),
+    refreshItem: (entry) => void refreshItem(entry),
     dismissNotice: () => setNotice(null),
   };
 
@@ -471,6 +494,7 @@ function Intake({ snapshot, focus, collapsed, slack, navigate }: IntakeProps) {
                       notice={notice?.itemId === id ? notice : null}
                       now={now}
                       planning={planningId === id}
+                      refreshing={refreshingIds.has(id)}
                       outline={sets.get(id) ?? null}
                       outlineEdge={setEdge(group.entries, index, sets)}
                       nesting={nesting.get(id) ?? null}

@@ -123,6 +123,24 @@ Give each issue's "status" as its status's name exactly as Jira gives it, unchan
 
 For each issue give the key exactly as Jira returns it and the base URL of its site. Answer with the structured output only.`;
 
+/** One ticket read again on its own: what a full run learns of it across its several searches. */
+const oneSchema = addedIssueSchema.extend({
+  unassigned: z.boolean().describe('True when nobody holds the issue'),
+  inOpenSprint: z.boolean().describe('True when the JQL `key = <key> AND sprint in openSprints()` returns it'),
+  flagged: z.boolean().describe("True when the issue's Flagged field is set"),
+  merged: z.boolean().describe("True when the issue's Development field shows its pull requests merged (state MERGED)"),
+});
+
+const onePrompt = (today: string, key: string) => `Today is ${today}.
+
+Read the Jira issue ${key} and nothing else. Give its "status" as its status's name exactly as Jira gives it, unchanged, and its "statusCategory" from its status's category as Jira reports it. Set "assignedTo" to the assignee's display name when someone other than the owner (atlassianUserInfo) holds it, else null; "unassigned" to true when nobody holds it.
+
+Run \`key = ${key} AND sprint in openSprints()\`: set "inOpenSprint" to whether it returns the issue, and "sprint" to the name of that open sprint when you know it, else null.
+
+Set "flagged" to whether its Flagged field is set. Read its Development field (fetch it by name if the issue leaves it out), the summary Jira keeps of the pull requests GitHub links to it, for example \`{pullrequest={dataType=pullrequest, state=MERGED, stateCount=2}, …}\`: set "merged" to whether the pull request state is MERGED.
+
+Give the key exactly as Jira returns it and the base URL of its site. Answer with the structured output only.`;
+
 /** Shown when the sprint query found an issue but the model saw no sprint name. */
 const OPEN_SPRINT = 'Open sprint';
 
@@ -248,5 +266,35 @@ export class ClaudeJiraSource implements ItemSource {
         });
       });
     return [...new Map([...items, ...revisited].map((item) => [item.id, item])).values()];
+  }
+
+  /**
+   * Reads one ticket again: its status, who holds it, its sprint, flag and merged PRs. Null once it is done, Won't Do
+   * or in the Icebox, by Jira's category or the owner's translations; Intake keeps one the owner added regardless.
+   */
+  async fetchOne(item: IntakeItem, signal: AbortSignal): Promise<IntakeItem | null> {
+    const key = item.externalId;
+    if (item.kind !== 'jira' || !JIRA_KEY.test(key)) throw new Error(`Not a Jira ticket: ${key}`);
+    const agent = scout(this.deps.catalog, 'jira-scout');
+    const { models, statusTranslations } = this.deps.settings.get();
+    const output = await runValidated(
+      this.deps.runner,
+      {
+        systemPrompt: agent.prompt,
+        prompt: onePrompt(localDate(this.deps.clock.now()), key),
+        model: models.fetch,
+        allowedTools: agent.tools,
+        maxTurns: 12,
+        signal,
+      },
+      oneSchema.refine((issue) => issue.key === key, { message: `key must be ${key}`, path: ['key'] }),
+    );
+    const status = matchStatus(output.status, statusTranslations);
+    if (output.statusCategory === 'done' || status === 'done' || status === 'wont-do' || status === 'icebox') {
+      return null;
+    }
+    const { assignedTo, unassigned, inOpenSprint, flagged, merged, ...fields } = output;
+    const issue: JiraIssue = { ...fields, assignment: unassigned ? 'unassigned' : 'assigned' };
+    return jiraItem(issue, inOpenSprint ? issue.sprint || OPEN_SPRINT : null, { flagged, merged, assignedTo });
   }
 }

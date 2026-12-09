@@ -307,6 +307,82 @@ describe('GhSource', () => {
   });
 });
 
+describe('GhSource.fetchOne', () => {
+  const { data } = JSON.parse(fixture) as {
+    data: Record<'reviewRequested' | 'authored' | 'assigned', { nodes: Record<string, unknown>[] }>;
+  };
+  const one = (node: Record<string, unknown> | null, viewer = 'owner-invented') =>
+    JSON.stringify({ data: { viewer: { login: viewer }, repository: { issueOrPullRequest: node } } });
+  const pr = (node: Record<string, unknown>, requested: string[] = [], patch: Record<string, unknown> = {}) => ({
+    __typename: 'PullRequest',
+    ...node,
+    reviewRequests: { nodes: requested.map((login) => ({ requestedReviewer: { login } })) },
+    ...patch,
+  });
+  const fetchOne = async (exec: Exec, kind: 'github-pr' | 'github-issue', externalId: string, role?: string) =>
+    new GhSource({ exec }).fetchOne(
+      {
+        ...(await fetch(replying(fixture))).find((i) => i.externalId === externalId)!,
+        kind,
+        metadata: role ? { role } : {},
+      },
+      new AbortController().signal,
+    );
+
+  it('reads one PR again by its repo and number, keeping its role', async () => {
+    const calls: string[][] = [];
+    const exec: Exec = async (_cmd, args) => {
+      calls.push([...args]);
+      return { stdout: one(pr(data.authored.nodes[1]!, [], { title: 'Renamed' })), stderr: '' };
+    };
+    const item = await fetchOne(exec, 'github-pr', 'acme/web#91', 'author');
+
+    expect(item).toMatchObject({ id: 'github-pr:acme/web#91', title: 'Renamed', metadata: { role: 'author' } });
+    expect(calls[0]).toEqual(expect.arrayContaining(['owner=acme', 'name=web', 'number=91']));
+  });
+
+  it('is null once the PR is merged or closed, or the issue closed', async () => {
+    const merged = one(pr(data.authored.nodes[1]!, [], { state: 'MERGED' }));
+    expect(await fetchOne(replying(merged), 'github-pr', 'acme/web#91', 'author')).toBeNull();
+    const closed = one({ __typename: 'Issue', ...data.assigned.nodes[0], state: 'CLOSED' });
+    expect(await fetchOne(replying(closed), 'github-issue', 'acme/billing#7')).toBeNull();
+    expect(await fetchOne(replying(one(null)), 'github-issue', 'acme/billing#7')).toBeNull();
+  });
+
+  it('keeps a review request only while GitHub still asks the owner by name', async () => {
+    const node = data.reviewRequested.nodes[0]!;
+    const asked = await fetchOne(
+      replying(one(pr(node, ['Owner-Invented']))),
+      'github-pr',
+      'acme/billing#412',
+      'review-requested',
+    );
+    expect(asked?.metadata).toMatchObject({ role: 'review-requested' });
+    const reviewed = await fetchOne(
+      replying(one(pr(node, ['someone-else']))),
+      'github-pr',
+      'acme/billing#412',
+      'review-requested',
+    );
+    expect(reviewed).toBeNull();
+  });
+
+  it('reads an open issue again', async () => {
+    const open = one({ __typename: 'Issue', ...data.assigned.nodes[0], state: 'OPEN', title: 'Still broken' });
+    expect(await fetchOne(replying(open), 'github-issue', 'acme/billing#7')).toMatchObject({
+      id: 'github-issue:acme/billing#7',
+      title: 'Still broken',
+    });
+  });
+
+  it('needs setup when gh is logged out', async () => {
+    const loggedOut = new ExecError('auth', 4, 'gh auth login');
+    await expect(fetchOne(failing(loggedOut), 'github-issue', 'acme/billing#7')).rejects.toBeInstanceOf(
+      SourceNeedsSetupError,
+    );
+  });
+});
+
 describe('excerpt', () => {
   it('returns the first prose paragraph, truncated', () => {
     expect(excerpt('## Why\n\n' + 'word '.repeat(100), 20)).toBe('word word word word…');

@@ -68,6 +68,38 @@ Find what needs these teams right now, in three groups:
 
 List at most ${ALERT_LIMIT}, the most severe first. Give each id exactly as the tool returns it. Answer with the structured output only.`;
 
+/** One alert read again on its own. */
+const oneSchema = z.object({
+  active: z
+    .boolean()
+    .describe(
+      'True while it still needs the team: a monitor in Alert or Warn and not muted, an incident still active or stable, a Sentry issue unresolved and not ignored',
+    ),
+  title: z.string().min(1),
+  summary: z.string().describe('One or two sentences on what is wrong and where, or an empty string'),
+  status: z.string().min(1).describe('Monitor state (Alert, Warn, OK), incident state or Sentry status'),
+  severity: z
+    .string()
+    .min(1)
+    .nullable()
+    .describe('Monitor priority as P1–P5, incident severity as SEV-1–SEV-5, or Sentry level; null when none'),
+  since: z
+    .string()
+    .refine((value) => !Number.isNaN(Date.parse(value)), 'must be an ISO 8601 date-time')
+    .describe(
+      "When it started, ISO 8601 with a timezone: the Sentry issue's firstSeen, the incident's created time, or the monitor's last state change",
+    ),
+});
+
+const NAMES: Readonly<Record<AlertType, string>> = {
+  'datadog-monitor': 'Datadog monitor',
+  'datadog-incident': 'Datadog incident',
+  'sentry-issue': 'Sentry issue',
+};
+
+const onePrompt = (type: AlertType, id: string, url: string) =>
+  `Read the ${NAMES[type]} ${id} (${url}) and nothing else: whether it still needs the team, its title, state, severity and when it started. Answer with the structured output only.`;
+
 function toItem(alert: Alert): IntakeItem {
   const type = ALERT_TYPE[alert.type];
   const metadata: AlertMetadata = {
@@ -121,5 +153,31 @@ export class ClaudeAlertSource implements ItemSource {
     );
     const items = output.alerts.map(toItem);
     return [...new Map(items.map((item) => [item.id, item])).values()].slice(0, ALERT_LIMIT);
+  }
+
+  /** Reads one monitor, incident or Sentry issue again. Null once it has recovered, resolved or been muted. */
+  async fetchOne(item: IntakeItem, signal: AbortSignal): Promise<IntakeItem | null> {
+    const metadata = item.metadata as Partial<AlertMetadata>;
+    const type = metadata.alertType;
+    if (item.kind !== 'alert' || !type || !ALERT_TYPE[type] || !metadata.alertId || !metadata.team) {
+      throw new Error(`Not an alert: ${item.externalId}`);
+    }
+    const agent = scout(this.deps.catalog, 'alert-scout');
+    const output = await runValidated(
+      this.deps.runner,
+      {
+        systemPrompt: agent.prompt,
+        prompt: onePrompt(type, metadata.alertId, item.url),
+        model: this.deps.settings.get().models.fetch,
+        allowedTools: agent.tools,
+        maxTurns: 10,
+        signal,
+      },
+      oneSchema,
+    );
+    if (!output.active) return null;
+    const { active: _active, ...fields } = output;
+    const siteUrl = item.url.slice(0, item.url.length - `/${ALERT_TYPE[type].path}/${metadata.alertId}`.length);
+    return toItem({ ...fields, type, id: metadata.alertId, siteUrl, team: metadata.team });
   }
 }

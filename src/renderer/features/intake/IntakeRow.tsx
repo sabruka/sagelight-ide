@@ -97,6 +97,8 @@ export interface RowActions {
   /** Start or QA in the named worker app instead of the one in Settings. */
   launchWith: (entry: IntakeEntry, purpose: LaunchPurpose, app: TerminalApp) => void;
   openLink: (entry: IntakeEntry) => void;
+  /** Reads this one item again at its source, without refreshing the rest. */
+  refreshItem: (entry: IntakeEntry) => void;
   dismissNotice: () => void;
 }
 
@@ -112,6 +114,8 @@ interface IntakeRowProps {
   now: Date;
   /** Start or QA is finding the folder for this row. */
   planning: boolean;
+  /** The row's item is being read again at its source. */
+  refreshing: boolean;
   /** The related set it belongs to (a ticket and the PRs naming its key), or null. */
   outline: number | null;
   /** Where the row sits among its set's neighbouring rows, so one outline wraps them all. */
@@ -138,6 +142,7 @@ export function IntakeRow(props: IntakeRowProps) {
     notice,
     now,
     planning,
+    refreshing,
     outline,
     outlineEdge,
     nesting,
@@ -287,7 +292,7 @@ export function IntakeRow(props: IntakeRowProps) {
           {describeHidden(visibility, now) ?? ranking.rationale}
         </span>
         <div
-          className={`shrink-0 items-center gap-0.5 ${selected || hovered || panel ? 'flex' : 'hidden'}`}
+          className={`shrink-0 items-center gap-0.5 ${selected || hovered || panel || refreshing ? 'flex' : 'hidden'}`}
           onClick={(event) => event.stopPropagation()}
         >
           {hidden ? (
@@ -359,6 +364,15 @@ export function IntakeRow(props: IntakeRowProps) {
               }
             />
           )}
+          <Button
+            variant="ghost"
+            icon="refresh"
+            aria-label="Refresh this item"
+            title={refreshing ? 'Refreshing this item…' : 'Refresh this item only'}
+            spinning={refreshing}
+            disabled={refreshing}
+            onClick={() => actions.refreshItem(entry)}
+          />
           <Button
             variant="ghost"
             icon="external"

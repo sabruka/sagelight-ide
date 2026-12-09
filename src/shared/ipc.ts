@@ -39,6 +39,11 @@ export interface IntakeApi {
   refresh(): Promise<void>;
   /** Refreshes one source on its own, without re-ranking; resolves when it finishes. */
   refreshSource(sourceId: SourceId): Promise<void>;
+  /**
+   * Reads one item again through its source and merges it alone, without re-ranking; it leaves Intake when it no longer
+   * needs the owner. Rejects with the source's error.
+   */
+  refreshItem(itemId: ItemId): Promise<void>;
   onSnapshot(listener: (snapshot: IntakeSnapshot) => void): Unsubscribe;
   /** Opens the item's URL in the default browser. */
   openExternal(itemId: ItemId): Promise<void>;
@@ -230,6 +235,7 @@ export const IPC = {
     getSnapshot: 'intake:getSnapshot',
     refresh: 'intake:refresh',
     refreshSource: 'intake:refreshSource',
+    refreshItem: 'intake:refreshItem',
     snapshot: 'intake:snapshot', // main -> renderer event
     openExternal: 'intake:openExternal',
     removeAdded: 'intake:removeAdded',
