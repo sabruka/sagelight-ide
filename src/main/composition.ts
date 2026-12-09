@@ -145,7 +145,12 @@ export function compose(): Composition {
   const intake = new IntakeService({
     sources: [
       { source: new GhSource({ ignoredReviewers: () => settings.get().ignoredReviewers }), cost: 'free' },
-      { source: new ClaudeJiraSource(claude, addedJiraKeys), cost: 'claude' },
+      {
+        source: new ClaudeJiraSource(claude, addedJiraKeys, () =>
+          [...workedOn.all()].flatMap((id) => (id.startsWith('jira:') ? [id.slice('jira:'.length)] : [])),
+        ),
+        cost: 'claude',
+      },
       ...(SLACK_SHOWN
         ? [
             {
