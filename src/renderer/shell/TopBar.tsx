@@ -1,3 +1,4 @@
+import { useWorkspaceSnapshot } from '../features/workspace/workspace-store';
 import { VIEW_IDS, viewShortcut, type ViewId } from './navigation';
 import { VIEWS } from './views';
 
@@ -6,8 +7,13 @@ interface TopBarProps {
   onSelect: (id: ViewId) => void;
 }
 
-/** The app's name on the left, then one tab per view. The pet's corner tile (App) keeps the right edge clear. */
+/**
+ * The app's name on the left, then one tab per view. The pet's corner tile (App) keeps the right edge clear. The
+ * Workspace tab glows while a Space's Claude waits on the owner.
+ */
 export function TopBar({ active, onSelect }: TopBarProps) {
+  const { snapshot } = useWorkspaceSnapshot();
+  const needsYou = snapshot?.spaces.some((space) => space.agent === 'waiting') ?? false;
   return (
     <header
       data-surface="chrome"
@@ -22,12 +28,15 @@ export function TopBar({ active, onSelect }: TopBarProps) {
       <nav aria-label="Primary" className="flex items-stretch">
         {VIEW_IDS.map((id, index) => {
           const current = id === active;
+          const glowing = id === 'workspace' && needsYou;
           return (
             <button
               key={id}
               type="button"
               aria-current={current ? 'page' : undefined}
-              title={`${VIEWS[id].label} (${viewShortcut(index)})`}
+              title={`${VIEWS[id].label}${glowing ? ': Claude needs you' : ''} (${viewShortcut(index)})`}
+              aria-description={glowing ? 'Claude needs you' : undefined}
+              data-needs-you={glowing ? '' : undefined}
               onClick={() => onSelect(id)}
               className={`relative flex items-center px-3 transition-colors ${
                 current ? 'text-fg-strong' : 'text-fg-muted hover:bg-hover hover:text-fg'

@@ -71,8 +71,8 @@ describe('metadataHighlights', () => {
 
 describe('Jira status badges', () => {
   const jira = (status: string, extra: Record<string, string | boolean | null> = {}) =>
-    metadataHighlights({ key: 'PLAT-1', status, assignment: 'assigned', ...extra }, now).filter(
-      (highlight) => highlight.key === 'status' || highlight.key === 'flag',
+    metadataHighlights({ key: 'PLAT-1', status, assignment: 'assigned', ...extra }, now).filter((highlight) =>
+      ['status', 'flag', 'merged'].includes(highlight.key),
     );
   const badge = (status: string, extra: Record<string, string | boolean | null> = {}) =>
     jira(status, extra).map(({ text, tone, badge }) => `${text}:${tone}${badge ? ':badge' : ''}`);
@@ -110,6 +110,15 @@ describe('Jira status badges', () => {
       'Has Flag:bad',
     ]);
     expect(badge('In Progress', { flagged: false })).toEqual(['In Progress:good']);
+  });
+
+  it('adds a blue PR(s) Merged on a ticket whose pull requests Jira shows merged', () => {
+    expect(badge('In QA', { pullRequestsMerged: true })).toEqual(['In QA:good', 'PR(s) Merged:info']);
+    expect(badge('In QA', { pullRequestsMerged: false })).toEqual(['In QA:good']);
+  });
+
+  it('colors a status by the translation main joined on, keeping its own name', () => {
+    expect(badge('Doing', { ideStatus: 'in-progress' })).toEqual(['Doing:good']);
   });
 
   it('leaves the status of anything but a ticket as plain text', () => {

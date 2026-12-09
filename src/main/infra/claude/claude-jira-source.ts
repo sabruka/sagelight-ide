@@ -57,6 +57,11 @@ const outputSchema = z.object({
   sprintKeys: z
     .array(issueSchema.shape.key)
     .describe(`Every issue key the JQL \`${OPEN_SPRINT_JQL}\` returns, exactly as Jira returns them`),
+  mergedKeys: z
+    .array(issueSchema.shape.key)
+    .describe(
+      'The keys of the listed issues whose Development field shows their pull requests merged (state MERGED), exactly as Jira returns them',
+    ),
   flaggedKeys: z
     .array(issueSchema.shape.key)
     .describe('The keys of the listed issues whose Flagged field is set, exactly as Jira returns them'),
@@ -96,6 +101,8 @@ ${addedStep(addedKeys)}
 
 Then run \`key in (<every key you list, added ones too>) AND Flagged is not EMPTY\` and list the keys it returns in "flaggedKeys"; an empty list when it returns nothing or you list no issues.
 
+Then read the Development field of every key you list: the summary Jira keeps of the pull requests GitHub links to the ticket, for example \`{pullrequest={dataType=pullrequest, state=MERGED, stateCount=2}, …}\`. Fetch it by name if a search leaves it out. List in "mergedKeys" the keys whose pull request state is MERGED; leave out ones with no pull requests, or whose state is OPEN or DECLINED. An empty list when none.
+
 Give each issue's "status" as its status's name exactly as Jira gives it, unchanged. Give each issue's "statusCategory" from its status's category as Jira reports it, not from the status name. Set an issue's "sprint" to the name of its open sprint when you know it, else null.
 
 For each issue give the key exactly as Jira returns it and the base URL of its site. Answer with the structured output only.`;
@@ -119,13 +126,18 @@ function sprintOf(issue: JiraIssue, sprintKeys: ReadonlySet<string>): string | n
 export function jiraItem(
   issue: JiraIssue,
   sprint: string | null,
-  { flagged = false, assignedTo = null }: { flagged?: boolean; assignedTo?: string | null } = {},
+  {
+    flagged = false,
+    assignedTo = null,
+    merged = false,
+  }: { flagged?: boolean; assignedTo?: string | null; merged?: boolean } = {},
 ): IntakeItem {
   const metadata: JiraMetadata = {
     key: issue.key,
     status: issue.status,
     statusCategory: issue.statusCategory,
     flagged,
+    pullRequestsMerged: merged,
     priority: issue.priority,
     sprint,
     due: issue.due,
@@ -187,9 +199,13 @@ export class ClaudeJiraSource implements ItemSource {
     const ready = wanted.filter((issue) => issue.assignment === 'unassigned').slice(0, READY_LIMIT);
     const sprintKeys = new Set(output.sprintKeys);
     const flaggedKeys = new Set(output.flaggedKeys);
+    const mergedKeys = new Set(output.mergedKeys);
     const items = [...assigned, ...ready].map((issue) =>
       // The scout lists only the owner's tickets and unassigned ones, so nobody else holds any of them.
-      jiraItem(issue, sprintOf(issue, sprintKeys), { flagged: flaggedKeys.has(issue.key) }),
+      jiraItem(issue, sprintOf(issue, sprintKeys), {
+        flagged: flaggedKeys.has(issue.key),
+        merged: mergedKeys.has(issue.key),
+      }),
     );
     // An added ticket the owner's own lists already hold keeps that copy; one they dropped (Icebox, past the ready
     // limit) still comes back as added.
@@ -198,7 +214,11 @@ export class ClaudeJiraSource implements ItemSource {
       .filter((issue) => !listed.has(issue.key))
       .map(({ assignedTo, ...fields }: AddedIssue) => {
         const issue: JiraIssue = { ...fields, assignment: 'assigned' };
-        return jiraItem(issue, sprintOf(issue, sprintKeys), { flagged: flaggedKeys.has(issue.key), assignedTo });
+        return jiraItem(issue, sprintOf(issue, sprintKeys), {
+          flagged: flaggedKeys.has(issue.key),
+          merged: mergedKeys.has(issue.key),
+          assignedTo,
+        });
       });
     return [...new Map([...items, ...added].map((item) => [item.id, item])).values()];
   }

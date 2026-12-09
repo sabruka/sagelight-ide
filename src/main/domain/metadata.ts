@@ -54,6 +54,8 @@ export type JiraMetadata = {
   statusCategory: 'to-do' | 'in-progress' | 'done' | null;
   /** The ticket's Flagged field is set. */
   flagged: boolean;
+  /** Jira's Development field shows the ticket's pull requests merged (state MERGED). Absent on older tickets. */
+  pullRequestsMerged?: boolean;
   priority: string | null;
   sprint: string | null;
   /** `YYYY-MM-DD` */

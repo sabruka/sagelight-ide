@@ -12,7 +12,10 @@ const root = join(import.meta.dirname, '..', '..');
 const TICKET = 'Fix the login timeout on the parent portal';
 const OTHER = 'Show the order total on the receipt';
 
-/** Prints its arguments, fires SessionStart, then answers each line it reads between UserPromptSubmit and Stop. */
+/**
+ * Prints its arguments, fires SessionStart, then answers each line it reads between UserPromptSubmit and Stop. "ask me"
+ * waits on the owner instead: Notification, no Stop.
+ */
 const FAKE_CLAUDE = `#!/usr/bin/env node
 const { execSync } = require('node:child_process');
 const readline = require('node:readline');
@@ -28,6 +31,11 @@ console.log('fake-claude ' + args.filter((_, i) => i !== at && i !== at + 1).joi
 fire('SessionStart');
 readline.createInterface({ input: process.stdin }).on('line', (line) => {
   fire('UserPromptSubmit');
+  if (line === 'ask me') {
+    console.log('may I?');
+    fire('Notification');
+    return;
+  }
   console.log('you said ' + line);
   fire('Stop');
 });
@@ -100,6 +108,20 @@ test('Start opens Claude in a Workspace Space named for the ticket, and its hook
   await page.keyboard.press('Enter');
   await expect(terminal('Claude')).toContainText('you said hello there');
   await expect(space('PLAT-482')).toContainText('Done');
+});
+
+test('the Workspace tab glows while Claude waits on the owner, and stops once it is answered', async () => {
+  await expect(tab('Workspace')).not.toHaveAttribute('data-needs-you');
+  await terminal('Claude').click();
+  await page.keyboard.type('ask me');
+  await page.keyboard.press('Enter');
+  await expect(space('PLAT-482')).toContainText('Needs you');
+  await expect(tab('Workspace')).toHaveAttribute('data-needs-you', '');
+
+  await page.keyboard.type('yes');
+  await page.keyboard.press('Enter');
+  await expect(space('PLAT-482')).toContainText('Done');
+  await expect(tab('Workspace')).not.toHaveAttribute('data-needs-you');
 });
 
 test('+ Terminal opens a shell in the Space folder beside Claude', async () => {
