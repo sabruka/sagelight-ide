@@ -12,7 +12,7 @@ import { Segmented } from '../../ui/Segmented';
 import { TERMINAL_APP_LABEL } from '../intake/item-launch';
 import { claudeUsageNote } from './cost';
 import { Appearance } from './Appearance';
-import { ApiKeyField, WorkspaceMapEditor } from './editors';
+import { ApiKeyField, PriorityListEditor, WorkspaceMapEditor } from './editors';
 import { Field, IntervalSelect, ModelSelect, Section, TextField } from './fields';
 
 const loadSettings = () => sagelight.settings.get();
@@ -96,7 +96,7 @@ function Prerequisites() {
   );
 }
 
-type SectionId = 'claude' | 'refresh' | 'github' | 'slack' | 'on-call' | 'start';
+type SectionId = 'claude' | 'refresh' | 'priorities' | 'github' | 'slack' | 'on-call' | 'start';
 
 const TERMINAL_APP_OPTIONS = TERMINAL_APPS.map((value) => ({ value, label: TERMINAL_APP_LABEL[value] }));
 
@@ -201,6 +201,18 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
           <span className={`text-micro ${settings.hasApiKey ? 'text-warn/80' : 'text-fg-muted'}`}>
             {claudeUsageNote(settings.hasApiKey, autoRefresh.claude)}
           </span>
+        </Field>
+      </Section>
+
+      <Section title="Priorities" {...sectionProps('priorities')}>
+        <Field
+          label="Prioritize"
+          description="Claude ranks items that fit a priority above the Basic Prioritization Algorithm first, in this order, and items that fit one below it last. Empty: Claude ranks as usual. Applies from the next Claude refresh."
+        >
+          <PriorityListEditor
+            priorities={settings.priorities}
+            onSave={(priorities) => update('priorities', { priorities })}
+          />
         </Field>
       </Section>
 

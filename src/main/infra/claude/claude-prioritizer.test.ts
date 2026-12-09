@@ -12,12 +12,13 @@ const a = makeItem('jira', 'PLAT-1');
 const b = makeItem('slack', 'D0INVENTED1/1765000000.000100');
 const c = makeItem('github-pr', 'acme/web#3');
 
-const ranking = (id: string, rank: number, score = 90 - rank) => ({
+const ranking = (id: string, rank: number, score = 90 - rank, priority: number | null = null) => ({
   id,
   rank,
   score,
   horizon: 'short' as const,
   rationale: `invented reason ${rank}`,
+  priority,
 });
 
 describe('completeRankings', () => {
@@ -38,6 +39,32 @@ describe('completeRankings', () => {
       [b.id, 1],
       [a.id, 2],
     ]);
+  });
+});
+
+describe('completeRankings with the owner’s priority list', () => {
+  const d = makeItem('alert', 'datadog:1');
+  const priorities = { before: ['Sentry alerts', 'PLAT epic'], after: ['Slack chatter'] };
+
+  it('ranks items that fit an earlier priority first, in list order, and items that fit a later one last', () => {
+    const proposed = [ranking(a.id, 1, 90, 3), ranking(b.id, 2), ranking(c.id, 3, 80, 2), ranking(d.id, 4, 70, 1)];
+
+    const rankings = completeRankings([a, b, c, d], proposed, priorities);
+
+    expect([...rankings.keys()]).toEqual([d.id, c.id, b.id, a.id]);
+    expect([...rankings.values()].map((r) => r.rank)).toEqual([1, 2, 3, 4]);
+  });
+
+  it('keeps the model’s order within a priority, and counts a number outside the list as none', () => {
+    const proposed = [ranking(a.id, 1, 90, 9), ranking(b.id, 2, 80, 1), ranking(c.id, 3, 70, 1)];
+
+    expect([...completeRankings([a, b, c], proposed, priorities).keys()]).toEqual([b.id, c.id, a.id]);
+  });
+
+  it('ignores the numbers when there is no list', () => {
+    const proposed = [ranking(a.id, 1, 90, 2), ranking(b.id, 2, 80, 1)];
+
+    expect([...completeRankings([a, b], proposed).keys()]).toEqual([a.id, b.id]);
   });
 });
 
@@ -77,6 +104,27 @@ describe('ClaudePrioritizer', () => {
       "The owner's own open PRs (kind github-pr, role author, draft false) weigh more than other items of the same urgency",
     );
     expect(runner.queries[0]?.prompt).toContain('the oldest (createdAt) comes first');
+  });
+
+  it('numbers the owner’s priorities around the Basic Prioritization Algorithm and orders by them', async () => {
+    const runner = fakeRunner({ rankings: [ranking(a.id, 1, 90, 2), ranking(b.id, 2, 80, 1)] });
+    const settings = { priorities: { before: ['Slack DMs'], after: ['Jira tickets'] } };
+
+    const result = await new ClaudePrioritizer(deps(runner, undefined, settings)).rank([a, b], [], signal);
+
+    expect([...result.rankings.keys()]).toEqual([b.id, a.id]);
+    expect(runner.queries[0]?.prompt).toContain(
+      "The owner's priority list, in order:\n1. Slack DMs\n— Basic Prioritization Algorithm: everything that fits none of the priorities, ranked as usual —\n2. Jira tickets",
+    );
+  });
+
+  it('asks for no priority when the list is empty', async () => {
+    const runner = fakeRunner({ rankings: [ranking(a.id, 1)] });
+
+    await new ClaudePrioritizer(deps(runner)).rank([a], [], signal);
+
+    expect(runner.queries[0]?.prompt).toContain('The owner has no priority list: give every item "priority": null.');
+    expect(runner.queries[0]?.prompt).not.toContain('Basic Prioritization Algorithm');
   });
 
   it('sends the newest 50 active feedback entries', async () => {

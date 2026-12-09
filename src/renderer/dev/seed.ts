@@ -608,6 +608,7 @@ export const seedSettings = (scenario: FakeScenario): AppSettings => ({
       ? {}
       : { 'northwind/api': '/Users/you/git/api', PLAT: '/Users/you/git/platform', OPS: '/Users/you/git/ops-runbooks' },
   autoRefresh: { free: 5, claude: null },
+  priorities: { before: [], after: [] },
   theme: 'default',
   focus: [],
   collapsedGroups: [],

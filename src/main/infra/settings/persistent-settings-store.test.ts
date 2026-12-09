@@ -258,6 +258,7 @@ describe('PersistentSettingsStore', () => {
       qaPrompt: DEFAULT_SETTINGS.qaPrompt,
       repoFolders: ['~/git', '~/src', '~/git_personal'],
       pet: null,
+      priorities: { before: [], after: [] },
     };
     expect(store.get()).toEqual({ ...kept, ...start, hasApiKey: false });
 
@@ -351,6 +352,16 @@ describe('settingsPatchSchema', () => {
     });
   });
 
+  it('trims priorities and drops repeats, keeping an entry on both sides only before the algorithm', () => {
+    const patch = {
+      priorities: { before: [' Sentry alerts ', 'GG-1900 epic', 'Sentry alerts'], after: ['Docs', 'GG-1900 epic'] },
+    };
+
+    expect(settingsPatchSchema.parse(patch)).toEqual({
+      priorities: { before: ['Sentry alerts', 'GG-1900 epic'], after: ['Docs'] },
+    });
+  });
+
   it('puts the focus in Features, Support, On-Call order whatever order it arrives in', () => {
     expect(settingsPatchSchema.parse({ focus: ['on-call', 'support', 'on-call'] })).toEqual({
       focus: ['support', 'on-call'],
@@ -371,6 +382,8 @@ describe('settingsPatchSchema', () => {
     ['a skill with a space', { pickUpSkill: '/pick-up-ticket; rm -rf ~' }],
     ['an empty repo folder', { repoFolders: ['  '] }],
     ['a blank QA prompt', { qaPrompt: '   ' }],
+    ['a blank priority', { priorities: { before: ['  '], after: [] } }],
+    ['priorities without an after list', { priorities: { before: ['Sentry alerts'] } }],
   ])('rejects %s', (_label, patch) => {
     expect(settingsPatchSchema.safeParse(patch).success).toBe(false);
   });

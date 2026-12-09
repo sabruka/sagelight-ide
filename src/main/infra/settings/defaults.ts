@@ -14,6 +14,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   repoFolders: ['~/git', '~/src', '~/git_personal'],
   workspaceMap: {},
   autoRefresh: { free: 5, claude: null },
+  priorities: { before: [], after: [] },
   theme: 'default',
   focus: [],
   collapsedGroups: [],

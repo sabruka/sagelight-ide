@@ -231,6 +231,12 @@ export interface OnCallSettings {
   teams: readonly string[];
 }
 
+/** What the owner wants first (`before`) and last (`after`), in order, around the Basic Prioritization Algorithm. */
+export interface Priorities {
+  before: readonly string[];
+  after: readonly string[];
+}
+
 export interface AppSettings {
   models: { fetch: string; rank: string };
   /** Where Start opens Claude. */
@@ -258,6 +264,11 @@ export interface AppSettings {
    * `free` covers model-free sources (GitHub via gh). `claude` covers Jira/Slack scouts plus re-ranking, which cost money.
    */
   autoRefresh: { free: number | null; claude: number | null };
+  /**
+   * The owner's priority list, around the Basic Prioritization Algorithm: an item that fits a `before` entry ranks above
+   * everything the algorithm orders, one that fits an `after` entry below it, each in list order. Both empty = no list.
+   */
+  priorities: Priorities;
   theme: ThemeId;
   /** Selected focuses, in FOCUS_IDS order; empty = no focus. */
   focus: readonly FocusId[];

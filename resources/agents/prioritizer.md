@@ -26,6 +26,10 @@ A Slack item's `certainty` (0–100, with `certaintyReason`) says how sure the S
 
 Feedback entries record the owner bumping an item up or down, with a reason. Treat each reason as a standing preference and apply it to similar items, not only to the one that was bumped. A bump is guidance, not a pin: you decide the final order. When feedback shaped an item's place, say so in its rationale.
 
+## Owner priorities
+
+When the run lists the owner's priorities, they come first: an item that fits a priority listed before the Basic Prioritization Algorithm ranks above every other item, and one that fits a priority listed after it ranks below every other item, each in the order of the list. Give each item's `priority` as the number of the first priority it fits, or null. Within a priority, and for everything that fits none, rank as above.
+
 ## Horizon
 
 - `short`: needs action today or in the next couple of days.
