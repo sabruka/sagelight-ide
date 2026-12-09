@@ -120,10 +120,12 @@ export function compose(): Composition {
   const pins = new SqlitePinStore(db);
   const withRequests = (snapshot: IntakeSnapshot) =>
     withPins(withReviewRequests(snapshot, reviewRequests.latest()), pins.all());
+  const addedItems = new SqliteAddedItemStore(db);
+  const addedJiraKeys = () => addedItems.all().flatMap(({ item }) => (item.kind === 'jira' ? [item.externalId] : []));
   const intake = new IntakeService({
     sources: [
       { source: new GhSource({ ignoredReviewers: () => settings.get().ignoredReviewers }), cost: 'free' },
-      { source: new ClaudeJiraSource(claude), cost: 'claude' },
+      { source: new ClaudeJiraSource(claude, addedJiraKeys), cost: 'claude' },
       ...(SLACK_SHOWN
         ? [
             {
@@ -141,7 +143,7 @@ export function compose(): Composition {
     repository: new SqliteIntakeRepository(db),
     feedbackStore: new SqliteFeedbackStore(db),
     itemStateStore: new SqliteItemStateStore(db),
-    addedItemStore: new SqliteAddedItemStore(db),
+    addedItemStore: addedItems,
     clock,
     publish: (snapshot) => broadcast(IPC.intake.snapshot, withRequests(snapshot)),
     autoRefresh: settings.get().autoRefresh,

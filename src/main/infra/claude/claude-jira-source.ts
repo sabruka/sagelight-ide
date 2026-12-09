@@ -34,6 +34,20 @@ const issueSchema = z.object({
   assignment: z.enum(['assigned', 'unassigned']),
 });
 
+/**
+ * A ticket the owner added by hand, re-read on every refresh: whoever holds it now and whatever its status. Not "ready
+ * to pick up" (that means unassigned in the open sprint's first column, which nobody checked), so no `assignment`.
+ */
+const addedIssueSchema = issueSchema.omit({ assignment: true }).extend({
+  assignedTo: z
+    .string()
+    .min(1)
+    .nullable()
+    .describe(
+      "The assignee's display name when someone other than the owner (atlassianUserInfo) holds the issue; null when the owner holds it or it is unassigned",
+    ),
+});
+
 /** The query whose result decides sprint membership: an issue's own sprint field also lists closed sprints. */
 const OPEN_SPRINT_JQL = 'assignee = currentUser() AND sprint in openSprints() AND resolution = Unresolved';
 
@@ -45,6 +59,7 @@ const outputSchema = z.object({
   flaggedKeys: z
     .array(issueSchema.shape.key)
     .describe('The keys of the listed issues whose Flagged field is set, exactly as Jira returns them'),
+  addedIssues: z.array(addedIssueSchema).describe('The tickets the owner added by hand, each once'),
 });
 
 /**
@@ -56,7 +71,12 @@ const READY_LIMIT = 10;
 const ICEBOX = 'icebox';
 const iced = (issue: JiraIssue) => issue.status.trim().toLowerCase() === ICEBOX;
 
-const prompt = (today: string) => `Today is ${today}.
+const addedStep = (keys: readonly string[]) =>
+  keys.length === 0
+    ? 'The owner added no tickets by hand: give "addedIssues" as an empty list.'
+    : `Then fetch the tickets the owner added to Intake by hand, whoever holds them and whatever their status, Icebox and done ones included: \`key in (${keys.join(', ')})\`. List each in "addedIssues", with "assignedTo" naming the assignee when it is someone other than the owner. Leave out a key Jira cannot find.`;
+
+const prompt = (today: string, addedKeys: readonly string[]) => `Today is ${today}.
 
 Find the Jira work that needs the owner's attention, in two groups. Leave out issues in the Icebox status in both (add \`AND status != Icebox\` to each search):
 
@@ -65,7 +85,9 @@ Find the Jira work that needs the owner's attention, in two groups. Leave out is
 
 Then run the JQL \`${OPEN_SPRINT_JQL}\` and list every key it returns in "sprintKeys", even when you cannot see a sprint on the issue itself; an empty list when it returns nothing.
 
-Then run \`key in (<every key you list>) AND Flagged is not EMPTY\` and list the keys it returns in "flaggedKeys"; an empty list when it returns nothing or you list no issues.
+${addedStep(addedKeys)}
+
+Then run \`key in (<every key you list, added ones too>) AND Flagged is not EMPTY\` and list the keys it returns in "flaggedKeys"; an empty list when it returns nothing or you list no issues.
 
 Give each issue's "statusCategory" from its status's category as Jira reports it, not from the status name. Set an issue's "sprint" to the name of its open sprint when you know it, else null.
 
@@ -75,6 +97,7 @@ For each issue give the key exactly as Jira returns it and the base URL of its s
 const OPEN_SPRINT = 'Open sprint';
 
 export type JiraIssue = z.infer<typeof issueSchema>;
+type AddedIssue = z.infer<typeof addedIssueSchema>;
 
 /**
  * Sprint membership from the query, not the issue's fields: an assigned issue is in the open sprint only when the
@@ -120,12 +143,17 @@ export function jiraItem(
 
 /**
  * Assigned unresolved issues plus "ready to pick up" tickets, never Icebox ones, through the owner's Atlassian connector, each marked
- * with its open sprint when it is in one.
+ * with its open sprint when it is in one. The tickets the owner added by hand come back too, re-read, so a ticket handed
+ * to someone else says who holds it instead of keeping the copy from when it was added.
  */
 export class ClaudeJiraSource implements ItemSource {
   readonly id = 'jira';
 
-  constructor(private readonly deps: ClaudeSourceDeps) {}
+  constructor(
+    private readonly deps: ClaudeSourceDeps,
+    /** The keys of the Jira tickets the owner added by hand, read on every fetch. */
+    private readonly addedKeys: () => readonly string[] = () => [],
+  ) {}
 
   async fetch(signal: AbortSignal): Promise<IntakeItem[]> {
     const agent = scout(this.deps.catalog, 'jira-scout');
@@ -133,7 +161,11 @@ export class ClaudeJiraSource implements ItemSource {
       this.deps.runner,
       {
         systemPrompt: agent.prompt,
-        prompt: prompt(localDate(this.deps.clock.now())),
+        // Only well-formed keys reach the JQL.
+        prompt: prompt(
+          localDate(this.deps.clock.now()),
+          [...new Set(this.addedKeys())].filter((key) => JIRA_KEY.test(key)),
+        ),
         model: this.deps.settings.get().models.fetch,
         allowedTools: agent.tools,
         maxTurns: 40,
@@ -150,6 +182,15 @@ export class ClaudeJiraSource implements ItemSource {
       // The scout lists only the owner's tickets and unassigned ones, so nobody else holds any of them.
       jiraItem(issue, sprintOf(issue, sprintKeys), { flagged: flaggedKeys.has(issue.key) }),
     );
-    return [...new Map(items.map((item) => [item.id, item])).values()];
+    // An added ticket the owner's own lists already hold keeps that copy; one they dropped (Icebox, past the ready
+    // limit) still comes back as added.
+    const listed = new Set([...assigned, ...ready].map((issue) => issue.key));
+    const added = output.addedIssues
+      .filter((issue) => !listed.has(issue.key))
+      .map(({ assignedTo, ...fields }: AddedIssue) => {
+        const issue: JiraIssue = { ...fields, assignment: 'assigned' };
+        return jiraItem(issue, sprintOf(issue, sprintKeys), { flagged: flaggedKeys.has(issue.key), assignedTo });
+      });
+    return [...new Map([...items, ...added].map((item) => [item.id, item])).values()];
   }
 }
