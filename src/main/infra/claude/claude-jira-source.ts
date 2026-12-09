@@ -83,12 +83,28 @@ const icebox = (translations: StatusTranslations) =>
     .map((name) => `"${name}"`)
     .join(', ')})`;
 
-const addedStep = (keys: readonly string[]) =>
-  keys.length === 0
-    ? 'The owner added no tickets by hand: give "addedIssues" as an empty list.'
-    : `Then fetch the tickets the owner added to Intake by hand, whoever holds them and whatever their status, Icebox and done ones included: \`key in (${keys.join(', ')})\`. List each in "addedIssues", with "assignedTo" naming the assignee when it is someone other than the owner. Leave out a key Jira cannot find.`;
+/** The JQL that re-reads the owner's own tickets: every one added by hand, and the unresolved ones they worked on. */
+export function revisitJql(added: readonly string[], worked: readonly string[]): string | null {
+  const clauses = [
+    ...(added.length > 0 ? [`key in (${added.join(', ')})`] : []),
+    ...(worked.length > 0 ? [`(key in (${worked.join(', ')}) AND statusCategory != Done)`] : []),
+  ];
+  return clauses.length > 0 ? clauses.join(' OR ') : null;
+}
 
-const prompt = (today: string, addedKeys: readonly string[], translations: StatusTranslations) => `Today is ${today}.
+const addedStep = (added: readonly string[], worked: readonly string[]) => {
+  const jql = revisitJql(added, worked);
+  return jql === null
+    ? 'The owner added no tickets by hand and worked on none: give "addedIssues" as an empty list.'
+    : `Then fetch the tickets the owner added to Intake by hand, whoever holds them and whatever their status, Icebox and done ones included, and the unresolved ones they worked on, whoever holds them now: \`${jql}\`. List each in "addedIssues", with "assignedTo" naming the assignee when it is someone other than the owner. Leave out a key Jira cannot find.`;
+};
+
+const prompt = (
+  today: string,
+  addedKeys: readonly string[],
+  workedKeys: readonly string[],
+  translations: StatusTranslations,
+) => `Today is ${today}.
 
 Find the Jira work that needs the owner's attention, in two groups. Leave out issues in the Icebox status in both (add \`AND ${icebox(translations)}\` to each search):
 
@@ -97,7 +113,7 @@ Find the Jira work that needs the owner's attention, in two groups. Leave out is
 
 Then run the JQL \`${OPEN_SPRINT_JQL}\` and list every key it returns in "sprintKeys", even when you cannot see a sprint on the issue itself; an empty list when it returns nothing.
 
-${addedStep(addedKeys)}
+${addedStep(addedKeys, workedKeys)}
 
 Then run \`key in (<every key you list, added ones too>) AND Flagged is not EMPTY\` and list the keys it returns in "flaggedKeys"; an empty list when it returns nothing or you list no issues.
 
@@ -172,21 +188,26 @@ export class ClaudeJiraSource implements ItemSource {
     private readonly deps: ClaudeSourceDeps,
     /** The keys of the Jira tickets the owner added by hand, read on every fetch. */
     private readonly addedKeys: () => readonly string[] = () => [],
+    /**
+     * The keys of the tickets the owner worked on, re-read while unresolved, so one handed to someone else stays in
+     * Intake (with its yellow dot) instead of dropping out with the owner's assigned list.
+     */
+    private readonly workedKeys: () => readonly string[] = () => [],
   ) {}
 
   async fetch(signal: AbortSignal): Promise<IntakeItem[]> {
     const agent = scout(this.deps.catalog, 'jira-scout');
     const translations = this.deps.settings.get().statusTranslations;
+    // Only well-formed keys reach the JQL.
+    const addedKeys = [...new Set(this.addedKeys())].filter((key) => JIRA_KEY.test(key));
+    const added = new Set(addedKeys);
+    const workedKeys = [...new Set(this.workedKeys())].filter((key) => JIRA_KEY.test(key) && !added.has(key));
+    const worked = new Set(workedKeys);
     const output = await runValidated(
       this.deps.runner,
       {
         systemPrompt: agent.prompt,
-        // Only well-formed keys reach the JQL.
-        prompt: prompt(
-          localDate(this.deps.clock.now()),
-          [...new Set(this.addedKeys())].filter((key) => JIRA_KEY.test(key)),
-          translations,
-        ),
+        prompt: prompt(localDate(this.deps.clock.now()), addedKeys, workedKeys, translations),
         model: this.deps.settings.get().models.fetch,
         allowedTools: agent.tools,
         maxTurns: 40,
@@ -210,8 +231,14 @@ export class ClaudeJiraSource implements ItemSource {
     // An added ticket the owner's own lists already hold keeps that copy; one they dropped (Icebox, past the ready
     // limit) still comes back as added.
     const listed = new Set([...assigned, ...ready].map((issue) => issue.key));
-    const added = output.addedIssues
+    // A ticket the owner only worked on drops out once it is finished or parked, whatever Jira's category says.
+    const settled = (issue: AddedIssue): boolean => {
+      const status = matchStatus(issue.status, translations);
+      return issue.statusCategory === 'done' || status === 'done' || status === 'wont-do' || status === 'icebox';
+    };
+    const revisited = output.addedIssues
       .filter((issue) => !listed.has(issue.key))
+      .filter((issue) => added.has(issue.key) || (worked.has(issue.key) && !settled(issue)))
       .map(({ assignedTo, ...fields }: AddedIssue) => {
         const issue: JiraIssue = { ...fields, assignment: 'assigned' };
         return jiraItem(issue, sprintOf(issue, sprintKeys), {
@@ -220,6 +247,6 @@ export class ClaudeJiraSource implements ItemSource {
           assignedTo,
         });
       });
-    return [...new Map([...items, ...added].map((item) => [item.id, item])).values()];
+    return [...new Map([...items, ...revisited].map((item) => [item.id, item])).values()];
   }
 }

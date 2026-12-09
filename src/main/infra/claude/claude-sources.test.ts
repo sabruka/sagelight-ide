@@ -163,6 +163,46 @@ describe('ClaudeJiraSource', () => {
     });
   });
 
+  it('re-reads the unresolved tickets the owner worked on, so one handed to someone else stays, until it is finished', async () => {
+    const { assignment: _assignment, ...fields } = assignedIssue;
+    const handedOff = { ...fields, key: 'GG-1187', status: 'In QA', assignedTo: 'Ben Leblanc' };
+    const shipped = {
+      ...fields,
+      key: 'GG-1100',
+      status: 'Released',
+      statusCategory: 'done',
+      assignedTo: 'Ben Leblanc',
+    };
+    const closed = { ...fields, key: 'GG-1101', status: 'Closed', statusCategory: null, assignedTo: null };
+    const answer = {
+      issues: [],
+      sprintKeys: [],
+      flaggedKeys: [],
+      mergedKeys: [],
+      addedIssues: [
+        handedOff,
+        shipped,
+        closed,
+        { ...fields, key: 'GG-7', status: 'Done', statusCategory: 'done', assignedTo: null },
+      ],
+    };
+    const runner = fakeRunner(answer);
+    const source = new ClaudeJiraSource(
+      deps(runner),
+      () => ['GG-7'],
+      () => ['GG-1187', 'GG-1100', 'GG-1101', 'GG-7', 'not a key'],
+    );
+
+    const items = await source.fetch(signal);
+
+    // GG-7 was added by hand, so it stays whatever its status; the worked-on ones stay only while unfinished.
+    expect(items.map((item) => item.id)).toEqual(['jira:GG-1187', 'jira:GG-7']);
+    expect(items[0]?.metadata).toMatchObject({ assignedTo: 'Ben Leblanc', status: 'In QA' });
+    expect(runner.queries[0]?.prompt).toContain(
+      'key in (GG-7) OR (key in (GG-1187, GG-1100, GG-1101) AND statusCategory != Done)',
+    );
+  });
+
   it('keeps an added ticket in Icebox: the owner asked for it by name', async () => {
     const { assignment: _assignment, ...fields } = assignedIssue;
     const iced = { ...fields, key: 'GG-9', status: 'Icebox', assignedTo: null };
