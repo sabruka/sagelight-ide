@@ -1,3 +1,4 @@
+import { IDE_STATUSES, IDE_STATUS_LABEL, type IdeStatus } from '@shared/statuses';
 import { useRef, useState } from 'react';
 import { TERMINAL_APPS, type AppSettings, type Prerequisite, type SettingsPatch } from '@shared/domain';
 import { sagelight } from '../../api';
@@ -96,7 +97,18 @@ function Prerequisites() {
   );
 }
 
-type SectionId = 'claude' | 'refresh' | 'priorities' | 'github' | 'slack' | 'on-call' | 'start';
+type SectionId = 'claude' | 'refresh' | 'priorities' | 'statuses' | 'github' | 'slack' | 'on-call' | 'start';
+
+/** What Sagelight does with each status: the line under its name in Status translations. */
+const STATUS_ROLE: Record<IdeStatus, string> = {
+  'to-do': 'Not started: no green dot, and sprint work under way ranks above it.',
+  'in-progress': 'Started. Its + offers Move Ticket to In Review.',
+  'in-review': 'Started. Merge PR leads once its PR is approved; its + offers Move to In QA.',
+  'in-qa': 'Started. Its primary action is QA; Move to In QA lands here.',
+  done: 'Finished: no dot, and its open windows show in Workspace Maintenance.',
+  'wont-do': 'Finished, like Done.',
+  icebox: 'Parked: the Jira scout leaves it out of Intake.',
+};
 
 const TERMINAL_APP_OPTIONS = TERMINAL_APPS.map((value) => ({ value, label: TERMINAL_APP_LABEL[value] }));
 
@@ -214,6 +226,28 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
             onSave={(priorities) => update('priorities', { priorities })}
           />
         </Field>
+      </Section>
+
+      <Section title="Status translations" {...sectionProps('statuses')}>
+        {IDE_STATUSES.map((status) => {
+          const names = settings.statusTranslations[status].join(', ');
+          return (
+            <Field key={status} label={IDE_STATUS_LABEL[status]} description={STATUS_ROLE[status]}>
+              <TextField
+                key={names}
+                label={`Also means ${IDE_STATUS_LABEL[status]}`}
+                value={names}
+                placeholder="Other Jira names, comma-separated"
+                onCommit={(text) =>
+                  void update('statuses', (current) => ({
+                    statusTranslations: { ...current.statusTranslations, [status]: splitNames(text) },
+                  }))
+                }
+                className="w-full"
+              />
+            </Field>
+          );
+        })}
       </Section>
 
       <Section title="GitHub" {...sectionProps('github')}>

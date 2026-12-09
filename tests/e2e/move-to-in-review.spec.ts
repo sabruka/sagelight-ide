@@ -1,4 +1,4 @@
-// Move Ticket to In Review, end to end with a throwaway profile. Claude is off and SAGELIGHT_FAKE_JIRA_WRITES records
+// Move Ticket to In Review and Move to In QA, and a status translated in Settings, end to end with a throwaway profile. Claude is off and SAGELIGHT_FAKE_JIRA_WRITES records
 // the write instead of reaching Jira, so nothing moves anywhere.
 
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
@@ -10,6 +10,7 @@ import { item, seedIntake } from './seed';
 const root = join(import.meta.dirname, '..', '..');
 const STARTED = 'Retire the old CSV export';
 const REVIEWING = 'Fix the login timeout on the parent portal';
+const DOING = 'Show the order total on the receipt';
 
 let userData: string;
 let writes: string;
@@ -39,6 +40,7 @@ test.beforeAll(async () => {
   seedIntake(join(userData, 'sagelight.db'), [
     onJira('PLAT-482', STARTED, 'In Progress'),
     onJira('PLAT-483', REVIEWING, 'In Review'),
+    onJira('PLAT-484', DOING, 'Doing'),
   ]);
   writeFileSync(
     join(userData, 'settings.json'),
@@ -57,11 +59,14 @@ test.afterAll(async () => {
   rmSync(userData, { recursive: true, force: true });
 });
 
-test('the + on a ticket In Review offers no move', async () => {
+test('the + on a ticket In Review offers Move to In QA, and no Move Ticket to In Review', async () => {
   await openMore(REVIEWING);
   await expect(page.getByRole('menuitem', { name: /Close Ticket as Won't Do/ })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: /Move Ticket to In Review/ })).toHaveCount(0);
-  await page.keyboard.press('Escape');
+  await page.getByRole('menuitem', { name: /Move to In QA/ }).click();
+
+  await expect(row(REVIEWING).getByRole('status')).toHaveText('Moved PLAT-483 to In QA.');
+  expect(jiraWrites()).toEqual([{ type: 'moveTicket', key: 'PLAT-483', site: 'acme.atlassian.net', to: 'in-qa' }]);
 });
 
 test('the + on a ticket In Progress offers Move Ticket to In Review, which moves it at once', async () => {
@@ -69,5 +74,31 @@ test('the + on a ticket In Progress offers Move Ticket to In Review, which moves
   await page.getByRole('menuitem', { name: /Move Ticket to In Review/ }).click();
 
   await expect(row(STARTED).getByRole('status')).toHaveText('Moved PLAT-482 to In Review.');
-  expect(jiraWrites()).toEqual([{ type: 'moveToInReview', key: 'PLAT-482', site: 'acme.atlassian.net' }]);
+  expect(jiraWrites().at(-1)).toEqual({
+    type: 'moveTicket',
+    key: 'PLAT-482',
+    site: 'acme.atlassian.net',
+    to: 'in-review',
+  });
+});
+
+test('a status translated to In Progress in Settings offers the move too, keeping its own name on the badge', async () => {
+  await openMore(DOING);
+  await expect(page.getByRole('menuitem', { name: /Move Ticket to In Review/ })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+
+  const nav = page.getByRole('navigation', { name: 'Primary' });
+  await nav.getByRole('button', { name: 'Settings' }).click();
+  const field = page
+    .getByRole('region', { name: 'Status translations' })
+    .getByRole('textbox', { name: 'Also means In Progress' });
+  await field.fill('Doing, WIP');
+  await field.press('Enter');
+  await expect(field).toHaveValue('Doing, WIP');
+  await nav.getByRole('button', { name: 'Intake' }).click();
+
+  await expect(row(DOING).getByText('Doing', { exact: true })).toBeVisible();
+  await openMore(DOING);
+  await expect(page.getByRole('menuitem', { name: /Move Ticket to In Review/ })).toBeVisible();
+  await page.keyboard.press('Escape');
 });

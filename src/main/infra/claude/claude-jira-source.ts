@@ -1,3 +1,4 @@
+import { matchStatus, statusNames, type StatusTranslations } from '@shared/statuses';
 import { z } from 'zod';
 import { itemId, type IntakeItem, type IsoDate } from '@shared/domain';
 import { fingerprint } from '../../domain/fingerprint';
@@ -13,7 +14,7 @@ const issueSchema = z.object({
     .describe('Base URL of the Jira site the issue lives on, e.g. https://example.atlassian.net'),
   title: z.string().min(1).describe("The issue's summary field"),
   summary: z.string().describe('One or two sentences on what is being asked of the owner'),
-  status: z.string(),
+  status: z.string().describe("The status's name exactly as Jira gives it (status.name), unchanged"),
   statusCategory: z
     .enum(['to-do', 'in-progress', 'done'])
     .nullable()
@@ -67,18 +68,24 @@ const outputSchema = z.object({
  * 90 s budget). A short, priority-ordered list keeps the run fast and Intake about the owner's own work.
  */
 const READY_LIMIT = 10;
-/** Parked work: the owner never wants it in Intake. */
-const ICEBOX = 'icebox';
-const iced = (issue: JiraIssue) => issue.status.trim().toLowerCase() === ICEBOX;
+/** Parked work, Icebox or what the owner's board calls it: the owner never wants it in Intake. */
+const iced = (issue: JiraIssue, translations: StatusTranslations) =>
+  matchStatus(issue.status, translations) === 'icebox';
+
+/** The JQL that leaves out every name for Icebox. Settings refuses a name with a quote or backslash in it. */
+const icebox = (translations: StatusTranslations) =>
+  `status not in (${statusNames('icebox', translations)
+    .map((name) => `"${name}"`)
+    .join(', ')})`;
 
 const addedStep = (keys: readonly string[]) =>
   keys.length === 0
     ? 'The owner added no tickets by hand: give "addedIssues" as an empty list.'
     : `Then fetch the tickets the owner added to Intake by hand, whoever holds them and whatever their status, Icebox and done ones included: \`key in (${keys.join(', ')})\`. List each in "addedIssues", with "assignedTo" naming the assignee when it is someone other than the owner. Leave out a key Jira cannot find.`;
 
-const prompt = (today: string, addedKeys: readonly string[]) => `Today is ${today}.
+const prompt = (today: string, addedKeys: readonly string[], translations: StatusTranslations) => `Today is ${today}.
 
-Find the Jira work that needs the owner's attention, in two groups. Leave out issues in the Icebox status in both (add \`AND status != Icebox\` to each search):
+Find the Jira work that needs the owner's attention, in two groups. Leave out issues in the Icebox status in both (add \`AND ${icebox(translations)}\` to each search):
 
 1. Unresolved issues assigned to the owner. Set "assignment" to "assigned".
 2. Ready to pick up: unassigned issues in the first column (the "To Do" status category) of the owner's open sprint. Find that sprint from the owner's assigned issues (\`sprint in openSprints()\`), then search it, for example \`sprint = <id> AND assignee is EMPTY AND statusCategory = "To Do"\`. Set "assignment" to "unassigned". List at most ${READY_LIMIT}, highest priority first. Skip this group when the owner has no open sprint.
@@ -89,7 +96,7 @@ ${addedStep(addedKeys)}
 
 Then run \`key in (<every key you list, added ones too>) AND Flagged is not EMPTY\` and list the keys it returns in "flaggedKeys"; an empty list when it returns nothing or you list no issues.
 
-Give each issue's "statusCategory" from its status's category as Jira reports it, not from the status name. Set an issue's "sprint" to the name of its open sprint when you know it, else null.
+Give each issue's "status" as its status's name exactly as Jira gives it, unchanged. Give each issue's "statusCategory" from its status's category as Jira reports it, not from the status name. Set an issue's "sprint" to the name of its open sprint when you know it, else null.
 
 For each issue give the key exactly as Jira returns it and the base URL of its site. Answer with the structured output only.`;
 
@@ -157,6 +164,7 @@ export class ClaudeJiraSource implements ItemSource {
 
   async fetch(signal: AbortSignal): Promise<IntakeItem[]> {
     const agent = scout(this.deps.catalog, 'jira-scout');
+    const translations = this.deps.settings.get().statusTranslations;
     const output = await runValidated(
       this.deps.runner,
       {
@@ -165,6 +173,7 @@ export class ClaudeJiraSource implements ItemSource {
         prompt: prompt(
           localDate(this.deps.clock.now()),
           [...new Set(this.addedKeys())].filter((key) => JIRA_KEY.test(key)),
+          translations,
         ),
         model: this.deps.settings.get().models.fetch,
         allowedTools: agent.tools,
@@ -173,7 +182,7 @@ export class ClaudeJiraSource implements ItemSource {
       },
       outputSchema,
     );
-    const wanted = output.issues.filter((issue) => !iced(issue));
+    const wanted = output.issues.filter((issue) => !iced(issue, translations));
     const assigned = wanted.filter((issue) => issue.assignment === 'assigned');
     const ready = wanted.filter((issue) => issue.assignment === 'unassigned').slice(0, READY_LIMIT);
     const sprintKeys = new Set(output.sprintKeys);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeItem } from './testing/items';
-import { closableTicket, movableToInReview } from './tickets';
+import { DEFAULT_STATUS_TRANSLATIONS } from '@shared/statuses';
+import { closableTicket, movableTicket } from './tickets';
 
 describe('closableTicket', () => {
   it('gives the key and the Jira site of a ticket', () => {
@@ -24,19 +25,25 @@ describe('closableTicket', () => {
   });
 });
 
-describe('movableToInReview', () => {
+describe('movableTicket', () => {
   const url = 'https://acme.atlassian.net/browse/PLAT-482';
+  const at = (status: string) => makeItem('jira', 'PLAT-482', { url, metadata: { status } });
+  const translations = { ...DEFAULT_STATUS_TRANSLATIONS, 'in-progress': ['Doing'] };
 
-  it('gives a ticket that is In Progress', () => {
-    const item = makeItem('jira', 'PLAT-482', { url, metadata: { status: 'In Progress' } });
-    expect(movableToInReview(item)).toEqual({ key: 'PLAT-482', site: 'acme.atlassian.net', title: item.title });
+  it('gives a ticket In Progress to move to In Review, and one In Review to move to In QA, translations included', () => {
+    const ticket = { key: 'PLAT-482', site: 'acme.atlassian.net', title: at('x').title };
+    expect(movableTicket(at('In Progress'), 'in-review', translations)).toEqual(ticket);
+    expect(movableTicket(at('doing'), 'in-review', translations)).toEqual(ticket);
+    expect(movableTicket(at('Code Review'), 'in-qa', translations)).toEqual(ticket);
   });
 
   it('refuses a ticket in any other status, and anything that is not a Jira ticket', () => {
-    const inReview = makeItem('jira', 'PLAT-482', { url, metadata: { status: 'In Review' } });
-    expect(() => movableToInReview(inReview)).toThrow('PLAT-482 is In Review, not In Progress');
-    expect(() => movableToInReview(makeItem('github-pr', 'acme/web#7'))).toThrow(
-      'acme/web#7 is not a Jira ticket, so it cannot be moved to In Review.',
+    expect(() => movableTicket(at('In Review'), 'in-review', translations)).toThrow(
+      'PLAT-482 is In Review, not In Progress, so it cannot be moved to In Review.',
+    );
+    expect(() => movableTicket(at('In Progress'), 'in-qa', translations)).toThrow('not In Review');
+    expect(() => movableTicket(makeItem('github-pr', 'acme/web#7'), 'in-qa', translations)).toThrow(
+      'acme/web#7 is not a Jira ticket, so it cannot be moved to In QA.',
     );
   });
 });

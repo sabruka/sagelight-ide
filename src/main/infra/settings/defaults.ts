@@ -1,4 +1,5 @@
 import type { AppSettings } from '@shared/domain';
+import { DEFAULT_STATUS_TRANSLATIONS } from '@shared/statuses';
 
 export const DEFAULT_SETTINGS: AppSettings = {
   models: { fetch: 'claude-sonnet-5-5', rank: 'claude-opus-5-5' },
@@ -15,6 +16,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   workspaceMap: {},
   autoRefresh: { free: 5, claude: null },
   priorities: { before: [], after: [] },
+  statusTranslations: DEFAULT_STATUS_TRANSLATIONS,
   theme: 'default',
   focus: [],
   collapsedGroups: [],

@@ -259,6 +259,7 @@ describe('PersistentSettingsStore', () => {
       repoFolders: ['~/git', '~/src', '~/git_personal'],
       pet: null,
       priorities: { before: [], after: [] },
+      statusTranslations: DEFAULT_SETTINGS.statusTranslations,
     };
     expect(store.get()).toEqual({ ...kept, ...start, hasApiKey: false });
 
@@ -362,6 +363,21 @@ describe('settingsPatchSchema', () => {
     });
   });
 
+  it('trims status translations, drops blanks and repeats, and keeps each name under the first status that has it', () => {
+    const none = { 'to-do': [], 'in-progress': [], 'in-review': [], 'in-qa': [], done: [], 'wont-do': [], icebox: [] };
+    const patch = {
+      statusTranslations: {
+        ...none,
+        'in-progress': [' Doing ', '', 'doing', 'In Review'],
+        'in-review': ['Code Review', 'DOING'],
+      },
+    };
+
+    expect(settingsPatchSchema.parse(patch)).toEqual({
+      statusTranslations: { ...none, 'in-progress': ['Doing'], 'in-review': ['Code Review'] },
+    });
+  });
+
   it('puts the focus in Features, Support, On-Call order whatever order it arrives in', () => {
     expect(settingsPatchSchema.parse({ focus: ['on-call', 'support', 'on-call'] })).toEqual({
       focus: ['support', 'on-call'],
@@ -382,6 +398,11 @@ describe('settingsPatchSchema', () => {
     ['a skill with a space', { pickUpSkill: '/pick-up-ticket; rm -rf ~' }],
     ['an empty repo folder', { repoFolders: ['  '] }],
     ['a blank QA prompt', { qaPrompt: '   ' }],
+    [
+      'a status name with a quote',
+      { statusTranslations: { ...DEFAULT_SETTINGS.statusTranslations, icebox: ['On "Ice"'] } },
+    ],
+    ['an unknown status', { statusTranslations: { ...DEFAULT_SETTINGS.statusTranslations, blocked: ['Stuck'] } }],
     ['a blank priority', { priorities: { before: ['  '], after: [] } }],
     ['priorities without an after list', { priorities: { before: ['Sentry alerts'] } }],
   ])('rejects %s', (_label, patch) => {

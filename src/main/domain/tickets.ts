@@ -1,6 +1,14 @@
 // Which Jira tickets the owner may close from Intake. Checked before Claude is asked, so a refused one never reaches it.
 
 import type { IntakeItem } from '@shared/domain';
+import {
+  IDE_STATUS_LABEL,
+  IDE_STATUSES,
+  matchStatus,
+  NEXT_STATUS,
+  type MoveTarget,
+  type StatusTranslations,
+} from '@shared/statuses';
 import { JIRA_KEY } from './metadata';
 
 /** What TicketActions needs to find a ticket: its key, its site's host, and its title for messages. */
@@ -10,12 +18,18 @@ export interface Ticket {
   title: string;
 }
 
-/** Move Ticket to In Review: the ticket, or an error when it is not a plain Jira ticket that is In Progress. */
-export function movableToInReview(item: IntakeItem): Ticket {
-  const ticket = closableTicket(item, 'moved to In Review');
+/**
+ * Move Ticket to In Review or In QA: the ticket, or an error when it is not a plain Jira ticket in the status that moves
+ * there (In Progress to In Review, In Review to In QA), read with the owner's translations.
+ */
+export function movableTicket(item: IntakeItem, to: MoveTarget, translations: StatusTranslations): Ticket {
+  const ticket = closableTicket(item, `moved to ${IDE_STATUS_LABEL[to]}`);
   const status = typeof item.metadata.status === 'string' ? item.metadata.status : 'no status';
-  if (status.trim().toLowerCase() !== 'in progress') {
-    throw new Error(`${item.externalId} is ${status}, not In Progress, so it cannot be moved to In Review.`);
+  const from = IDE_STATUSES.find((candidate) => NEXT_STATUS[candidate] === to)!;
+  if (matchStatus(status, translations) !== from) {
+    throw new Error(
+      `${item.externalId} is ${status}, not ${IDE_STATUS_LABEL[from]}, so it cannot be moved to ${IDE_STATUS_LABEL[to]}.`,
+    );
   }
   return ticket;
 }

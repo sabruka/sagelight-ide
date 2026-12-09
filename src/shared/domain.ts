@@ -237,6 +237,8 @@ export interface OnCallSettings {
   teams: readonly string[];
 }
 
+import type { StatusTranslations } from './statuses';
+
 /** What the owner wants first (`before`) and last (`after`), in order, around the Basic Prioritization Algorithm. */
 export interface Priorities {
   before: readonly string[];
@@ -275,6 +277,8 @@ export interface AppSettings {
    * everything the algorithm orders, one that fits an `after` entry below it, each in list order. Both empty = no list.
    */
   priorities: Priorities;
+  /** Other Jira names for each status Sagelight acts on (Settings → Status translations). */
+  statusTranslations: StatusTranslations;
   theme: ThemeId;
   /** Selected focuses, in FOCUS_IDS order; empty = no focus. */
   focus: readonly FocusId[];

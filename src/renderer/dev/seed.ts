@@ -1,5 +1,6 @@
 // Invented seed data for the dev fake. Every name, repo and ticket here is made up.
 
+import { DEFAULT_STATUS_TRANSLATIONS } from '@shared/statuses';
 import {
   itemId,
   type AppSettings,
@@ -609,6 +610,7 @@ export const seedSettings = (scenario: FakeScenario): AppSettings => ({
       : { 'northwind/api': '/Users/you/git/api', PLAT: '/Users/you/git/platform', OPS: '/Users/you/git/ops-runbooks' },
   autoRefresh: { free: 5, claude: null },
   priorities: { before: [], after: [] },
+  statusTranslations: DEFAULT_STATUS_TRANSLATIONS,
   theme: 'default',
   focus: [],
   collapsedGroups: [],

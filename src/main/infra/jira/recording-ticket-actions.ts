@@ -1,4 +1,5 @@
 import { appendFileSync } from 'node:fs';
+import type { MoveTarget } from '@shared/statuses';
 import type { TicketActions } from '../../domain/ports';
 import type { Ticket } from '../../domain/tickets';
 
@@ -10,7 +11,7 @@ export class RecordingTicketActions implements TicketActions {
     appendFileSync(this.path, `${JSON.stringify({ type: 'closeWontDo', key, site, comment })}\n`);
   }
 
-  async moveToInReview({ key, site }: Ticket, _signal?: AbortSignal): Promise<void> {
-    appendFileSync(this.path, `${JSON.stringify({ type: 'moveToInReview', key, site })}\n`);
+  async moveTicket({ key, site }: Ticket, to: MoveTarget, _signal?: AbortSignal): Promise<void> {
+    appendFileSync(this.path, `${JSON.stringify({ type: 'moveTicket', key, site, to })}\n`);
   }
 }
