@@ -27,12 +27,22 @@ const ticket = makeItem('jira', 'PLAT-1', { metadata: { priority: 'High' } });
 
 type Behaviour = IntakeItem[] | Error | 'hang';
 
-/** A source whose next answer the test sets; counts its fetches. */
-function source(id: SourceId, behaviour: Behaviour): ItemSource & { calls: number; next: Behaviour } {
+/** A source whose next answer the test sets; counts its fetches. `one` answers single-item reads, by id. */
+function source(
+  id: SourceId,
+  behaviour: Behaviour,
+): ItemSource & { calls: number; next: Behaviour; one: Map<ItemId, IntakeItem | null | Error> } {
   const fake = {
     id,
     calls: 0,
     next: behaviour,
+    one: new Map<ItemId, IntakeItem | null | Error>(),
+    async fetchOne(item: IntakeItem) {
+      const answer = fake.one.get(item.id);
+      if (answer === undefined) throw new Error(`no single answer for ${item.id}`);
+      if (answer instanceof Error) throw answer;
+      return answer;
+    },
     async fetch(signal: AbortSignal) {
       fake.calls += 1;
       const answer = fake.next;
@@ -468,5 +478,80 @@ describe('added items', () => {
     intake.removeAdded(asked.id);
     expect(intake.get(asked.id)).toBeNull();
     expect(service().intake.get(asked.id)).toBeNull();
+  });
+});
+
+describe('refreshItem', () => {
+  it('reads one item again and merges it alone, in place, without ranking, and keeps it after a restart', async () => {
+    const github = source('github', [review, mine]);
+    const prioritizer = claude(() => [review, mine]);
+    const { intake } = service({ sources: [{ source: github, cost: 'free' }], prioritizer });
+    await intake.refresh();
+    const ranked = prioritizer.calls.length;
+    github.one.set(mine.id, { ...mine, title: 'Invented: renamed', fingerprint: 'moved' });
+
+    await intake.refreshItem(mine.id);
+
+    expect(order(intake.snapshot())).toEqual(['acme/api#1', 'acme/api#2']);
+    expect(intake.get(mine.id)?.title).toBe('Invented: renamed');
+    expect(github.calls).toBe(1);
+    expect(prioritizer.calls).toHaveLength(ranked);
+    expect(service().intake.get(mine.id)?.title).toBe('Invented: renamed');
+  });
+
+  it('drops an item that no longer needs the owner, unless they added it', async () => {
+    const github = source('github', [review, mine]);
+    const jira = source('jira', []);
+    const asked = makeItem('jira', 'PLAT-77');
+    const { intake } = service({
+      sources: [
+        { source: github, cost: 'free' },
+        { source: jira, cost: 'claude' },
+      ],
+    });
+    await intake.refresh();
+    intake.addItems([asked]);
+    github.one.set(review.id, null);
+    jira.one.set(asked.id, null);
+
+    await intake.refreshItem(review.id);
+    await intake.refreshItem(asked.id);
+
+    expect(intake.get(review.id)).toBeNull();
+    expect(intake.get(asked.id)).not.toBeNull();
+  });
+
+  it('brings back a parked item whose fingerprint moved', async () => {
+    const github = source('github', [mine]);
+    const { intake } = service({ sources: [{ source: github, cost: 'free' }] });
+    await intake.refresh();
+    intake.park(mine.id, null);
+    github.one.set(mine.id, { ...mine, fingerprint: 'moved' });
+
+    await intake.refreshItem(mine.id);
+
+    const entry = intake.snapshot().entries.find((e) => e.item.id === mine.id);
+    expect(entry).toMatchObject({ visibility: { state: 'active' }, changedSincePark: true });
+  });
+
+  it("rejects with the source's error and leaves the row as it was", async () => {
+    const github = source('github', [mine]);
+    const { intake } = service({ sources: [{ source: github, cost: 'free' }] });
+    await intake.refresh();
+    github.one.set(mine.id, new Error('HTTP 502'));
+
+    await expect(intake.refreshItem(mine.id)).rejects.toThrow('HTTP 502');
+    expect(intake.get(mine.id)).toEqual(mine);
+    await expect(intake.refreshItem(ticket.id)).rejects.toBeInstanceOf(UnknownItemError);
+  });
+
+  it('refuses an answer about another item', async () => {
+    const github = source('github', [mine]);
+    const { intake } = service({ sources: [{ source: github, cost: 'free' }] });
+    await intake.refresh();
+    github.one.set(mine.id, review);
+
+    await expect(intake.refreshItem(mine.id)).rejects.toThrow(/answered with/);
+    expect(intake.get(mine.id)).toEqual(mine);
   });
 });

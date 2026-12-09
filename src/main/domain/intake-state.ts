@@ -73,6 +73,8 @@ export type IntakeEvent = At &
     | { type: 'items-added'; items: readonly IntakeItem[] }
     /** The owner removed an added item: its row goes unless a source still returns it. */
     | { type: 'added-removed'; itemId: ItemId }
+    /** One item read again on its own: its fresh copy, or null when it no longer needs the owner. */
+    | { type: 'item-refreshed'; itemId: ItemId; item: IntakeItem | null }
   );
 
 const IDLE_SOURCES: Readonly<Record<SourceId, SourceStatus>> = {
@@ -218,6 +220,27 @@ function mergeSourceItems(
   return { ...state, list, visibility, changedSincePark, addedOnly };
 }
 
+/**
+ * One row read again: it takes the fresh copy and keeps its place, and a parked one whose fingerprint moved comes back,
+ * as on a source merge. Null drops the row, unless the owner added it. A row that left meanwhile stays gone.
+ */
+function refreshItem(state: IntakeState, id: ItemId, item: IntakeItem | null): IntakeState {
+  if (!find(state, id)) return state;
+  if (item === null) {
+    if (!state.added.has(id)) return { ...state, list: state.list.filter((row) => row.item.id !== id) };
+    return state.addedOnly.has(id) ? state : { ...state, addedOnly: new Set(state.addedOnly).add(id) };
+  }
+  const list = state.list.map((row) => (row.item.id === id ? { ...row, item } : row));
+  const v = state.visibility.get(id);
+  if (v?.state !== 'parked' || v.fingerprint === item.fingerprint) return { ...state, list };
+  return {
+    ...state,
+    list,
+    visibility: withoutKey(state.visibility, id),
+    changedSincePark: new Set(state.changedSincePark).add(id),
+  };
+}
+
 function addItems(state: IntakeState, items: readonly IntakeItem[], at: IsoDate): IntakeState {
   let list = state.list;
   const added = new Map(state.added);
@@ -320,6 +343,8 @@ function apply(state: IntakeState, event: IntakeEvent): IntakeState {
       return event.items.length === 0 ? state : addItems(state, event.items, event.at);
     case 'added-removed':
       return removeAdded(state, event.itemId);
+    case 'item-refreshed':
+      return refreshItem(state, event.itemId, event.item);
     case 'settings-changed': {
       const { free, claude } = event.autoRefresh;
       if (free === state.autoRefresh.free && claude === state.autoRefresh.claude) return state;

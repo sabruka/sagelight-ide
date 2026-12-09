@@ -6,6 +6,16 @@ import { SourceNeedsSetupError, type ItemSource } from '../../domain/ports';
 import { ExecError, execFileText, type Exec } from './exec';
 import { commentsQuery, loginKey, parseComments, unansweredFrom } from './unanswered-comments';
 
+const PR_FRAGMENT = `
+fragment pr on PullRequest {
+  number title url createdAt updatedAt body state isDraft reviewDecision mergeStateStatus baseRefName headRefName
+  repository { nameWithOwner squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed }
+  author { login }
+  comments { totalCount }
+  commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+  latestOpinionatedReviews(first: 25, writersOnly: true) { nodes { state submittedAt author { login } } }
+}`;
+
 // One round trip for all three searches. `user-review-requested` leaves out team review requests, which are
 // usually CODEOWNERS fan-out rather than work waiting on the owner.
 const QUERY = `
@@ -16,14 +26,23 @@ query($reviewQuery: String!, $authoredQuery: String!, $assignedQuery: String!) {
     nodes { ... on Issue { number title url updatedAt body repository { nameWithOwner } comments { totalCount } } }
   }
 }
-fragment pr on PullRequest {
-  number title url createdAt updatedAt body state isDraft reviewDecision mergeStateStatus baseRefName headRefName
-  repository { nameWithOwner squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed }
-  author { login }
-  comments { totalCount }
-  commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
-  latestOpinionatedReviews(first: 25, writersOnly: true) { nodes { state submittedAt author { login } } }
-}`;
+${PR_FRAGMENT}`;
+
+// One PR or issue, read again on its own: whether it is still open, and for a review request whether GitHub still
+// asks the owner (`viewer`) by name.
+const ONE_QUERY = `
+query($owner: String!, $name: String!, $number: Int!) {
+  viewer { login }
+  repository(owner: $owner, name: $name) {
+    issueOrPullRequest(number: $number) {
+      __typename
+      ...pr
+      ... on PullRequest { reviewRequests(first: 50) { nodes { requestedReviewer { ... on User { login } } } } }
+      ... on Issue { number title url updatedAt body state repository { nameWithOwner } comments { totalCount } }
+    }
+  }
+}
+${PR_FRAGMENT}`;
 
 const SEARCHES = {
   reviewQuery: 'is:pr is:open user-review-requested:@me archived:false',
@@ -84,6 +103,29 @@ const responseSchema = z.object({
     reviewRequested: z.object({ nodes: z.array(prNode.nullable()) }),
     authored: z.object({ nodes: z.array(prNode.nullable()) }),
     assigned: z.object({ nodes: z.array(issueNode.nullable()) }),
+  }),
+});
+
+const oneSchema = z.object({
+  data: z.object({
+    viewer: z.object({ login: z.string() }),
+    repository: z
+      .object({
+        issueOrPullRequest: z
+          .discriminatedUnion('__typename', [
+            prNode.extend({
+              __typename: z.literal('PullRequest'),
+              reviewRequests: z.object({
+                nodes: z.array(
+                  z.object({ requestedReviewer: z.object({ login: z.string().optional() }).nullable() }).nullable(),
+                ),
+              }),
+            }),
+            issueNode.extend({ __typename: z.literal('Issue'), state: z.string() }),
+          ])
+          .nullable(),
+      })
+      .nullable(),
   }),
 });
 
@@ -268,6 +310,41 @@ export class GhSource implements ItemSource {
       ...data.assigned.nodes.flatMap((n) => (n ? [issue(n)] : [])),
     ];
     return [...new Map(items.map((item) => [item.id, item])).values()];
+  }
+
+  /**
+   * Reads one PR or issue again. Null once it is merged or closed, and for a review request once GitHub no longer asks
+   * the owner by name: the searches would leave it out too.
+   */
+  async fetchOne(item: IntakeItem, signal: AbortSignal): Promise<IntakeItem | null> {
+    const ref = /^([^/\s]+)\/([^/\s#]+)#(\d+)$/.exec(item.externalId);
+    if (!ref || (item.kind !== 'github-pr' && item.kind !== 'github-issue')) {
+      throw new Error(`Not a GitHub item: ${item.externalId}`);
+    }
+    const [, owner, name, number] = ref;
+    const args = ['api', 'graphql', '-f', `query=${ONE_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`];
+    args.push('-F', `number=${number}`);
+    let stdout: string;
+    try {
+      ({ stdout } = await this.exec('gh', args, { signal }));
+    } catch (error) {
+      const hint = setupHint(error);
+      throw hint ? new SourceNeedsSetupError(hint) : error;
+    }
+    const { data } = oneSchema.parse(JSON.parse(stdout));
+    const node = data.repository?.issueOrPullRequest ?? null;
+    if (node === null || node.state !== 'OPEN') return null;
+    if (node.__typename === 'Issue') return issue(node);
+    const role = (item.metadata as Partial<GithubPrMetadata>).role ?? 'author';
+    const me = loginKey(data.viewer.login);
+    const asked = node.reviewRequests.nodes.some(
+      (n) => n?.requestedReviewer?.login && loginKey(n.requestedReviewer.login) === me,
+    );
+    if (role === 'review-requested' && !asked) return null;
+    const ignored = new Set(this.ignoredReviewers().map(reviewerKey));
+    const approved = review(node, ignored).decision === 'approved';
+    const waiting = approved ? await this.unanswered([node], ignored, signal) : new Map<string, string[]>();
+    return pullRequest(node, role, ignored, waiting.get(node.url));
   }
 
   /** Who each approved PR waits on, by URL. Empty when GitHub cannot say: a PR then shows nothing unanswered. */

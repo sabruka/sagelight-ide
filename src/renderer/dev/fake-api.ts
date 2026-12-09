@@ -261,6 +261,8 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
       refresh,
       // The fake's sources are pretend, so one source refreshes like all of them.
       refreshSource: () => refresh(),
+      // Nothing stands behind the fake's items, so reading one again finds it as it was.
+      refreshItem: (id) => act(() => void row(id)),
       onSnapshot: snapshots.on,
       openExternal: (id) => act(() => console.info('[fake api] would open', row(id).item.url)),
       // The fake has no sources behind it, so a removed item always leaves.

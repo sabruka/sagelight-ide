@@ -362,6 +362,52 @@ describe('ClaudeJiraSource', () => {
   });
 });
 
+describe('ClaudeJiraSource.fetchOne', () => {
+  const { assignment: _a, ...fields } = assignedIssue;
+  const one = { ...fields, assignedTo: null, unassigned: false, inOpenSprint: true, flagged: false, merged: true };
+  const seeded = async () => {
+    const [item] = await new ClaudeJiraSource(
+      deps(fakeRunner({ issues: [assignedIssue], sprintKeys: [], flaggedKeys: [], mergedKeys: [], addedIssues: [] })),
+    ).fetch(signal);
+    return item!;
+  };
+
+  it('reads that one ticket again, with who holds it, its sprint and merged PRs', async () => {
+    const runner = fakeRunner({ ...one, status: 'In Review', assignedTo: 'Ben (invented)' });
+    const item = await new ClaudeJiraSource(deps(runner)).fetchOne(await seeded(), signal);
+
+    expect(item).toMatchObject({
+      id: 'jira:PLAT-101',
+      metadata: {
+        status: 'In Review',
+        assignedTo: 'Ben (invented)',
+        sprint: 'Invented Sprint 42',
+        pullRequestsMerged: true,
+        assignment: 'assigned',
+      },
+    });
+    expect(runner.queries[0]?.prompt).toContain('Read the Jira issue PLAT-101 and nothing else');
+    expect(runner.queries[0]?.maxTurns).toBeLessThanOrEqual(12);
+  });
+
+  it('is null once the ticket is done, Won’t Do or iced, by category or translation', async () => {
+    const read = (patch: Record<string, unknown>) =>
+      seeded().then((item) => new ClaudeJiraSource(deps(fakeRunner({ ...one, ...patch }))).fetchOne(item, signal));
+    expect(await read({ status: 'Shipped', statusCategory: 'done' })).toBeNull();
+    expect(await read({ status: "Won't Do", statusCategory: null })).toBeNull();
+    expect(await read({ status: 'Icebox', statusCategory: 'to-do' })).toBeNull();
+    expect(await read({ status: 'In QA' })).not.toBeNull();
+  });
+
+  it('asks again when Claude answers about another ticket', async () => {
+    const runner = fakeRunner({ ...one, key: 'PLAT-102' }, one);
+    const item = await new ClaudeJiraSource(deps(runner)).fetchOne(await seeded(), signal);
+
+    expect(item?.id).toBe('jira:PLAT-101');
+    expect(runner.queries).toHaveLength(2);
+  });
+});
+
 const dm = {
   channelId: 'D0INVENTED1',
   ts: '1765000000.123456',
@@ -754,5 +800,49 @@ describe('ClaudeSlackSource', () => {
 
     expect(await slackSource(deps(runner)).fetch(signal)).toHaveLength(2);
     expect(runner.queries[1]?.prompt).toContain('workspaceUrl');
+  });
+});
+
+describe('ClaudeSlackSource.fetchOne', () => {
+  const answer = { workspaceUrl: 'https://invented.slack.com', messages: [dm] };
+  const seeded = async (patch: Record<string, unknown> = {}) => {
+    const [item] = await slackSource(deps(fakeRunner({ ...answer, messages: [{ ...dm, ...patch }] }))).fetch(signal);
+    return item!;
+  };
+  const one = {
+    found: true,
+    ownerAnswered: false,
+    replyCount: 2,
+    ownerInThread: false,
+    answeredByOthers: false,
+    prUrl: null,
+  };
+
+  it('reads the message and its thread again, keeping the row and taking the new reply count', async () => {
+    const before = await seeded();
+    const runner = fakeRunner(one);
+    const item = await slackSource(deps(runner)).fetchOne(before, signal);
+
+    expect(item).toMatchObject({ id: before.id, title: before.title, metadata: { replyCount: 2, isDm: true } });
+    expect(item?.fingerprint).not.toBe(before.fingerprint);
+    expect(runner.queries[0]?.prompt).toContain(before.url);
+  });
+
+  it('is null once the owner answered or Slack lost the message', async () => {
+    const before = await seeded();
+    expect(await slackSource(deps(fakeRunner({ ...one, ownerAnswered: true }))).fetchOne(before, signal)).toBeNull();
+    expect(await slackSource(deps(fakeRunner({ ...one, found: false }))).fetchOne(before, signal)).toBeNull();
+  });
+
+  it('drops a review request once GitHub says its PR no longer waits', async () => {
+    const before = await seeded({ reviewRequest: true });
+    const url = 'https://github.com/acme/web/pull/7';
+    const { lookup, asked } = reviewLookup({
+      [url]: { open: false, approved: true, reviewedByOwner: false, ownerRequested: false },
+    });
+    const source = slackSource(deps(fakeRunner({ ...one, prUrl: `${url}/files` })), lookup);
+
+    expect(await source.fetchOne(before, signal)).toBeNull();
+    expect(asked).toEqual([url]);
   });
 });

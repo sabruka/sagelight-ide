@@ -176,6 +176,28 @@ export class IntakeService implements ItemLookup {
     return this.launch('free', [registered]);
   }
 
+  /**
+   * Reads one item again through its source and merges it alone, without ranking; an item that no longer needs the
+   * owner leaves, unless they added it. Rejects with the source's error, and leaves the row as it was.
+   */
+  async refreshItem(itemId: ItemId): Promise<void> {
+    const item = this.require(itemId);
+    const registered = this.deps.sources.find((s) => s.source.id === item.sourceId);
+    if (!registered) throw new Error(`No ${item.sourceId} source`);
+    const fresh = await this.withTimeout(
+      (signal) => registered.source.fetchOne(item, signal),
+      this.deps.sourceTimeoutMs ?? 90_000,
+    );
+    if (fresh !== null && fresh.id !== item.id) throw new Error(`${item.sourceId} answered with ${fresh.id}`);
+    if (fresh !== null && this.state.added.has(itemId)) this.deps.addedItemStore.add([fresh], this.now());
+    this.dispatch({ type: 'item-refreshed', itemId, item: fresh, at: this.now() });
+    // A refresh running now saves when it ends; otherwise the fresh copy is saved here, so it outlives a restart.
+    const { phase, lastRefreshedAt } = this.state;
+    if (phase.state === 'idle' && lastRefreshedAt !== null) {
+      this.deps.repository.saveRefresh(toStoredRefresh(this.state, lastRefreshedAt));
+    }
+  }
+
   private launch(kind: RefreshKind, sources: readonly RegisteredSource[]): Promise<void> {
     const done = this.runRefresh(
       kind,

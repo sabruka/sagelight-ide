@@ -141,3 +141,39 @@ describe('ClaudeAlertSource', () => {
     await expect(empty.fetch(signal)).rejects.toBeInstanceOf(SourceNeedsSetupError);
   });
 });
+
+describe('ClaudeAlertSource.fetchOne', () => {
+  const seeded = async () => {
+    const [item] = await new ClaudeAlertSource(deps(fakeRunner({ alerts: [monitor] }), fakeCatalog(), teams)).fetch(
+      signal,
+    );
+    return item!;
+  };
+  const one = {
+    active: true,
+    title: 'Invented: checkout p90 latency is high',
+    summary: 'p90 above 3 s now.',
+    status: 'Warn',
+    severity: 'P3',
+    since: '2026-12-07T09:00:00-05:00',
+  };
+
+  it('reads that one alert again, keeping its id, link and team', async () => {
+    const before = await seeded();
+    const runner = fakeRunner(one);
+    const item = await new ClaudeAlertSource(deps(runner, fakeCatalog(), teams)).fetchOne(before, signal);
+
+    expect(item).toMatchObject({
+      id: before.id,
+      url: before.url,
+      summary: 'p90 above 3 s now.',
+      metadata: { status: 'Warn', severity: 'P3', team: 'invented-web', alertId: '4242' },
+    });
+    expect(runner.queries[0]?.prompt).toContain('Datadog monitor 4242');
+  });
+
+  it('is null once it recovered or resolved', async () => {
+    const source = new ClaudeAlertSource(deps(fakeRunner({ ...one, active: false }), fakeCatalog(), teams));
+    expect(await source.fetchOne(await seeded(), signal)).toBeNull();
+  });
+});

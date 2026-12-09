@@ -44,6 +44,11 @@ export class SourceNeedsSetupError extends Error {
 export interface ItemSource {
   readonly id: SourceId;
   fetch(signal: AbortSignal): Promise<IntakeItem[]>;
+  /**
+   * Reads one of this source's items again, on its own: the fresh copy with the same id, or null when it no longer
+   * needs the owner (merged, closed, answered, resolved). Rejects when the source cannot say.
+   */
+  fetchOne(item: IntakeItem, signal: AbortSignal): Promise<IntakeItem | null>;
 }
 
 // ---------- Ranking ----------

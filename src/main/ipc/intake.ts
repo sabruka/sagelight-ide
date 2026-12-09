@@ -7,7 +7,7 @@ import { itemIdSchema } from '../domain/schemas';
 import { desktop } from '../platform/desktop';
 
 export interface IntakeIpcDeps {
-  intake: Pick<IntakeService, 'snapshot' | 'refresh' | 'refreshSource' | 'get' | 'removeAdded'> & {
+  intake: Pick<IntakeService, 'snapshot' | 'refresh' | 'refreshSource' | 'refreshItem' | 'get' | 'removeAdded'> & {
     /** Saves the owner's pin or unpin and sends the snapshot out again. */
     setPinned(itemId: ItemId, pinned: boolean): void;
   };
@@ -20,6 +20,9 @@ export function registerIntakeIpc({ intake }: IntakeIpcDeps): void {
   ipcMain.handle(IPC.intake.refresh, () => intake.refresh());
   ipcMain.handle(IPC.intake.refreshSource, (_event, raw: unknown) =>
     intake.refreshSource(z.enum(SOURCE_IDS).parse(raw)),
+  );
+  ipcMain.handle(IPC.intake.refreshItem, (_event, rawItemId: unknown) =>
+    intake.refreshItem(itemIdSchema.parse(rawItemId)),
   );
   ipcMain.handle(IPC.intake.openExternal, async (_event, rawItemId: unknown) => {
     const item = intake.get(itemIdSchema.parse(rawItemId));
