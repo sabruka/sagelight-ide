@@ -51,6 +51,15 @@ export interface ItemSource {
   fetchOne(item: IntakeItem, signal: AbortSignal): Promise<IntakeItem | null>;
 }
 
+/** Re-reads items already in Intake without a model call, on the free auto-refresh. */
+export interface KnownItemRefresher {
+  readonly sourceId: SourceId;
+  /** False when it cannot run now (not configured): the free refresh leaves this source alone. */
+  available(): boolean;
+  /** Fresh copies by id; null for an item that leaves. Items it leaves out of the map stay as they are. */
+  refresh(items: readonly IntakeItem[], signal: AbortSignal): Promise<ReadonlyMap<ItemId, IntakeItem | null>>;
+}
+
 // ---------- Ranking ----------
 
 export interface RankingResult {

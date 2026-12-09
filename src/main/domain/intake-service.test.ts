@@ -7,7 +7,7 @@ import { SqliteIntakeRepository } from '../infra/sqlite/sqlite-intake-repository
 import { SqliteItemStateStore } from '../infra/sqlite/sqlite-item-state-store';
 import { HeuristicPrioritizer } from './heuristic';
 import { IntakeService, UnknownItemError, type IntakeServiceDeps, type Timers } from './intake-service';
-import { SourceNeedsSetupError, type ItemSource, type Prioritizer } from './ports';
+import { SourceNeedsSetupError, type ItemSource, type KnownItemRefresher, type Prioritizer } from './ports';
 import { iso, makeItem } from './testing/items';
 
 let db: Db;
@@ -50,6 +50,29 @@ function source(
       if (answer instanceof Error) throw answer;
       signal.throwIfAborted();
       return answer;
+    },
+  };
+  return fake;
+}
+
+type RefresherAnswer = Map<ItemId, IntakeItem | null> | Error | 'hang';
+
+/** A known-row refresher whose next answer the test sets; records the rows it was asked about. */
+function refresher(
+  sourceId: SourceId,
+  answer: RefresherAnswer,
+): KnownItemRefresher & { calls: IntakeItem[][]; next: RefresherAnswer; ready: boolean } {
+  const fake = {
+    sourceId,
+    calls: [] as IntakeItem[][],
+    next: answer,
+    ready: true,
+    available: () => fake.ready,
+    async refresh(items: readonly IntakeItem[]) {
+      fake.calls.push([...items]);
+      if (fake.next === 'hang') return new Promise<never>(() => {});
+      if (fake.next instanceof Error) throw fake.next;
+      return fake.next;
     },
   };
   return fake;
@@ -553,5 +576,121 @@ describe('refreshItem', () => {
 
     await expect(intake.refreshItem(mine.id)).rejects.toThrow(/answered with/);
     expect(intake.get(mine.id)).toEqual(mine);
+  });
+});
+
+describe('known-row refresh', () => {
+  const ticket2 = makeItem('jira', 'PLAT-2');
+
+  async function seeded(answer: RefresherAnswer = new Map(), overrides: Partial<IntakeServiceDeps> = {}) {
+    const github = source('github', [review]);
+    const jira = source('jira', [ticket, ticket2]);
+    const known = refresher('jira', answer);
+    const made = service({
+      sources: [
+        { source: github, cost: 'free' },
+        { source: jira, cost: 'claude' },
+      ],
+      knownRefreshers: [known],
+      ...overrides,
+    });
+    await made.intake.refresh();
+    return { ...made, github, jira, known };
+  }
+
+  it("a free refresh re-reads that source's known rows, hidden ones included", async () => {
+    const { intake, jira, known } = await seeded();
+    intake.park(ticket2.id, null);
+    known.next = new Map([[ticket.id, { ...ticket, title: 'Invented: fresh' }]]);
+    const fetches = jira.calls;
+
+    await intake.refresh('free');
+
+    expect(known.calls.at(-1)?.map((i) => i.id)).toEqual([ticket.id, ticket2.id]);
+    expect(intake.get(ticket.id)?.title).toBe('Invented: fresh');
+    expect(jira.calls).toBe(fetches);
+    expect(intake.snapshot().sources.jira).toMatchObject({ state: 'ok', count: 2 });
+  });
+
+  it('merges the pass in one snapshot', async () => {
+    const { intake, published, known } = await seeded();
+    known.next = new Map([[ticket.id, { ...ticket, title: 'Invented: fresh' }]]);
+    const before = published.length;
+
+    await intake.refresh('free');
+
+    const after = published.slice(before);
+    // refresh-started, the github source, the refresher's source-finished, refresh-finished.
+    expect(after).toHaveLength(4);
+    expect(after.filter((s) => s.entries.some((e) => e.item.title === 'Invented: fresh'))).toHaveLength(2);
+  });
+
+  it('skips an unavailable refresher and leaves its chip alone', async () => {
+    const { intake, published, known } = await seeded();
+    known.ready = false;
+    const calls = known.calls.length;
+    const chip = intake.snapshot().sources.jira;
+    const before = published.length;
+
+    await intake.refresh('free');
+
+    expect(known.calls).toHaveLength(calls);
+    expect(intake.snapshot().sources.jira).toEqual(chip);
+    expect(published[before]?.sources.jira).toEqual(chip);
+  });
+
+  it("a failed pass keeps the chip's status from before", async () => {
+    const { intake, known } = await seeded();
+    const chip = intake.snapshot().sources.jira;
+    expect(chip).toMatchObject({ state: 'ok' });
+    known.next = new Error('HTTP 502');
+
+    await intake.refresh('free');
+
+    expect(intake.snapshot().sources.jira).toEqual(chip);
+    expect(intake.get(ticket.id)).toEqual(ticket);
+    expect(intake.snapshot().refreshing).toBe(false);
+  });
+
+  it('a full refresh and refreshSource run no refreshers', async () => {
+    const { intake, known } = await seeded();
+    const calls = known.calls.length;
+
+    await intake.refresh('full');
+    await intake.refreshSource('jira');
+
+    expect(known.calls).toHaveLength(calls);
+  });
+
+  it('does not run a refresher whose source this refresh already fetches', async () => {
+    const jira = source('jira', [ticket]);
+    const known = refresher('jira', new Map());
+    const { intake } = service({ sources: [{ source: jira, cost: 'free' }], knownRefreshers: [known] });
+
+    await intake.refresh('free');
+
+    expect(jira.calls).toBe(1);
+    expect(known.calls).toHaveLength(0);
+  });
+
+  it("updates the added store for an added row's fresh copy", async () => {
+    const { intake, known } = await seeded();
+    intake.addItems([ticket]);
+    known.next = new Map([[ticket.id, { ...ticket, title: 'Invented: fresh' }]]);
+
+    await intake.refresh('free');
+
+    expect(service().intake.get(ticket.id)?.title).toBe('Invented: fresh');
+  });
+
+  it('times the pass out with sourceTimeoutMs', async () => {
+    const { intake, known } = await seeded(new Map(), { sourceTimeoutMs: 20 });
+    const chip = intake.snapshot().sources.jira;
+    known.next = 'hang';
+
+    await intake.refresh('free');
+
+    expect(intake.snapshot().sources.jira).toEqual(chip);
+    expect(intake.snapshot().refreshing).toBe(false);
   });
 });

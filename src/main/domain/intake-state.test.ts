@@ -416,3 +416,72 @@ describe('settings', () => {
     expect(state.autoRefresh).toEqual({ free: null, claude: 60 });
   });
 });
+
+describe('known-row refresh outcomes', () => {
+  const jiraA = makeItem('jira', 'PLAT-10', { metadata: { priority: 'High' } });
+  const jiraB = makeItem('jira', 'PLAT-11', { metadata: { priority: 'Low' } });
+  const jiraC = makeItem('jira', 'PLAT-12');
+  const refreshed = (items: Array<[IntakeItem, IntakeItem | null]>, at = T2): IntakeEvent => ({
+    type: 'source-finished',
+    sourceId: 'jira',
+    outcome: { type: 'refreshed', items: new Map(items.map(([old, fresh]) => [old.id, fresh])) },
+    at,
+  });
+  const seeded = () =>
+    run(
+      empty(),
+      { type: 'refresh-started', kind: 'full', sourceIds: ['jira'], at: T0 },
+      ok('jira', [jiraA, jiraB, jiraC]),
+      claudeRanked([jiraB, jiraA, jiraC]),
+    );
+
+  it('a refreshed outcome applies every fresh copy in one state change', () => {
+    const state = seeded();
+    const a2 = { ...jiraA, title: 'A renamed' };
+    const b2 = { ...jiraB, title: 'B renamed' };
+    const next = reduce(
+      state,
+      refreshed([
+        [jiraA, a2],
+        [jiraB, b2],
+        [jiraC, null],
+      ]),
+    );
+
+    expect(next.list.map((r) => r.item.title)).toEqual(['B renamed', 'A renamed']);
+    expect(next.list.map((r) => r.assessment)).toEqual(state.list.slice(0, 2).map((r) => r.assessment));
+    expect(next.sources.jira).toEqual({ state: 'ok', count: 2, finishedAt: T2 });
+  });
+
+  it('marks an added row addedOnly when its copy is null, and brings a moved parked row back', () => {
+    const added = run(seeded(), { type: 'items-added', items: [jiraC], at: T1 });
+    const parked = run(added, { type: 'parked', itemId: jiraA.id, reason: null, feedback: null, at: T1 });
+    const next = reduce(
+      parked,
+      refreshed([
+        [jiraC, null],
+        [jiraA, { ...jiraA, fingerprint: 'moved' }],
+      ]),
+    );
+
+    expect(next.list.some((r) => r.item.id === jiraC.id)).toBe(true);
+    expect(next.addedOnly.has(jiraC.id)).toBe(true);
+    expect(next.visibility.has(jiraA.id)).toBe(false);
+    expect(next.changedSincePark.has(jiraA.id)).toBe(true);
+    expect(next.sources.jira).toMatchObject({ state: 'ok', count: 3 });
+  });
+
+  it('a kept outcome restores the status it carries and touches no row', () => {
+    const state = seeded();
+    const running = reduce(state, { type: 'refresh-started', kind: 'free', sourceIds: ['jira'], at: T2 });
+    const next = reduce(running, {
+      type: 'source-finished',
+      sourceId: 'jira',
+      outcome: { type: 'kept', status: state.sources.jira },
+      at: T2,
+    });
+
+    expect(next.sources.jira).toEqual(state.sources.jira);
+    expect(next.list).toBe(running.list);
+  });
+});
