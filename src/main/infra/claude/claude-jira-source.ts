@@ -1,10 +1,12 @@
 import { matchStatus, statusNames, type StatusTranslations } from '@shared/statuses';
 import { z } from 'zod';
-import { itemId, type IntakeItem, type IsoDate } from '@shared/domain';
+import { itemId, type IntakeItem, type IsoDate, type ItemId } from '@shared/domain';
 import { fingerprint } from '../../domain/fingerprint';
 import { JIRA_KEY, type JiraMetadata } from '../../domain/metadata';
 import type { ItemSource } from '../../domain/ports';
+import { JiraUnavailable } from '../jira/jira-api';
 import { OPEN_SPRINT, READY_LIMIT, settled } from '../jira/jira-rules';
+import type { ApiRows } from '../jira/jira-rows';
 import { localDate, runValidated, scout, type ClaudeSourceDeps } from './structured';
 
 const issueSchema = z.object({
@@ -204,7 +206,11 @@ export class ClaudeJiraSource implements ItemSource {
      * Intake (with its yellow dot) instead of dropping out with the owner's assigned list.
      */
     private readonly workedKeys: () => readonly string[] = () => [],
+    private readonly options: { rows?: ApiRows; knownItem?: (id: ItemId) => IntakeItem | null } = {},
   ) {}
+
+  /** Why the Jira API could not serve the latest read, when Claude stood in. */
+  notice = (): string | null => this.options.rows?.notice() ?? null;
 
   async fetch(signal: AbortSignal): Promise<IntakeItem[]> {
     const agent = scout(this.deps.catalog, 'jira-scout');
@@ -267,6 +273,15 @@ export class ClaudeJiraSource implements ItemSource {
   async fetchOne(item: IntakeItem, signal: AbortSignal): Promise<IntakeItem | null> {
     const key = item.externalId;
     if (item.kind !== 'jira' || !JIRA_KEY.test(key)) throw new Error(`Not a Jira ticket: ${key}`);
+    const { rows } = this.options;
+    if (rows?.handles(item)) {
+      try {
+        return (await rows.refresh([item], signal)).get(item.id) ?? null;
+      } catch (error) {
+        // Only an unavailable API falls back; Jira's own refusal and a caller's abort surface as they are.
+        if (!(error instanceof JiraUnavailable)) throw error;
+      }
+    }
     const agent = scout(this.deps.catalog, 'jira-scout');
     const { models, statusTranslations } = this.deps.settings.get();
     const output = await runValidated(

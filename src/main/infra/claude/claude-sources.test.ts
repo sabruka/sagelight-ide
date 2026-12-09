@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { SourceNeedsSetupError } from '../../domain/ports';
 import { expectContractItems } from '../../domain/testing/item-source-contract';
+import { JiraRejected, JiraUnavailable } from '../jira/jira-api';
+import type { ApiRows } from '../jira/jira-rows';
 import { ClaudeJiraSource } from './claude-jira-source';
 import type { PullRequestReviewLookup, PullRequestReviewState } from '../../domain/ports';
 import { ClaudeSlackSource } from './claude-slack-source';
@@ -844,5 +846,76 @@ describe('ClaudeSlackSource.fetchOne', () => {
 
     expect(await source.fetchOne(before, signal)).toBeNull();
     expect(asked).toEqual([url]);
+  });
+});
+
+describe('ClaudeJiraSource.fetchOne through the API', () => {
+  const { assignment: _a, ...fields } = assignedIssue;
+  const one = { ...fields, assignedTo: null, unassigned: false, inOpenSprint: true, flagged: false, merged: true };
+  const seeded = async () => {
+    const [item] = await new ClaudeJiraSource(
+      deps(fakeRunner({ issues: [assignedIssue], sprintKeys: [], flaggedKeys: [], mergedKeys: [], addedIssues: [] })),
+    ).fetch(signal);
+    return item!;
+  };
+  const rowsThat = (refresh: ApiRows['refresh'], handles = true): ApiRows => ({
+    handles: () => handles,
+    onSite: () => handles,
+    refresh,
+    notice: () => 'a notice',
+  });
+
+  it('reads through the API when the ticket is on the configured site, without Claude', async () => {
+    const item = await seeded();
+    const fresh = { ...item, title: 'From the API' };
+    const runner = fakeRunner();
+    const source = new ClaudeJiraSource(deps(runner), undefined, undefined, {
+      rows: rowsThat(async () => new Map([[item.id, fresh]])),
+    });
+    expect(await source.fetchOne(item, signal)).toBe(fresh);
+    expect(runner.queries).toHaveLength(0);
+    expect(source.notice()).toBe('a notice');
+  });
+
+  it('returns null when the API says the row leaves', async () => {
+    const item = await seeded();
+    const source = new ClaudeJiraSource(deps(fakeRunner()), undefined, undefined, {
+      rows: rowsThat(async () => new Map([[item.id, null]])),
+    });
+    expect(await source.fetchOne(item, signal)).toBeNull();
+  });
+
+  it('falls back to Claude on JiraUnavailable', async () => {
+    const runner = fakeRunner(one);
+    const source = new ClaudeJiraSource(deps(runner), undefined, undefined, {
+      rows: rowsThat(async () => {
+        throw new JiraUnavailable('down');
+      }),
+    });
+    const item = await source.fetchOne(await seeded(), signal);
+    expect(item?.id).toBe('jira:PLAT-101');
+    expect(runner.queries).toHaveLength(1);
+    expect(runner.queries[0]?.prompt).toContain('Read the Jira issue PLAT-101 and nothing else');
+  });
+
+  it('does not fall back on JiraRejected', async () => {
+    const runner = fakeRunner(one);
+    const source = new ClaudeJiraSource(deps(runner), undefined, undefined, {
+      rows: rowsThat(async () => {
+        throw new JiraRejected('Jira says no', 400);
+      }),
+    });
+    await expect(source.fetchOne(await seeded(), signal)).rejects.toThrow('Jira says no');
+    expect(runner.queries).toHaveLength(0);
+  });
+
+  it('uses Claude for a ticket on another site', async () => {
+    const runner = fakeRunner(one);
+    const refresh = async () => {
+      throw new Error('must not be called');
+    };
+    const source = new ClaudeJiraSource(deps(runner), undefined, undefined, { rows: rowsThat(refresh, false) });
+    await source.fetchOne(await seeded(), signal);
+    expect(runner.queries).toHaveLength(1);
   });
 });

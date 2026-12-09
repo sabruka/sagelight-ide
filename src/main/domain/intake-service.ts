@@ -321,7 +321,7 @@ export class IntakeService implements ItemLookup {
     const timeoutMs = this.deps.sourceTimeoutMs ?? 90_000;
     try {
       const items = await this.withTimeout((signal) => source.fetch(signal), timeoutMs);
-      return { type: 'ok', items };
+      return { type: 'ok', items, notice: source.notice?.() ?? null };
     } catch (error) {
       if (error instanceof SourceNeedsSetupError) return { type: 'needs-setup', hint: error.hint };
       return { type: 'error', message: messageOf(error) };

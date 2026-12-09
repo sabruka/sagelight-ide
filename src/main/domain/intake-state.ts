@@ -26,7 +26,7 @@ export type HiddenVisibility = Exclude<ItemVisibility, { state: 'active' }>;
 export type AutoRefresh = AppSettings['autoRefresh'];
 
 export type SourceOutcome =
-  | { type: 'ok'; items: readonly IntakeItem[] }
+  | { type: 'ok'; items: readonly IntakeItem[]; notice?: string | null }
   | { type: 'error'; message: string }
   | { type: 'needs-setup'; hint: string }
   /** Known rows read again without a model call: fresh copies by id, null for a row that leaves. */
@@ -297,7 +297,12 @@ function apply(state: IntakeState, event: IntakeEvent): IntakeState {
       }
       const status: SourceStatus =
         outcome.type === 'ok'
-          ? { state: 'ok', finishedAt: at, count: outcome.items.length }
+          ? {
+              state: 'ok',
+              finishedAt: at,
+              count: outcome.items.length,
+              ...(outcome.notice ? { notice: outcome.notice } : {}),
+            }
           : outcome.type === 'error'
             ? { state: 'error', finishedAt: at, message: outcome.message }
             : { state: 'needs-setup', hint: outcome.hint };
