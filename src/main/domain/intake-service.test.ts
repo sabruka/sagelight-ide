@@ -614,7 +614,10 @@ describe('known-row refresh', () => {
 
   it('merges the pass in one snapshot', async () => {
     const { intake, published, known } = await seeded();
-    known.next = new Map([[ticket.id, { ...ticket, title: 'Invented: fresh' }]]);
+    known.next = new Map([
+      [ticket.id, { ...ticket, title: 'Invented: fresh' }],
+      [ticket2.id, { ...ticket2, title: 'Invented: fresh too' }],
+    ]);
     const before = published.length;
 
     await intake.refresh('free');
@@ -622,7 +625,10 @@ describe('known-row refresh', () => {
     const after = published.slice(before);
     // refresh-started, the github source, the refresher's source-finished, refresh-finished.
     expect(after).toHaveLength(4);
-    expect(after.filter((s) => s.entries.some((e) => e.item.title === 'Invented: fresh'))).toHaveLength(2);
+    const withBoth = (s: IntakeSnapshot) =>
+      ['Invented: fresh', 'Invented: fresh too'].every((t) => s.entries.some((e) => e.item.title === t));
+    expect(after.filter(withBoth)).toHaveLength(2);
+    expect(after.filter((s) => s.entries.some((e) => e.item.title.startsWith('Invented: fresh')))).toHaveLength(2);
   });
 
   it('skips an unavailable refresher and leaves its chip alone', async () => {
@@ -644,20 +650,32 @@ describe('known-row refresh', () => {
     const chip = intake.snapshot().sources.jira;
     expect(chip).toMatchObject({ state: 'ok' });
     known.next = new Error('HTTP 502');
+    const calls = known.calls.length;
 
     await intake.refresh('free');
 
+    expect(known.calls).toHaveLength(calls + 1);
     expect(intake.snapshot().sources.jira).toEqual(chip);
     expect(intake.get(ticket.id)).toEqual(ticket);
     expect(intake.snapshot().refreshing).toBe(false);
   });
 
-  it('a full refresh and refreshSource run no refreshers', async () => {
+  it('a full refresh runs no refreshers', async () => {
+    const alerts = refresher('alerts', new Map());
+    const { intake } = await seeded(new Map(), { knownRefreshers: [alerts] });
+
+    await intake.refresh('full');
+
+    expect(alerts.calls).toHaveLength(0);
+    await intake.refresh('free');
+    expect(alerts.calls).toHaveLength(1);
+  });
+
+  it('refreshSource runs no refreshers', async () => {
     const { intake, known } = await seeded();
     const calls = known.calls.length;
 
-    await intake.refresh('full');
-    await intake.refreshSource('jira');
+    await intake.refreshSource('github');
 
     expect(known.calls).toHaveLength(calls);
   });
@@ -687,9 +705,11 @@ describe('known-row refresh', () => {
     const { intake, known } = await seeded(new Map(), { sourceTimeoutMs: 20 });
     const chip = intake.snapshot().sources.jira;
     known.next = 'hang';
+    const calls = known.calls.length;
 
     await intake.refresh('free');
 
+    expect(known.calls).toHaveLength(calls + 1);
     expect(intake.snapshot().sources.jira).toEqual(chip);
     expect(intake.snapshot().refreshing).toBe(false);
   });
