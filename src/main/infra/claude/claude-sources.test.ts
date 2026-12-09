@@ -37,7 +37,7 @@ const readyIssue = {
 describe('ClaudeJiraSource', () => {
   it('meets the ItemSource contract', async () => {
     const source = new ClaudeJiraSource(
-      deps(fakeRunner({ issues: [assignedIssue, readyIssue], sprintKeys: [], flaggedKeys: [] })),
+      deps(fakeRunner({ issues: [assignedIssue, readyIssue], sprintKeys: [], flaggedKeys: [], addedIssues: [] })),
     );
 
     expectContractItems('jira', await source.fetch(signal));
@@ -45,7 +45,7 @@ describe('ClaudeJiraSource', () => {
 
   it('builds the URL and workspace key itself and marks ready-to-pick-up tickets', async () => {
     const source = new ClaudeJiraSource(
-      deps(fakeRunner({ issues: [assignedIssue, readyIssue], sprintKeys: [], flaggedKeys: [] })),
+      deps(fakeRunner({ issues: [assignedIssue, readyIssue], sprintKeys: [], flaggedKeys: [], addedIssues: [] })),
     );
 
     const [assigned, ready] = await source.fetch(signal);
@@ -64,7 +64,7 @@ describe('ClaudeJiraSource', () => {
     const ready = Array.from({ length: 12 }, (_, n) => ({ ...readyIssue, key: `OPS-${n + 1}` }));
     const assigned = Array.from({ length: 12 }, (_, n) => ({ ...assignedIssue, key: `PLAT-${n + 1}` }));
     const source = new ClaudeJiraSource(
-      deps(fakeRunner({ issues: [...ready, ...assigned], sprintKeys: [], flaggedKeys: [] })),
+      deps(fakeRunner({ issues: [...ready, ...assigned], sprintKeys: [], flaggedKeys: [], addedIssues: [] })),
     );
 
     const items = await source.fetch(signal);
@@ -80,6 +80,7 @@ describe('ClaudeJiraSource', () => {
       issues: [assignedIssue, { ...readyIssue, statusCategory: null }],
       sprintKeys: [],
       flaggedKeys: ['PLAT-101'],
+      addedIssues: [],
     };
     return new ClaudeJiraSource(deps(fakeRunner(answer))).fetch(signal).then(([assigned, ready]) => {
       expect(assigned?.metadata).toMatchObject({ statusCategory: 'in-progress', flagged: true });
@@ -88,10 +89,63 @@ describe('ClaudeJiraSource', () => {
   });
 
   it('asks for the status category and which tickets are flagged', async () => {
-    const runner = fakeRunner({ issues: [], sprintKeys: [], flaggedKeys: [] });
+    const runner = fakeRunner({ issues: [], sprintKeys: [], flaggedKeys: [], addedIssues: [] });
     await new ClaudeJiraSource(deps(runner)).fetch(signal);
     expect(runner.queries[0]?.prompt).toContain('statusCategory');
     expect(runner.queries[0]?.prompt).toContain('Flagged is not EMPTY');
+  });
+
+  it('refreshes the tickets the owner added by hand, and says who holds one when it is someone else', async () => {
+    const { assignment: _assignment, ...fields } = assignedIssue;
+    const theirs = { ...fields, key: 'GG-2013', status: 'In QA', assignedTo: 'Ben Leblanc' };
+    const answer = {
+      issues: [assignedIssue],
+      sprintKeys: [],
+      flaggedKeys: ['GG-2013'],
+      // PLAT-101 is the owner's own as well: the copy from the owner's list stands.
+      addedIssues: [theirs, { ...fields, assignedTo: 'Someone Invented' }],
+    };
+    const source = new ClaudeJiraSource(deps(fakeRunner(answer)), () => ['GG-2013', 'PLAT-101']);
+
+    const items = await source.fetch(signal);
+
+    expect(items.map((item) => item.id)).toEqual(['jira:PLAT-101', 'jira:GG-2013']);
+    expect(items[0]?.metadata).toMatchObject({ assignedTo: null });
+    expect(items[1]?.metadata).toMatchObject({
+      status: 'In QA',
+      assignment: 'assigned',
+      assignedTo: 'Ben Leblanc',
+      flagged: true,
+    });
+  });
+
+  it('keeps an added ticket in Icebox: the owner asked for it by name', async () => {
+    const { assignment: _assignment, ...fields } = assignedIssue;
+    const iced = { ...fields, key: 'GG-9', status: 'Icebox', assignedTo: null };
+    // The scout listed it among the owner's own too, where Icebox is left out.
+    const answer = {
+      issues: [{ ...assignedIssue, key: 'GG-9', status: 'Icebox' }],
+      sprintKeys: [],
+      flaggedKeys: [],
+      addedIssues: [iced],
+    };
+
+    const items = await new ClaudeJiraSource(deps(fakeRunner(answer)), () => ['GG-9']).fetch(signal);
+
+    expect(items.map((item) => item.id)).toEqual(['jira:GG-9']);
+  });
+
+  it('asks for the added tickets by key, only well-formed keys, and for none when there are none', async () => {
+    const runner = fakeRunner(
+      { issues: [], sprintKeys: [], flaggedKeys: [], addedIssues: [] },
+      { issues: [], sprintKeys: [], flaggedKeys: [], addedIssues: [] },
+    );
+    await new ClaudeJiraSource(deps(runner), () => ['GG-2013', 'GG-1) OR (1=1', 'PLAT-7']).fetch(signal);
+    await new ClaudeJiraSource(deps(runner)).fetch(signal);
+
+    expect(runner.queries[0]?.prompt).toContain('key in (GG-2013, PLAT-7)');
+    expect(runner.queries[0]?.prompt).not.toContain('1=1');
+    expect(runner.queries[1]?.prompt).not.toContain('key in (GG');
   });
 
   it('leaves out Icebox tickets, whatever the case, before counting the 10 ready ones', async () => {
@@ -100,7 +154,12 @@ describe('ClaudeJiraSource', () => {
       ...Array.from({ length: 3 }, (_, n) => ({ ...readyIssue, key: `OPS-${90 + n}`, status: ' ICEBOX ' })),
     ];
     const ready = Array.from({ length: 10 }, (_, n) => ({ ...readyIssue, key: `OPS-${n + 1}` }));
-    const runner = fakeRunner({ issues: [...iced, assignedIssue, ...ready], sprintKeys: [], flaggedKeys: [] });
+    const runner = fakeRunner({
+      issues: [...iced, assignedIssue, ...ready],
+      sprintKeys: [],
+      flaggedKeys: [],
+      addedIssues: [],
+    });
 
     const items = await new ClaudeJiraSource(deps(runner)).fetch(signal);
 
@@ -109,7 +168,7 @@ describe('ClaudeJiraSource', () => {
   });
 
   it('asks with the jira-scout prompt, its tools, the fetch model and today’s date', async () => {
-    const runner = fakeRunner({ issues: [], sprintKeys: [], flaggedKeys: [] });
+    const runner = fakeRunner({ issues: [], sprintKeys: [], flaggedKeys: [], addedIssues: [] });
 
     await new ClaudeJiraSource(deps(runner)).fetch(signal);
 
@@ -136,6 +195,7 @@ describe('ClaudeJiraSource', () => {
       issues: [missed, closedSprint, named, ready],
       sprintKeys: ['PLAT-201', 'PLAT-203'],
       flaggedKeys: [],
+      addedIssues: [],
     };
 
     const items = await new ClaudeJiraSource(deps(fakeRunner(answer))).fetch(signal);
@@ -151,7 +211,7 @@ describe('ClaudeJiraSource', () => {
   it('retries when the answer leaves out the open-sprint keys', async () => {
     const runner = fakeRunner(
       { issues: [assignedIssue] },
-      { issues: [assignedIssue], sprintKeys: ['PLAT-101'], flaggedKeys: [] },
+      { issues: [assignedIssue], sprintKeys: ['PLAT-101'], flaggedKeys: [], addedIssues: [] },
     );
 
     const [item] = await new ClaudeJiraSource(deps(runner)).fetch(signal);
@@ -161,8 +221,13 @@ describe('ClaudeJiraSource', () => {
   });
 
   it('retries once with the validation error, then succeeds', async () => {
-    const invented = { issues: [{ ...assignedIssue, key: 'not a key' }], sprintKeys: [], flaggedKeys: [] };
-    const runner = fakeRunner(invented, { issues: [assignedIssue], sprintKeys: [], flaggedKeys: [] });
+    const invented = {
+      issues: [{ ...assignedIssue, key: 'not a key' }],
+      sprintKeys: [],
+      flaggedKeys: [],
+      addedIssues: [],
+    };
+    const runner = fakeRunner(invented, { issues: [assignedIssue], sprintKeys: [], flaggedKeys: [], addedIssues: [] });
 
     const items = await new ClaudeJiraSource(deps(runner)).fetch(signal);
 
