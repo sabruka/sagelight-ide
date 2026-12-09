@@ -47,6 +47,21 @@ export const SKILL = /^\/[A-Za-z0-9_][A-Za-z0-9_:.-]*$/;
 /** Folders as typed, trimmed and distinct; `~` is expanded where they are read. */
 const folders = z.array(z.string().trim().pipe(z.string().min(1))).transform((list) => [...new Set(list)]);
 
+/** One priority as typed: trimmed, at most a long sentence. */
+const priority = z
+  .string()
+  .trim()
+  .min(1, 'Write what to prioritize.')
+  .max(300, 'Keep each priority under 300 characters.');
+
+/** Distinct priorities: an entry on both sides keeps its first place, before the algorithm. */
+const priorities = z
+  .object({ before: z.array(priority).max(30), after: z.array(priority).max(30) })
+  .transform(({ before, after }) => {
+    const first = [...new Set(before)];
+    return { before: first, after: [...new Set(after)].filter((entry) => !first.includes(entry)) };
+  });
+
 const fields = {
   models: z.object({ fetch: z.string().min(1), rank: z.string().min(1) }),
   terminalApp: z.enum(TERMINAL_APPS),
@@ -72,6 +87,7 @@ const fields = {
   repoFolders: folders,
   workspaceMap: z.record(z.string().min(1), z.string().min(1)),
   autoRefresh: z.object({ free: minutes.nullable(), claude: minutes.nullable() }),
+  priorities,
   theme: z.enum(THEME_IDS),
   /** Stored in FOCUS_IDS order, so a selection has one form. */
   focus: z.array(z.enum(FOCUS_IDS)).transform((list) => FOCUS_IDS.filter((id) => list.includes(id))),
@@ -107,6 +123,7 @@ const storedSchema = z.object({
   repoFolders: fields.repoFolders.catch([...DEFAULT_SETTINGS.repoFolders]),
   workspaceMap: fields.workspaceMap.catch(DEFAULT_SETTINGS.workspaceMap),
   autoRefresh: fields.autoRefresh.catch(DEFAULT_SETTINGS.autoRefresh),
+  priorities: fields.priorities.catch({ before: [], after: [] }),
   theme: fields.theme.catch(DEFAULT_SETTINGS.theme),
   focus: fields.focus.catch([]),
   collapsedGroups: fields.collapsedGroups.catch([]),

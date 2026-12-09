@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from 'react';
+import type { Priorities } from '@shared/domain';
 import { Button } from '../../ui/Button';
 import { StatusDot } from '../../ui/StatusDot';
-import { inputClass } from './fields';
+import { inputClass, TextField } from './fields';
+import { added, ALGORITHM_LABEL, edited, moved, priorityRows, removed } from './priorities';
 
 /** Resolves true when the change was saved, so a form clears only on success. */
 type Save<T> = (value: T) => Promise<boolean>;
@@ -109,6 +111,91 @@ export function WorkspaceMapEditor({ map, onSave, pickFolder }: WorkspaceMapEdit
         <Button type="submit" icon="plus" disabled={key.trim() === '' || path.trim() === ''}>
           Add
         </Button>
+      </form>
+    </div>
+  );
+}
+
+/** The owner's priority list: entries to add with +, reorder, edit and remove, around the algorithm's fixed row. */
+export function PriorityListEditor({ priorities, onSave }: { priorities: Priorities; onSave: Save<Priorities> }) {
+  const [text, setText] = useState('');
+  const rows = priorityRows(priorities);
+  const add = async (event: FormEvent) => {
+    event.preventDefault();
+    if (text.trim() !== '' && (await onSave(added(priorities, text.trim())))) setText('');
+  };
+  return (
+    <div className="grid w-full gap-1">
+      <ol aria-label="Priority list" className="grid gap-px">
+        {rows.map((row, index) => {
+          const name = row.kind === 'algorithm' ? ALGORITHM_LABEL : row.text;
+          return (
+            <li key={`${index}:${name}`} aria-label={name} className="group flex h-7 items-center gap-1.5 text-meta">
+              <span className="w-4 shrink-0 text-right font-mono text-micro text-fg-faint">{index + 1}</span>
+              {row.kind === 'algorithm' ? (
+                <span
+                  title="Everything that fits none of your priorities, ranked as usual"
+                  className="flex h-6 min-w-0 flex-1 items-center rounded bg-accent-500/10 px-2 text-accent-200 ring-1 ring-accent-500/30"
+                >
+                  {ALGORITHM_LABEL}
+                </span>
+              ) : (
+                <TextField
+                  key={row.text}
+                  label={`Priority ${index + 1}`}
+                  value={row.text}
+                  onCommit={(next) =>
+                    void (next === '' ? onSave(removed(priorities, index)) : onSave(edited(priorities, index, next)))
+                  }
+                  className="flex-1"
+                />
+              )}
+              <Button
+                variant="ghost"
+                icon="arrow-up"
+                aria-label={`Move ${name} up`}
+                title="Move up"
+                disabled={index === 0}
+                onClick={() => void onSave(moved(priorities, index, -1))}
+              />
+              <Button
+                variant="ghost"
+                icon="arrow-down"
+                aria-label={`Move ${name} down`}
+                title="Move down"
+                disabled={index === rows.length - 1}
+                onClick={() => void onSave(moved(priorities, index, 1))}
+              />
+              {row.kind === 'entry' ? (
+                <Button
+                  variant="ghost"
+                  icon="x"
+                  aria-label={`Remove ${name}`}
+                  title="Remove"
+                  onClick={() => void onSave(removed(priorities, index))}
+                />
+              ) : (
+                <span className="w-6 shrink-0" />
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      <form onSubmit={(event) => void add(event)} className="mt-1 flex items-center gap-1.5 pl-5.5">
+        <input
+          aria-label="New priority"
+          placeholder="Sentry alerts, the GG-1900 epic, PRs from jo-lee…"
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          className={`${inputClass} flex-1`}
+        />
+        <Button
+          type="submit"
+          icon="plus"
+          aria-label="Add priority"
+          title="Add priority"
+          disabled={text.trim() === ''}
+        />
       </form>
     </div>
   );
