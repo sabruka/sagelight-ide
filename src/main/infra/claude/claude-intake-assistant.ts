@@ -15,6 +15,13 @@ const jiraAddSchema = z
     summary: z.string().describe('One or two sentences on what it asks of the owner'),
     url: z.string().describe('The issue link: https://<site>/browse/<key>'),
     status: z.string().min(1),
+    assignedTo: z
+      .string()
+      .min(1)
+      .nullable()
+      .describe(
+        "The assignee's display name when someone other than the owner (atlassianUserInfo) holds the issue; null when the owner holds it or it is unassigned",
+      ),
   })
   .refine(({ key, url }) => new RegExp(`^https://[a-z0-9.-]+/browse/${key}$`, 'i').test(url), {
     message: 'url must be https://<site>/browse/<key>',
@@ -52,7 +59,7 @@ const NO_CHANNELS = { onCall: new Set<string>(), review: new Set<string>() };
 
 function toItem(add: z.infer<typeof addSchema>, now: Date): IntakeItem {
   if (add.kind === 'jira') {
-    const { key, title, summary, status, url } = add;
+    const { key, title, summary, status, url, assignedTo } = add;
     return jiraItem(
       {
         key,
@@ -69,6 +76,7 @@ function toItem(add: z.infer<typeof addSchema>, now: Date): IntakeItem {
         assignment: 'assigned',
       },
       null,
+      { assignedTo },
     );
   }
   return slackItem(

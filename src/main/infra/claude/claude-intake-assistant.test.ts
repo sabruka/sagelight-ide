@@ -13,6 +13,7 @@ const jiraAdd = {
   summary: 'Exports over 10k rows time out.',
   url: 'https://example.atlassian.net/browse/PLAT-77',
   status: 'In Progress',
+  assignedTo: null,
 };
 const slackAdd = {
   kind: 'slack',
@@ -61,6 +62,15 @@ describe('ClaudeIntakeAssistant', () => {
     ]);
     // An added ticket is not one Sagelight found ready to pick up.
     expect(result.items[0]?.metadata).toMatchObject({ assignment: 'assigned' });
+  });
+
+  it('keeps who holds an added ticket when it is someone other than the owner', async () => {
+    const theirs = { ...jiraAdd, key: 'PLAT-78', url: 'https://example.atlassian.net/browse/PLAT-78' };
+    const runner = fakeRunner({ answer: 'Added two.', add: [jiraAdd, { ...theirs, assignedTo: 'Dana Reyes' }] });
+
+    const { items } = await new ClaudeIntakeAssistant(deps(runner)).ask('Add PLAT-77 and PLAT-78', [], signal);
+
+    expect(items.map((item) => item.metadata.assignedTo)).toEqual([null, 'Dana Reyes']);
   });
 
   it('drops and counts adds that break the scouts’ id rules', async () => {

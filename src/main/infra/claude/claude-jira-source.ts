@@ -86,7 +86,11 @@ function sprintOf(issue: JiraIssue, sprintKeys: ReadonlySet<string>): string | n
 }
 
 /** A Jira issue as an Intake item. The intake assistant builds its added tickets with it too. */
-export function jiraItem(issue: JiraIssue, sprint: string | null, flagged = false): IntakeItem {
+export function jiraItem(
+  issue: JiraIssue,
+  sprint: string | null,
+  { flagged = false, assignedTo = null }: { flagged?: boolean; assignedTo?: string | null } = {},
+): IntakeItem {
   const metadata: JiraMetadata = {
     key: issue.key,
     status: issue.status,
@@ -96,6 +100,7 @@ export function jiraItem(issue: JiraIssue, sprint: string | null, flagged = fals
     sprint,
     due: issue.due,
     assignment: issue.assignment,
+    assignedTo,
   };
   const updatedAt = new Date(issue.updated).toISOString() as IsoDate;
   return {
@@ -142,7 +147,8 @@ export class ClaudeJiraSource implements ItemSource {
     const sprintKeys = new Set(output.sprintKeys);
     const flaggedKeys = new Set(output.flaggedKeys);
     const items = [...assigned, ...ready].map((issue) =>
-      jiraItem(issue, sprintOf(issue, sprintKeys), flaggedKeys.has(issue.key)),
+      // The scout lists only the owner's tickets and unassigned ones, so nobody else holds any of them.
+      jiraItem(issue, sprintOf(issue, sprintKeys), { flagged: flaggedKeys.has(issue.key) }),
     );
     return [...new Map(items.map((item) => [item.id, item])).values()];
   }

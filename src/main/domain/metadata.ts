@@ -59,6 +59,11 @@ export type JiraMetadata = {
   /** `YYYY-MM-DD` */
   due: string | null;
   assignment: 'assigned' | 'unassigned';
+  /**
+   * Display name of whoever holds the ticket when it is someone other than the owner; null when the owner holds it or
+   * nobody does. Absent on tickets stored before Sagelight kept it.
+   */
+  assignedTo?: string | null;
 };
 
 export type SlackMetadata = {

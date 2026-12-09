@@ -121,6 +121,38 @@ describe('Jira status badges', () => {
   });
 });
 
+describe('who else holds it', () => {
+  const holder = (metadata: Record<string, string | number | boolean | null>) =>
+    metadataHighlights(metadata, now)
+      .filter((highlight) => highlight.key === 'assignee' || highlight.key === 'author')
+      .map(({ text, tone }) => `${text}:${tone}`);
+
+  it('puts a blue Assigned to on a ticket someone else holds, right after its status and flag', () => {
+    const highlights = metadataHighlights(
+      { key: 'PLAT-1', status: 'In Progress', flagged: true, assignment: 'assigned', assignedTo: 'Dana Reyes' },
+      now,
+    );
+    expect(highlights.slice(0, 3).map(({ key, text, tone }) => `${key}:${text}:${tone}`)).toEqual([
+      'status:In Progress:good',
+      'flag:Has Flag:bad',
+      'assignee:Assigned to: Dana Reyes:info',
+    ]);
+  });
+
+  it('says nothing on a ticket the owner holds, nobody holds, or stored before Sagelight asked', () => {
+    expect(holder({ key: 'PLAT-1', status: 'Open', assignment: 'assigned', assignedTo: null })).toEqual([]);
+    expect(holder({ key: 'PLAT-1', status: 'Open', assignment: 'unassigned', assignedTo: null })).toEqual([]);
+    expect(holder({ key: 'PLAT-1', status: 'Open', assignment: 'assigned' })).toEqual([]);
+  });
+
+  it("puts a blue Author on someone else's PR, and nothing on the owner's own", () => {
+    const pr = { repo: 'acme/web', number: 7, approvals: 1, author: 'octo-lee' };
+    expect(holder({ ...pr, role: 'review-requested' })).toEqual(['Author: octo-lee:info']);
+    expect(holder({ ...pr, role: 'author' })).toEqual([]);
+    expect(holder({ ...pr, role: 'review-requested', author: null })).toEqual([]);
+  });
+});
+
 describe('isReadyToPickUp', () => {
   it('is true only for unassigned items', () => {
     expect(isReadyToPickUp({ assignment: 'unassigned' })).toBe(true);
