@@ -25,7 +25,7 @@ export interface TicketsIpcDeps {
   /** Hides the closed ticket now; the next Jira refresh no longer finds it. */
   closed: (itemId: ItemId) => void;
   /** Re-reads Jira, so the moved ticket shows its new status. */
-  moved: () => void;
+  moved: (itemId: ItemId) => void;
   translations: () => StatusTranslations;
 }
 
@@ -62,6 +62,6 @@ export function registerTicketsIpc({ items, actions, closed, moved, translations
     }
     const ticket = movableTicket(item, to, translations());
     await actions.moveTicket(ticket, to, AbortSignal.timeout(CLOSE_TIMEOUT_MS), person || undefined);
-    moved();
+    moved(itemId);
   });
 }

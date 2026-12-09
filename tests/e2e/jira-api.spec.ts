@@ -1,5 +1,5 @@
-// Jira over its REST API: rows re-read through a fake Jira server, and the Settings section. One launch serves the
-// whole file; Claude is off and the app talks to the fake, never to a real Jira.
+// Jira over its REST API: rows re-read and tickets moved through a fake Jira server, and the Settings section. One launch
+// serves the whole file; Claude is off and the app talks to the fake, never to a real Jira.
 
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -19,6 +19,8 @@ let page: Page;
 
 const TICKET = 'Show the order total on the receipt';
 const row = () => page.getByRole('listitem', { name: new RegExp(TICKET) });
+const REVIEWING = 'Fix the login timeout on the parent portal';
+const reviewing = () => page.getByRole('listitem', { name: new RegExp(REVIEWING) });
 
 test.beforeAll(async () => {
   fake = await startFakeJira();
@@ -33,6 +35,18 @@ test.beforeAll(async () => {
     development: null,
     updated: '2026-12-08T09:00:00.000Z',
   });
+  fake.issues.set('PLAT-501', {
+    key: 'PLAT-501',
+    summary: REVIEWING,
+    status: 'In Review',
+    category: 'indeterminate',
+    assignee: { accountId: 'acct-owner', displayName: 'Owner Invented' },
+    sprint: { name: 'Sprint 1', state: 'active' },
+    flagged: false,
+    development: null,
+    updated: '2026-12-08T09:00:00.000Z',
+  });
+  fake.transitions.set('PLAT-501', [{ id: '51', name: 'Send to QA', to: 'In QA' }]);
   scratch = mkdtempSync(join(tmpdir(), 'sagelight-jira-api-e2e-'));
   const userData = join(scratch, 'profile');
   mkdirSync(userData);
@@ -42,7 +56,16 @@ test.beforeAll(async () => {
     statusCategory: 'in-progress',
     assignment: 'assigned',
   });
-  seedIntake(join(userData, 'sagelight.db'), [{ ...ticket, url: 'https://acme.atlassian.net/browse/PLAT-500' }]);
+  const second = item('jira', 'PLAT-501', REVIEWING, 'PLAT', {
+    key: 'PLAT-501',
+    status: 'In Review',
+    statusCategory: 'in-progress',
+    assignment: 'assigned',
+  });
+  seedIntake(join(userData, 'sagelight.db'), [
+    { ...ticket, url: 'https://acme.atlassian.net/browse/PLAT-500' },
+    { ...second, url: 'https://acme.atlassian.net/browse/PLAT-501' },
+  ]);
   const fixture = join(scratch, 'gh.json');
   writeFileSync(fixture, JSON.stringify({ data: { viewer: { login: 'owner-invented' } } }));
   writeFileSync(
@@ -61,6 +84,8 @@ test.beforeAll(async () => {
       SAGELIGHT_USER_DATA: userData,
       SAGELIGHT_CLAUDE: 'off',
       SAGELIGHT_FAKE_JIRA_API: fake.url,
+      // Writes go to the fake Jira through the API, not to the recorder playwright.config.ts sets for every spec.
+      SAGELIGHT_FAKE_JIRA_WRITES: '',
       SAGELIGHT_FAKE_GH_FIXTURE: fixture,
     },
   });
@@ -107,4 +132,21 @@ test('Settings tests the Jira connection', async () => {
   await section.getByRole('button', { name: 'Test connection' }).click();
   await expect(section.getByText('Connected as Owner Invented')).toBeVisible();
   expect(fake.requests.map((r) => r.path)).toContain('/rest/api/3/myself');
+});
+
+test('Move to In QA and Assign goes through the API', async () => {
+  await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Intake' }).click();
+  await reviewing().click({ position: { x: 12, y: 10 } });
+  await reviewing().getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: /Move to In QA and Assign/ }).click();
+  const picker = reviewing().getByRole('group', { name: 'Move to In QA and Assign' });
+  await picker.getByRole('list', { name: 'Sprint board' }).getByRole('button', { name: 'Ana Ortiz' }).click();
+
+  await expect(reviewing().getByRole('status')).toHaveText('Moved PLAT-501 to In QA and assigned it to Ana Ortiz.');
+  const writes = fake.requests.filter((r) => r.method !== 'GET' && r.path.startsWith('/rest/api/3/issue/PLAT-501/'));
+  expect(writes).toEqual([
+    { method: 'POST', path: '/rest/api/3/issue/PLAT-501/transitions', body: { transition: { id: '51' } } },
+    { method: 'PUT', path: '/rest/api/3/issue/PLAT-501/assignee', body: { accountId: 'acct-ana' } },
+  ]);
+  await expect(reviewing().getByText('In QA', { exact: true })).toBeVisible();
 });

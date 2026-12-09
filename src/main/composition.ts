@@ -6,6 +6,7 @@
 import Store from 'electron-store';
 import { safeStorage, app, clipboard, ClipboardItem } from 'electron';
 import type { AgentCatalog, ItemLookup, SettingsStore, ClaudeRunner } from './domain/ports';
+import { ApiTicketActions } from './infra/jira/api-ticket-actions';
 import { JiraApi } from './infra/jira/jira-api';
 import { JiraApiReader } from './infra/jira/jira-api-reader';
 import { JiraFallbacks } from './infra/jira/jira-fallbacks';
@@ -162,10 +163,12 @@ export function compose(): Composition {
   const addedJiraKeys = () => addedItems.all().flatMap(({ item }) => (item.kind === 'jira' ? [item.externalId] : []));
   const workedJiraKeys = () =>
     [...workedOn.all()].flatMap((id) => (id.startsWith('jira:') ? [id.slice('jira:'.length)] : []));
+  // Why the Jira API last stood aside for Claude, reads and writes alike; the Jira chip says so.
+  const jiraFallbacks = new JiraFallbacks();
   const jiraRows = new JiraRows({
     api: jiraApi,
     reader: new JiraApiReader(jiraApi),
-    fallbacks: new JiraFallbacks(),
+    fallbacks: jiraFallbacks,
     translations: () => settings.get().statusTranslations,
     addedKeys: addedJiraKeys,
     workedKeys: workedJiraKeys,
@@ -288,22 +291,30 @@ export function compose(): Composition {
   // ======================================================================== tickets
   registerTicketsIpc({
     items: itemLookup,
-    // e2e runs record the write instead; Claude is off there anyway.
+    // e2e runs record the write instead; Claude is off there anyway. Otherwise the Jira API, with Claude as fallback.
     actions: process.env.SAGELIGHT_FAKE_JIRA_WRITES
       ? new RecordingTicketActions(process.env.SAGELIGHT_FAKE_JIRA_WRITES)
-      : {
-          closeWontDo: (ticket, comment, signal) => new ClaudeTicketCloser(claude).closeWontDo(ticket, comment, signal),
-          moveTicket: (ticket, to, signal, assignee) =>
-            new ClaudeTicketMover(claude).moveTicket(ticket, to, signal, assignee),
-          sprintPeople: (ticket, sprint, signal) => new ClaudeSprintPeople(claude).sprintPeople(ticket, sprint, signal),
-        },
+      : new ApiTicketActions({
+          api: jiraApi,
+          fallback: {
+            closeWontDo: (ticket, comment, signal) =>
+              new ClaudeTicketCloser(claude).closeWontDo(ticket, comment, signal),
+            moveTicket: (ticket, to, signal, assignee) =>
+              new ClaudeTicketMover(claude).moveTicket(ticket, to, signal, assignee),
+            sprintPeople: (ticket, sprint, signal) =>
+              new ClaudeSprintPeople(claude).sprintPeople(ticket, sprint, signal),
+          },
+          fallbacks: jiraFallbacks,
+          translations: () => settings.get().statusTranslations,
+        }),
     closed: (itemId) => intake.park(itemId, null),
-    // Only Jira: its status is what changed. A Claude scout call, no re-ranking.
     translations: () => settings.get().statusTranslations,
-    moved: () => {
-      intake
-        .refreshSource('jira')
-        .catch((error: unknown) => console.error('[intake] Jira refresh after a move failed', error));
+    // Only Jira: its status is what changed, so no re-ranking. With the API, a read of that one row; else a Claude
+    // scout call.
+    moved: (itemId) => {
+      (jiraApi.configured() ? intake.refreshItem(itemId) : intake.refreshSource('jira')).catch((error: unknown) =>
+        console.error('[intake] Jira refresh after a move failed', error),
+      );
     },
   });
 
