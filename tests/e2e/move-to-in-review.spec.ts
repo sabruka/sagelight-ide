@@ -11,6 +11,7 @@ const root = join(import.meta.dirname, '..', '..');
 const STARTED = 'Retire the old CSV export';
 const REVIEWING = 'Fix the login timeout on the parent portal';
 const DOING = 'Show the order total on the receipt';
+const TESTING = 'Round the cart total to the cent';
 
 let userData: string;
 let writes: string;
@@ -41,6 +42,7 @@ test.beforeAll(async () => {
     onJira('PLAT-482', STARTED, 'In Progress'),
     onJira('PLAT-483', REVIEWING, 'In Review'),
     onJira('PLAT-484', DOING, 'Doing'),
+    onJira('PLAT-485', TESTING, 'In QA'),
   ]);
   writeFileSync(
     join(userData, 'settings.json'),
@@ -109,6 +111,14 @@ test('the + on a ticket In Progress offers Move Ticket to In Review, which moves
     site: 'acme.atlassian.net',
     to: 'in-review',
   });
+});
+
+test('the + on a ticket In QA offers Close Ticket as Done, which moves it to Done at once', async () => {
+  await openMore(TESTING);
+  await expect(page.getByRole('menuitem', { name: /Move to In QA/ })).toHaveCount(0);
+  await page.getByRole('menuitem', { name: /Close Ticket as Done/ }).click();
+
+  expect(jiraWrites().at(-1)).toEqual({ type: 'moveTicket', key: 'PLAT-485', site: 'acme.atlassian.net', to: 'done' });
 });
 
 test('a status translated to In Progress in Settings offers the move too, keeping its own name on the badge', async () => {

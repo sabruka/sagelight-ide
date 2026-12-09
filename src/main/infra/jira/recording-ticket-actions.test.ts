@@ -23,4 +23,18 @@ describe('RecordingTicketActions', () => {
       { type: 'closeWontDo', key: 'PLAT-2', site: 'acme.atlassian.net', comment: 'Second' },
     ]);
   });
+
+  it('records a move to Done', async () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'sagelight-jira-')), 'jira-writes.jsonl');
+    await new RecordingTicketActions(path).moveTicket(
+      { key: 'PLAT-3', site: 'acme.atlassian.net', title: 'Three' },
+      'done',
+    );
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({
+      type: 'moveTicket',
+      key: 'PLAT-3',
+      site: 'acme.atlassian.net',
+      to: 'done',
+    });
+  });
 });

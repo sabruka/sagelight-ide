@@ -62,6 +62,7 @@ export function ideStatusOf(item: IntakeItem): IdeStatus | null {
 export const NEXT_STATUS: Readonly<Partial<Record<IdeStatus, MoveTarget>>> = {
   'in-progress': 'in-review',
   'in-review': 'in-qa',
+  'in-qa': 'done',
 };
-export const MOVE_TARGETS = ['in-review', 'in-qa'] as const;
+export const MOVE_TARGETS = ['in-review', 'in-qa', 'done'] as const;
 export type MoveTarget = (typeof MOVE_TARGETS)[number];

@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import type { IntakeItem, LaunchPlan, SprintPerson } from '@shared/domain';
+import type { MoveTarget } from '@shared/statuses';
 import { Button } from '../../ui/Button';
 import { HoverCard } from '../../ui/HoverCard';
 import { Icon, type IconName } from '../../ui/Icon';
@@ -144,6 +145,12 @@ export function SnoozeMenu({ open, disabled, now, onToggle, onClose, onSnooze }:
   );
 }
 
+const MOVE_LABEL: Record<MoveTarget, string> = {
+  'in-review': 'Move Ticket to In Review',
+  'in-qa': 'Move to In QA',
+  done: 'Close Ticket as Done',
+};
+
 const MORE_ACTION_ITEM = (action: MoreAction): Omit<MenuItem, 'onSelect'> => {
   switch (action.type) {
     case 'merge':
@@ -177,8 +184,8 @@ const MORE_ACTION_ITEM = (action: MoreAction): Omit<MenuItem, 'onSelect'> => {
       }
       return {
         id: `move-to-${action.to}`,
-        label: action.to === 'in-review' ? 'Move Ticket to In Review' : 'Move to In QA',
-        hint: 'Moves it in Jira',
+        label: MOVE_LABEL[action.to],
+        hint: action.to === 'done' ? 'Moves it to Done in Jira' : 'Moves it in Jira',
         icon: 'send',
       };
     case 'close-wont-do':

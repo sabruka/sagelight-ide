@@ -110,6 +110,19 @@ describe('ClaudeTicketMover', () => {
     expect(queries[0]?.prompt).toContain('This board may call that status "In QA" or "QA" or "Testing". First list');
   });
 
+  it("moving to Done gates on Done's names, and refuses the transition to any other status", async () => {
+    const { runner, queries, verdicts } = scriptedRun({ moved: true, status: 'Done', error: null, assigned: null }, [
+      move({ targetStatus: { name: 'In QA' } }),
+      move({ targetStatus: { name: 'Closed' } }),
+      move({ targetStatus: { name: 'Done' } }),
+    ]);
+
+    await new ClaudeTicketMover(deps(runner)).moveTicket(ticket, 'done', signal);
+
+    expect(verdicts).toEqual([false, true, false]);
+    expect(queries[0]?.prompt).toContain('to Done.');
+  });
+
   describe('Move to In QA and Assign', () => {
     const ana = { accountId: 'acct-ana', displayName: 'Ana Ortiz' };
     const toQa = (input: Record<string, unknown> = {}) => move({ targetStatus: { name: 'In QA' }, ...input });

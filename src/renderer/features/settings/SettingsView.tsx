@@ -104,7 +104,7 @@ const STATUS_ROLE: Record<IdeStatus, string> = {
   'to-do': 'Not started: no green dot, and sprint work under way ranks above it.',
   'in-progress': 'Started. Its + offers Move Ticket to In Review.',
   'in-review': 'Started. Merge PR leads once its PR is approved; its + offers Move to In QA.',
-  'in-qa': 'Started. Its primary action is QA; Move to In QA lands here.',
+  'in-qa': 'Started. Its primary action is QA; Move to In QA lands here. Its + offers Close Ticket as Done.',
   done: 'Finished: no dot, and its open windows show in Workspace Maintenance.',
   'wont-do': 'Finished, like Done.',
   icebox: 'Parked: the Jira scout leaves it out of Intake.',

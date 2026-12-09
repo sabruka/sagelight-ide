@@ -37,6 +37,15 @@ describe('movableTicket', () => {
     expect(movableTicket(at('Code Review'), 'in-qa', translations)).toEqual(ticket);
   });
 
+  it('gives a ticket In QA to move to Done, and refuses one In Review', () => {
+    const ticket = { key: 'PLAT-482', site: 'acme.atlassian.net', title: at('x').title };
+    expect(movableTicket(at('In QA'), 'done', translations)).toEqual(ticket);
+    expect(movableTicket(at('QA'), 'done', translations)).toEqual(ticket);
+    expect(() => movableTicket(at('In Review'), 'done', translations)).toThrow(
+      'PLAT-482 is In Review, not In QA, so it cannot be moved to Done.',
+    );
+  });
+
   it('refuses a ticket in any other status, and anything that is not a Jira ticket', () => {
     expect(() => movableTicket(at('In Review'), 'in-review', translations)).toThrow(
       'PLAT-482 is In Review, not In Progress, so it cannot be moved to In Review.',

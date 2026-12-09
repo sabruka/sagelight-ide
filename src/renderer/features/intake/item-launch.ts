@@ -100,7 +100,7 @@ export type MoreAction =
   | { type: 'copy-review-request' }
   | { type: 'close' }
   | { type: 'close-wont-do' }
-  /** Move Ticket to In Review, or Move to In QA; `assign` asks who to hand it to first (Move to In QA and Assign). */
+  /** Move Ticket to In Review, Move to In QA, or Close Ticket as Done; `assign` asks who to hand it to first (Move to In QA and Assign). */
   | { type: 'move-ticket'; to: MoveTarget; assign?: true }
   | { type: 'remove' }
   /** Start or QA in a worker app other than the one Settings names. */
@@ -109,7 +109,7 @@ export type MoreAction =
 /**
  * The +'s actions: on a PR row, the repo's merge methods the primary doesn't use (none while GitHub would refuse), then
  * Copy Review Request Message on every PR, then Close on the owner's own PR; Move Ticket to In Review on a Jira ticket
- * In Progress or Move to In QA on one In Review (each read with the owner's status translations), and Close Ticket as Won't Do on every Jira ticket; Remove on an item the owner added (`addedAt`); last, when Start or QA leads, Start (or QA) with each worker
+ * In Progress Move to In QA on one In Review, or Close Ticket as Done on one In QA (each read with the owner's status translations), and Close Ticket as Won't Do on every Jira ticket; Remove on an item the owner added (`addedAt`); last, when Start or QA leads, Start (or QA) with each worker
  * app, for a launch in a different one than Settings names.
  */
 export function moreActions(item: IntakeItem, primary: PrimaryAction | null, addedAt: IsoDate | null): MoreAction[] {
