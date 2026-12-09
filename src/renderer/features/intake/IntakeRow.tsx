@@ -111,6 +111,8 @@ interface IntakeRowProps {
   nesting: Nesting | null;
   /** The owner is actively working on it (focus.ts `workingOn`): a green light left of the rank. */
   working: boolean;
+  /** The owner worked on it, but it is no longer theirs (focus.ts `steppedAway`): a yellow light in the same place. */
+  steppedAway: boolean;
   /** Merge, Mark Ready for Review, Resume, QA or Start; null when the row has none. */
   primary: PrimaryAction | null;
   actions: RowActions;
@@ -131,6 +133,7 @@ export function IntakeRow(props: IntakeRowProps) {
     outlineEdge,
     nesting,
     working,
+    steppedAway,
     primary,
     actions,
   } = props;
@@ -187,6 +190,14 @@ export function IntakeRow(props: IntakeRowProps) {
           aria-label="You're working on this"
           title="You're working on this"
           className="absolute top-3 left-1 size-2 rounded-full bg-good shadow-[0_0_6px_var(--color-good)]"
+        />
+      )}
+      {!working && steppedAway && (
+        <span
+          role="img"
+          aria-label="You worked on this; it's no longer yours"
+          title="You worked on this; it's no longer yours"
+          className="absolute top-3 left-1 size-2 rounded-full bg-warn shadow-[0_0_6px_var(--color-warn)]"
         />
       )}
 

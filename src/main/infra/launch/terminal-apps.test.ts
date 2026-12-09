@@ -7,6 +7,7 @@ import type { LaunchToken } from '@shared/domain';
 import {
   claudeTerminals,
   HerdrApp,
+  ITERM_CLOSE_SCRIPT,
   ITERM_FOCUS_SCRIPT,
   ITERM_SCRIPT,
   ITERM_SESSIONS_SCRIPT,
@@ -161,6 +162,32 @@ describe('HerdrApp', () => {
     expect(none.calls).toEqual([]);
   });
 
+  it('lists every Space as a window, Claude in it or not, and none when Herdr is closed', async () => {
+    const { run } = recorder({}, { 'herdr-app ls': herdrListing(['PLAT-482', 'claude-code'], ['QA PLAT-482', null]) });
+    expect(await new HerdrApp(run).listWindows()).toEqual([
+      { handle: '{"space":"sp0"}', title: 'PLAT-482' },
+      { handle: '{"space":"sp1"}', title: 'QA PLAT-482' },
+    ]);
+
+    const closed = recorder({ 'herdr-app ls': new Error('no window answered') });
+    expect(await new HerdrApp(closed.run).listWindows()).toEqual([]);
+  });
+
+  it('closes a Space without asking, from a window or a session handle, and never brings Herdr forward', async () => {
+    const { calls, run } = recorder();
+    await new HerdrApp(run, 'darwin').close('{"space":"sp0"}');
+    await new HerdrApp(run, 'darwin').close(JSON.stringify({ space: 'sp7', terminal: 't1h' }));
+
+    expect(calls).toEqual([
+      { file: 'herdr-app', args: ['do', 'space.close', '{"id":"sp0","confirmed":true}'] },
+      { file: 'herdr-app', args: ['do', 'space.close', '{"id":"sp7","confirmed":true}'] },
+    ]);
+    const failing = recorder({ 'herdr-app do space.close': new Error('no such space') });
+    await expect(new HerdrApp(failing.run).close('{"space":"sp0"}')).rejects.toThrow(
+      "Couldn't close the Herdr Space: no such space",
+    );
+  });
+
   it('focuses a session: shows its Space and agent, then brings Herdr forward', async () => {
     const { calls, run } = recorder({ 'herdr-app do agent.focus': new Error('no such agent') });
     await new HerdrApp(run, 'darwin').focus(JSON.stringify({ space: 'sp7', terminal: 't1h' }));
@@ -247,6 +274,25 @@ describe('ItermApp', () => {
     const closed = recorder();
     expect((await new ItermApp(closed.run, dir).findSessions([probe('a', 'PLAT-482', ['id-1'])])).size).toBe(0);
     expect(closed.calls.map((call) => call.file)).toEqual(['osascript']);
+  });
+
+  it('lists every session as a window, with no name, and none when iTerm is closed', async () => {
+    const { run } = recorder({}, { 'osascript -e': sessions });
+    expect(await new ItermApp(run, dir).listWindows()).toEqual([
+      { handle: 'id-1', title: null },
+      { handle: 'id-2', title: null },
+      { handle: 'id-3', title: null },
+    ]);
+    expect(await new ItermApp(recorder().run, dir).listWindows()).toEqual([]);
+  });
+
+  it('closes a session by its id, without activating iTerm, and says so when it has already closed', async () => {
+    const closed = recorder({}, { 'osascript -e': 'ok\n' });
+    await new ItermApp(closed.run, dir).close('id-1');
+    expect(closed.calls).toEqual([{ file: 'osascript', args: ['-e', ITERM_CLOSE_SCRIPT, 'id-1'] }]);
+    expect(ITERM_CLOSE_SCRIPT).not.toContain('activate');
+
+    await expect(new ItermApp(recorder().run, dir).close('id-1')).rejects.toThrow('That iTerm tab has already closed.');
   });
 
   it('focuses a session by its id, and says so when the tab has closed', async () => {

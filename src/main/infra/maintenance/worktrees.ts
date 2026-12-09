@@ -1,5 +1,5 @@
-// Finds the git worktrees Claude made in the owner's repos, and clears old ones. Claude's are told apart by where they
-// live and what their branch is called; a sibling folder like ~/git/web-feature with an ordinary branch is the owner's.
+// Finds the git worktrees in the owner's repos worth clearing, and clears old ones: the ones Claude made, told apart by
+// where they live and what their branch is called, and every linked worktree under ~/git, such as ~/git/web-GG-12.
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -38,8 +38,12 @@ export function parseWorktreeList(porcelain: string): WorktreeEntry[] {
 const CLAUDE_PATHS = [/\/\.claude\/worktrees\//, /\/\.worktrees\//, /^(\/private)?\/tmp\/claude-/];
 const CLAUDE_BRANCHES = [/^worktree-agent-/, /^claude\//];
 
-/** True for a worktree Claude made: under `.claude/worktrees`, `.worktrees`, Claude's temp or `~/.claude`, or on its branch names. */
-export function isClaudeWorktree({ path, branch }: Pick<WorktreeEntry, 'path' | 'branch'>, home: string): boolean {
+/**
+ * True for a linked worktree under `~/git`, and for one Claude made: under `.claude/worktrees`, `.worktrees`, Claude's
+ * temp or `~/.claude`, or on its branch names.
+ */
+export function isListedWorktree({ path, branch }: Pick<WorktreeEntry, 'path' | 'branch'>, home: string): boolean {
+  if (path.startsWith(`${home}/git/`)) return true;
   if (CLAUDE_PATHS.some((pattern) => pattern.test(path)) || path.startsWith(`${home}/.claude/`)) return true;
   return branch !== null && CLAUDE_BRANCHES.some((pattern) => pattern.test(branch));
 }
@@ -109,7 +113,7 @@ export class WorktreeJanitor {
           timeoutMs: GIT_TIMEOUT_MS,
         });
         return parseWorktreeList(stdout)
-          .filter((entry) => isClaudeWorktree(entry, home))
+          .filter((entry) => isListedWorktree(entry, home))
           .map((entry) => ({ ...entry, repo: repo.folder }));
       } catch {
         return [];
@@ -131,7 +135,7 @@ export class WorktreeJanitor {
     return { worktrees, totalBytes: worktrees.reduce((sum, tree) => sum + (tree.sizeBytes ?? 0), 0) };
   }
 
-  /** Removes Claude's worktrees not used for `days` days. Never forced: git keeps one with changes, and says why. */
+  /** Removes the listed worktrees not used for `days` days. Never forced: git keeps one with changes, and says why. */
   async clear(days: number): Promise<ClearResult> {
     const cutoff = this.deps.now().getTime() - days * DAY_MS;
     const old = (await this.list()).worktrees.filter((tree) => Date.parse(tree.lastUsed) < cutoff);

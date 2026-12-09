@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Exec } from '../github/exec';
 import { ExecError } from '../github/exec';
-import { isClaudeWorktree, parseWorktreeList, WorktreeJanitor, type WorktreeFs } from './worktrees';
+import { isListedWorktree, parseWorktreeList, WorktreeJanitor, type WorktreeFs } from './worktrees';
 
 const HOME = '/Users/me';
 const NOW = new Date('2026-12-08T12:00:00Z');
@@ -21,9 +21,13 @@ const porcelain = [
   'detached',
   'prunable gitdir file points to non-existent location',
   '',
-  'worktree /Users/me/git/web-feature',
+  'worktree /Users/me/src/web-feature',
   'HEAD ddd',
   'branch refs/heads/feature',
+  '',
+  'worktree /Users/me/git/web-GG-12',
+  'HEAD eee',
+  'branch refs/heads/bugfix/GG-12_Login',
   '',
 ].join('\n');
 
@@ -32,12 +36,13 @@ describe('parseWorktreeList', () => {
     expect(parseWorktreeList(porcelain)).toEqual([
       { path: '/Users/me/git/web/.claude/worktrees/agent-1', branch: 'worktree-agent-1', prunable: false },
       { path: '/private/tmp/claude-502/s/1/scratchpad/wt', branch: null, prunable: true },
-      { path: '/Users/me/git/web-feature', branch: 'feature', prunable: false },
+      { path: '/Users/me/src/web-feature', branch: 'feature', prunable: false },
+      { path: '/Users/me/git/web-GG-12', branch: 'bugfix/GG-12_Login', prunable: false },
     ]);
   });
 });
 
-describe('isClaudeWorktree', () => {
+describe('isListedWorktree', () => {
   it.each([
     ['/Users/me/git/web/.claude/worktrees/agent-1', 'x', true],
     ['/Users/me/git/web/.worktrees/GG-674', 'x', true],
@@ -46,10 +51,13 @@ describe('isClaudeWorktree', () => {
     ['/Users/me/.claude/jobs/d81/tmp/pt_1', null, true],
     ['/Users/me/git/web-feature', 'worktree-agent-abc', true],
     ['/Users/me/git/web-feature', 'claude/fix-login', true],
-    ['/Users/me/git/web-feature', 'feature', false],
-    ['/Users/me/git/app-teacher-next-sc-past-winner', null, false],
+    ['/Users/me/git/web-feature', 'feature', true],
+    ['/Users/me/git/app-teacher-next-sc-past-winner', null, true],
+    ['/Users/me/git_personal/web-feature', 'feature', false],
+    ['/Users/me/src/web-feature', 'feature', false],
+    ['/Volumes/work/git/web-feature', 'feature', false],
   ])('%s on %s → %s', (path, branch, expected) => {
-    expect(isClaudeWorktree({ path, branch }, HOME)).toBe(expected);
+    expect(isListedWorktree({ path, branch }, HOME)).toBe(expected);
   });
 });
 
@@ -86,7 +94,7 @@ const janitor = (exec: Exec, ages: Record<string, number>) =>
   });
 
 describe('WorktreeJanitor', () => {
-  it("lists only Claude's worktrees, with when each was last used and its size, and the total", async () => {
+  it("lists Claude's worktrees and those under ~/git, with when each was last used and its size, and the total", async () => {
     const { exec } = fakeExec(new Set());
     const report = await janitor(exec, { '/Users/me/git/web/.claude/worktrees/agent-1': 3 }).list();
 
@@ -107,8 +115,16 @@ describe('WorktreeJanitor', () => {
         sizeBytes: 0,
         prunable: true,
       },
+      {
+        repo: '/Users/me/git/web',
+        path: '/Users/me/git/web-GG-12',
+        branch: 'bugfix/GG-12_Login',
+        lastUsed: NOW.toISOString(),
+        sizeBytes: 2048 * 1024,
+        prunable: false,
+      },
     ]);
-    expect(report.totalBytes).toBe(2048 * 1024);
+    expect(report.totalBytes).toBe(2 * 2048 * 1024);
   });
 
   it('lists a worktree once when a repo folder holds both the main checkout and one of its worktrees', async () => {
@@ -117,7 +133,7 @@ describe('WorktreeJanitor', () => {
       exec,
       repos: () => [
         { folder: '/Users/me/git/web', name: 'web', origin: 'acme/web' },
-        { folder: '/Users/me/git/web-feature', name: 'web-feature', origin: 'acme/web' },
+        { folder: '/Users/me/git/web-GG-12', name: 'web-GG-12', origin: 'acme/web' },
       ],
       fs: fs({}),
       home: HOME,
@@ -127,6 +143,7 @@ describe('WorktreeJanitor', () => {
     expect((await both.list()).worktrees.map((tree) => tree.path)).toEqual([
       '/Users/me/git/web/.claude/worktrees/agent-1',
       '/private/tmp/claude-502/s/1/scratchpad/wt',
+      '/Users/me/git/web-GG-12',
     ]);
   });
 

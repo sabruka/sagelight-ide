@@ -30,6 +30,7 @@ import {
   showsGroupHeaders,
   slackHidden,
   workingOn,
+  steppedAway,
   finishWhatYouStarted,
   type ShownGroup,
   type SlackView,
@@ -461,6 +462,7 @@ function Intake({ snapshot, focus, collapsed, slack, navigate }: IntakeProps) {
                       outlineEdge={setEdge(group.entries, index, sets)}
                       nesting={nesting.get(id) ?? null}
                       working={working(entry)}
+                      steppedAway={steppedAway(entry, sessions)}
                       primary={primaryOf(entry)}
                       actions={actions}
                     />

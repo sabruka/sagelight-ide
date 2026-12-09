@@ -416,6 +416,8 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
       clearTempFiles: () => reply({ removed: [], skipped: [], freedBytes: 0 }),
       docker: () => reply({ available: false, reason: 'Docker is not running (fake).' }),
       pruneDockerImages: () => reply({ reclaimed: '0B' }),
+      finishedWindows: () => reply([]),
+      closeWindows: () => reply({ closed: [], failed: [] }),
     },
     // The browser fake has no terminals; the Workspace shows empty.
     workspace: {

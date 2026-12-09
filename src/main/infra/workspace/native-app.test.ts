@@ -11,6 +11,17 @@ function fakeWorkspace(known: string[]) {
     },
     has: (id) => known.includes(id),
     resume: (id) => calls.push(`resume ${id}`),
+    snapshot: () => ({
+      spaces: known.map((id) => ({
+        id,
+        name: `name of ${id}`,
+        folder: '/git/web',
+        agent: 'ended',
+        resumable: true,
+        tabs: [],
+      })),
+    }),
+    closeSpace: (id) => void calls.push(`close ${id}`),
   };
   return { workspace, calls };
 }
@@ -48,5 +59,15 @@ describe('NativeWorkspaceApp', () => {
     await new NativeWorkspaceApp(workspace, (id) => revealed.push(id)).focus('space-1');
     expect(calls).toEqual(['resume space-1']);
     expect(revealed).toEqual(['space-1']);
+  });
+
+  it('lists its Spaces as windows, and closes one it still has', async () => {
+    const { workspace, calls } = fakeWorkspace(['space-1']);
+    const app = new NativeWorkspaceApp(workspace, () => {});
+
+    expect(await app.listWindows()).toEqual([{ handle: 'space-1', title: 'name of space-1' }]);
+    await app.close('space-1');
+    await app.close('space-9');
+    expect(calls).toEqual(['close space-1']);
   });
 });

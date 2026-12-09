@@ -8,4 +8,6 @@ export const maintenance: MaintenanceApi = {
   clearTempFiles: (input) => ipcRenderer.invoke(IPC.maintenance.clearTempFiles, input),
   docker: () => ipcRenderer.invoke(IPC.maintenance.docker),
   pruneDockerImages: () => ipcRenderer.invoke(IPC.maintenance.pruneDockerImages),
+  finishedWindows: () => ipcRenderer.invoke(IPC.maintenance.finishedWindows),
+  closeWindows: (input) => ipcRenderer.invoke(IPC.maintenance.closeWindows, input),
 };

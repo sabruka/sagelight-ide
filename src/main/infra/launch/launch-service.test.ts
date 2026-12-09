@@ -17,7 +17,13 @@ import type { LaunchAdvice, LaunchAdviceRequest, LaunchAdvisor, LocalRepo } from
 import { InMemorySettingsStore } from '../settings/in-memory-settings-store';
 import type { LaunchRecord, LaunchRecords } from './launch-records';
 import { LaunchService, type LaunchServiceDeps } from './launch-service';
-import type { SessionProbe, TerminalAppLauncher, TerminalLaunch } from './terminal-apps';
+import {
+  shortTitle,
+  type OpenWindowHandle,
+  type SessionProbe,
+  type TerminalAppLauncher,
+  type TerminalLaunch,
+} from './terminal-apps';
 
 let home: string;
 let web: string;
@@ -74,6 +80,9 @@ function fakeApp(name: string, opened: Array<{ app: string; launch: TerminalLaun
     openHandles: new Set<string>(),
     probes: [] as SessionProbe[][],
     focused: [] as string[],
+    windows: [] as OpenWindowHandle[],
+    listed: 0,
+    closed: [] as string[],
   };
   const app: TerminalAppLauncher = {
     open: async (launch) => {
@@ -91,6 +100,11 @@ function fakeApp(name: string, opened: Array<{ app: string; launch: TerminalLaun
       return found;
     },
     focus: async (focused) => void state.focused.push(focused),
+    listWindows: async () => {
+      state.listed += 1;
+      return state.windows;
+    },
+    close: async (handle) => void state.closed.push(handle),
   };
   return { app, state };
 }
@@ -113,6 +127,7 @@ function setup(advise: Advise, settings: SettingsPatch = {}, overrides: Partial<
   const opened: Array<{ app: string; launch: TerminalLaunch }> = [];
   const herdr = fakeApp('herdr', opened);
   const iterm = fakeApp('iterm', opened, 'iterm-session-1');
+  const native = fakeApp('native', [], 'space-1');
   const records = memoryRecords();
   const picks: Array<{ title: string; startAt: string | null }> = [];
   let tokens = 0;
@@ -127,7 +142,7 @@ function setup(advise: Advise, settings: SettingsPatch = {}, overrides: Partial<
     settings: store,
     advisor,
     repos: () => repos,
-    apps: { herdr: herdr.app, iterm: iterm.app, native: fakeApp('native', []).app },
+    apps: { herdr: herdr.app, iterm: iterm.app, native: native.app },
     pickFolder: async (title, startAt) => {
       picks.push({ title, startAt });
       return api;
@@ -139,10 +154,73 @@ function setup(advise: Advise, settings: SettingsPatch = {}, overrides: Partial<
     home,
     ...overrides,
   });
-  return { service, store, requests, opened, picks, records, herdr: herdr.state, iterm: iterm.state };
+  return {
+    service,
+    store,
+    requests,
+    opened,
+    picks,
+    records,
+    herdr: herdr.state,
+    iterm: iterm.state,
+    native: native.state,
+  };
 }
 
 const pickWeb: Advise = async () => ({ folders: [web], why: 'The ticket names the web portal.', prompt: null });
+
+describe('LaunchService.openWindows', () => {
+  it('finds windows by the handle a launch recorded, else by the name Start or QA gives them', async () => {
+    const { service, records, herdr, native, iterm } = setup(pickWeb);
+    records.add({ itemId: message.id, purpose: 'pick-up', app: 'native', handle: 'space-7' });
+    native.windows = [
+      { handle: 'space-7', title: 'renamed by the owner' },
+      { handle: 'space-8', title: 'scratch' },
+    ];
+    herdr.windows = [
+      { handle: '{"space":"a"}', title: 'QA PLAT-482' },
+      { handle: '{"space":"b"}', title: 'PLAT-999' },
+      { handle: '{"space":"c"}', title: 'sagelight-ide' },
+      { handle: '{"space":"d"}', title: shortTitle(message.title) },
+    ];
+
+    expect(await service.openWindows()).toEqual([
+      { app: 'herdr', handle: '{"space":"a"}', title: 'QA PLAT-482', itemId: ticket.id, purpose: 'qa' },
+      { app: 'herdr', handle: '{"space":"b"}', title: 'PLAT-999', itemId: 'jira:PLAT-999', purpose: 'pick-up' },
+      {
+        app: 'herdr',
+        handle: '{"space":"d"}',
+        title: shortTitle(message.title),
+        itemId: message.id,
+        purpose: 'pick-up',
+      },
+      { app: 'native', handle: 'space-7', title: 'renamed by the owner', itemId: message.id, purpose: 'pick-up' },
+    ]);
+    // Start never opened an iTerm tab, so iTerm is not asked.
+    expect(iterm.listed).toBe(0);
+  });
+
+  it('asks iTerm once Start opened a tab there, naming the tab for its item', async () => {
+    const { service, records, iterm } = setup(pickWeb);
+    records.add({ itemId: ticket.id, purpose: 'qa', app: 'iterm', handle: 'iterm-9' });
+    iterm.windows = [
+      { handle: 'iterm-9', title: null },
+      { handle: 'iterm-10', title: null },
+    ];
+
+    expect(await service.openWindows()).toEqual([
+      { app: 'iterm', handle: 'iterm-9', title: 'QA PLAT-482', itemId: ticket.id, purpose: 'qa' },
+    ]);
+  });
+
+  it('closes a window through its app', async () => {
+    const { service, herdr } = setup(pickWeb);
+
+    await service.closeWindow('herdr', '{"space":"a"}');
+
+    expect(herdr.closed).toEqual(['{"space":"a"}']);
+  });
+});
 
 describe('LaunchService.plan', () => {
   it('asks Claude for the repo of a Jira ticket, with no prompt, and plans the owner skill on the key', async () => {
@@ -567,6 +645,8 @@ describe('LaunchService multi-repo', () => {
       },
       findSessions: async () => new Map(),
       focus: async () => undefined,
+      listWindows: async () => [],
+      close: async () => undefined,
     };
     const { service } = multi({ apps: { herdr: closed, iterm: closed, native: closed } });
     const plan = await service.plan(spanning.id, 'pick-up');

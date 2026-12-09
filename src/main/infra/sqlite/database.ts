@@ -69,6 +69,12 @@ const MIGRATIONS: readonly string[] = [
     at TEXT NOT NULL
   );
   `,
+  `
+  CREATE TABLE worked_on (
+    item_id TEXT PRIMARY KEY,
+    since TEXT NOT NULL
+  );
+  `,
 ];
 
 /** Opens (creating if needed) the app database and brings its schema up to date. Safe to call on every start. */

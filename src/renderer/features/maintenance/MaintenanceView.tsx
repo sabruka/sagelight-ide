@@ -1,11 +1,12 @@
 import { useCallback, useState, type ReactNode } from 'react';
-import type { ClearResult, DockerReport, IsoDate } from '@shared/domain';
+import type { ClearResult, CloseWindowsResult, DockerReport, FinishedWindow, IsoDate } from '@shared/domain';
 import { sagelight } from '../../api';
 import { Button } from '../../ui/Button';
 import { InlineError } from '../../ui/InlineError';
 import { PageHeader } from '../../ui/PageHeader';
 import { errorMessage, useRemote } from '../../ui/remote';
 import { formatRelative } from '../../ui/time';
+import { TERMINAL_APP_LABEL } from '../intake/item-launch';
 import { Section } from '../settings/fields';
 import { clearSummary, confirmClear, formatBytes, type Noun } from './format';
 
@@ -20,7 +21,10 @@ const DEFAULT_DAYS = 7;
 const WORKTREE: Noun = { one: 'worktree', many: 'worktrees' };
 const ENTRY: Noun = { one: 'entry', many: 'entries' };
 
-/** Claude's leftovers on this machine: worktrees, temp files and Docker images, each with a way to clear the old ones. */
+/**
+ * Leftovers on this machine: tabs and Spaces open on finished work, worktrees, Claude's temp files and Docker images,
+ * each with a way to clear them.
+ */
 export function MaintenanceView() {
   const [generation, setGeneration] = useState(0);
   return (
@@ -32,6 +36,7 @@ export function MaintenanceView() {
       </PageHeader>
       <div className="min-h-0 flex-1 overflow-auto">
         <div key={generation} className="mx-auto grid max-w-4xl gap-6 px-6 py-5">
+          <FinishedWindowsSection />
           <WorktreesSection />
           <TempSection />
           <DockerSection />
@@ -170,6 +175,132 @@ function ClearControl({ noun, what, lastUsed, clear, cleared }: ClearControlProp
   );
 }
 
+const loadWindows = () => sagelight.maintenance.finishedWindows();
+
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+
+/** "Closed 2 windows." plus any that would not close, and why. */
+function closeSummary({ closed, failed }: CloseWindowsResult): string {
+  const done = closed.length === 0 ? 'Closed nothing.' : `Closed ${plural(closed.length, 'window', 'windows')}.`;
+  return [done, ...failed.map(({ title, reason }) => `${title} stayed open: ${reason}`)].join(' ');
+}
+
+/** Tabs and Spaces open on finished work: each with Close, and Close all behind a confirm. */
+function FinishedWindowsSection() {
+  const fold = useFold();
+  const { state, reload, retry } = useRemote(loadWindows);
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const windows: readonly FinishedWindow[] = state.status === 'ready' ? state.value : [];
+
+  const close = async (ids: readonly string[], key: string) => {
+    setBusy(key);
+    setError(null);
+    setStatus(null);
+    try {
+      setStatus(closeSummary(await sagelight.maintenance.closeWindows({ ids })));
+      setConfirming(false);
+      reload();
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <Section
+      title="Finished work still open"
+      collapsible={fold}
+      actions={
+        state.status === 'ready' && (
+          <span className="text-micro text-fg-muted tabular-nums">{plural(windows.length, 'window', 'windows')}</span>
+        )
+      }
+    >
+      <p className="pt-2.5 text-micro text-fg-faint">
+        Tabs and Spaces in Workspace, Herdr or iTerm on a ticket that is done, an item you parked, or one Intake no
+        longer has. Closing one ends what runs in it.
+      </p>
+      {state.status === 'loading' && <p className="py-2.5 text-meta text-fg-faint">Looking for open windows…</p>}
+      {state.status === 'error' && (
+        <InlineError title="Couldn't list open windows" message={state.message} onRetry={retry} />
+      )}
+      {state.status === 'ready' && (
+        <>
+          {windows.length === 0 ? (
+            <p className="py-2.5 text-meta text-fg-faint">Nothing finished is open.</p>
+          ) : (
+            <ul aria-label="Finished windows" className="divide-y divide-line-soft">
+              {windows.map((window) => (
+                <li key={window.id} aria-label={window.title} className="flex items-center gap-4 py-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate font-mono text-meta text-fg-strong">{window.title}</div>
+                    <div className="truncate text-micro text-fg-faint">
+                      {[window.itemTitle, window.reason, TERMINAL_APP_LABEL[window.app]].filter(Boolean).join(' · ')}
+                    </div>
+                  </div>
+                  <Button
+                    icon={busy === window.id ? 'refresh' : 'x'}
+                    spinning={busy === window.id}
+                    disabled={busy !== null}
+                    aria-label={`Close ${window.title}`}
+                    onClick={() => void close([window.id], window.id)}
+                  >
+                    Close
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {windows.length > 0 && (
+            <div className="grid gap-2 border-t border-line-soft py-2.5">
+              {confirming ? (
+                <div role="group" aria-label="Confirm close all" className="flex items-center gap-2">
+                  <span className="text-meta text-fg-strong">
+                    {`Close ${plural(windows.length, 'window', 'windows')} and end what runs in them?`}
+                  </span>
+                  <Button
+                    variant="danger"
+                    icon={busy === 'all' ? 'refresh' : 'check'}
+                    spinning={busy === 'all'}
+                    disabled={busy !== null}
+                    onClick={() =>
+                      void close(
+                        windows.map((window) => window.id),
+                        'all',
+                      )
+                    }
+                  >
+                    {busy === 'all' ? 'Closing…' : 'Close'}
+                  </Button>
+                  <Button disabled={busy !== null} onClick={() => setConfirming(false)}>
+                    Cancel
+                  </Button>
+                </div>
+              ) : (
+                <div>
+                  <Button variant="danger" icon="x" disabled={busy !== null} onClick={() => setConfirming(true)}>
+                    {`Close all ${windows.length}`}
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+          {status && (
+            <p role="status" className="py-1 text-micro text-accent-300">
+              {status}
+            </p>
+          )}
+          {error && <InlineError title="That didn't work" message={error} onDismiss={() => setError(null)} />}
+        </>
+      )}
+    </Section>
+  );
+}
+
 const loadWorktrees = () => sagelight.maintenance.worktrees();
 const loadTemp = () => sagelight.maintenance.tempFiles();
 const loadDocker = () => sagelight.maintenance.docker();
@@ -181,7 +312,7 @@ function WorktreesSection() {
   const report = state.status === 'ready' ? state.value : null;
   return (
     <Section
-      title="Claude worktrees"
+      title="Worktrees"
       collapsible={fold}
       actions={
         report && (
@@ -192,9 +323,9 @@ function WorktreesSection() {
       }
     >
       <p className="pt-2.5 text-micro text-fg-faint">
-        Worktrees Claude made in your repo folders: under .claude/worktrees, .worktrees or Claude’s temp folder, or on a
-        worktree-agent- or claude/ branch. Clearing runs git worktree remove: git keeps any with changes, and every
-        branch stays.
+        Linked worktrees under ~/git, and the ones Claude made in your repo folders: under .claude/worktrees, .worktrees
+        or Claude’s temp folder, or on a worktree-agent- or claude/ branch. Clearing runs git worktree remove: git keeps
+        any with changes, and every branch stays.
       </p>
       {state.status === 'loading' && <p className="py-2.5 text-meta text-fg-faint">Measuring worktrees…</p>}
       {state.status === 'error' && (
@@ -203,7 +334,7 @@ function WorktreesSection() {
       {report && (
         <>
           <Rows
-            empty="No Claude worktrees."
+            empty="No worktrees to clear."
             rows={report.worktrees.map((tree) => ({
               key: tree.path,
               lastUsed: tree.lastUsed,

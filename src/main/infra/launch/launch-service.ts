@@ -28,7 +28,7 @@ import {
   type ProjectFs,
 } from './project-folders';
 import { expandHome, tildify } from './repos';
-import type { SessionProbe, TerminalAppLauncher } from './terminal-apps';
+import { shortTitle, type SessionProbe, type TerminalAppLauncher } from './terminal-apps';
 
 /** Start covers Jira tickets (the owner's skill) and Slack messages (Claude's prompt); QA covers Jira. */
 export function offersLaunch(item: Pick<IntakeItem, 'kind'>, purpose: LaunchPurpose): boolean {
@@ -84,6 +84,23 @@ export function launchTitle(item: IntakeItem, purpose: LaunchPurpose): string {
 }
 
 const probeKey = (itemId: ItemId, purpose: LaunchPurpose): string => `${purpose} ${itemId}`;
+
+/** A tab or Space open in a worker app on a work item: one Start or QA opened, or one named for a ticket as they are. */
+export interface OpenWindow {
+  app: TerminalApp;
+  /** What the app's `close` takes. */
+  handle: string;
+  title: string;
+  itemId: ItemId;
+  purpose: LaunchPurpose;
+}
+
+/** A Space named as Start or QA names one for a ticket, `PLAT-482` or `QA PLAT-482`, Intake having it or not. */
+function ticketWindow(title: string): { itemId: ItemId; purpose: LaunchPurpose } | null {
+  const qa = title.startsWith('QA ');
+  const key = qa ? title.slice(3) : title;
+  return JIRA_KEY.test(key) ? { itemId: `jira:${key}` as ItemId, purpose: qa ? 'qa' : 'pick-up' } : null;
+}
 
 export class LaunchService {
   private readonly pending = new Map<LaunchToken, Pending>();
@@ -221,6 +238,40 @@ export class LaunchService {
       return { app, title: probe.title };
     }
     throw new Error(`The Claude session for ${launchTitle(item, purpose)} has closed. Press Start again.`);
+  }
+
+  /**
+   * Every tab or Space open on a work item, Claude still running in it or not: found by the handle a launch recorded,
+   * else by its name. iTerm is asked only when Start opened a tab there, so macOS never asks about it for nothing.
+   */
+  async openWindows(): Promise<OpenWindow[]> {
+    const records = this.deps.records.all();
+    const items = new Map(this.deps.allItems().map((item) => [item.id, item]));
+    const named = new Map<string, { itemId: ItemId; purpose: LaunchPurpose }>();
+    for (const item of items.values()) {
+      for (const purpose of LAUNCH_PURPOSES.filter((p) => offersLaunch(item, p))) {
+        named.set(shortTitle(launchTitle(item, purpose)), { itemId: item.id, purpose });
+      }
+    }
+    const windows: OpenWindow[] = [];
+    for (const app of TERMINAL_APPS) {
+      const recorded = records.filter((record) => record.app === app && record.handle !== null);
+      if (app === 'iterm' && recorded.length === 0) continue;
+      for (const { handle, title } of await this.deps.apps[app].listWindows()) {
+        const record = recorded.findLast((candidate) => candidate.handle === handle);
+        const match = record ?? (title === null ? null : (named.get(title) ?? ticketWindow(title)));
+        if (!match) continue;
+        const item = items.get(match.itemId);
+        const shown = title ?? (item ? launchTitle(item, match.purpose) : match.itemId.replace(/^[a-z-]+:/, ''));
+        windows.push({ app, handle, title: shown, itemId: match.itemId, purpose: match.purpose });
+      }
+    }
+    return windows;
+  }
+
+  /** Closes a tab or Space `openWindows` found. */
+  closeWindow(app: TerminalApp, handle: string): Promise<void> {
+    return this.deps.apps[app].close(handle);
   }
 
   private launchedIn(app: TerminalApp, item: IntakeItem, purpose: LaunchPurpose): boolean {
