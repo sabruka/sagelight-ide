@@ -317,12 +317,12 @@ describe('workingOn', () => {
     expect(workingOn(testEntry('jira', 'PLAT-1', { metadata: { status: 'In Progress' } }), {})).toBe(true);
   });
 
-  it('leaves dark a started ticket someone else holds', () => {
+  it('leaves dark a started ticket someone else holds, even with a Claude session open on it', () => {
     const bens = testEntry('jira', 'PLAT-9', {
       metadata: { status: 'In QA', assignment: 'assigned', assignedTo: 'Ben' },
     });
     expect(workingOn(bens, {})).toBe(false);
-    expect(workingOn(bens, { [bens.item.id]: ['qa'] })).toBe(true);
+    expect(workingOn(bens, { [bens.item.id]: ['qa'] })).toBe(false);
   });
 
   it('lights PRs you wrote or are asked to review', () => {
@@ -356,9 +356,14 @@ describe('steppedAway', () => {
     expect(steppedAway(worked({ status: 'Backlog', assignment: 'assigned' }), {})).toBe(false);
   });
 
-  it('gives way to green while a Claude session is open on it', () => {
+  it('stays yellow while a Claude session is open on a ticket someone else holds', () => {
     const entry = worked({ status: 'In QA', assignment: 'assigned', assignedTo: 'Ben' });
-    expect(steppedAway(entry, { [entry.item.id]: ['qa'] })).toBe(false);
+    expect(steppedAway(entry, { [entry.item.id]: ['qa'] })).toBe(true);
+  });
+
+  it('gives way to green while a Claude session is open on a ticket nobody holds', () => {
+    const entry = worked({ status: 'Backlog', assignment: 'unassigned' });
+    expect(steppedAway(entry, { [entry.item.id]: ['pick-up'] })).toBe(false);
   });
 });
 
