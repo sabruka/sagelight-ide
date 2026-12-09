@@ -102,16 +102,20 @@ export type MoreAction =
   | { type: 'copy-review-request' }
   | { type: 'close' }
   | { type: 'close-wont-do' }
+  | { type: 'move-to-in-review' }
   | { type: 'remove' }
   /** Start or QA in a worker app other than the one Settings names. */
   | { type: 'launch-with'; purpose: LaunchPurpose; app: TerminalApp };
 
 /**
  * The +'s actions: on a PR row, the repo's merge methods the primary doesn't use (none while GitHub would refuse), then
- * Copy Review Request Message on every PR, then Close on the owner's own PR; Close Ticket as Won't Do on every Jira
- * ticket; Remove on an item the owner added (`addedAt`); last, when Start or QA leads, Start (or QA) with each worker
+ * Copy Review Request Message on every PR, then Close on the owner's own PR; Move Ticket to In Review on a Jira ticket
+ * In Progress, and Close Ticket as Won't Do on every Jira ticket; Remove on an item the owner added (`addedAt`); last, when Start or QA leads, Start (or QA) with each worker
  * app, for a launch in a different one than Settings names.
  */
+const inProgress = ({ metadata }: IntakeItem): boolean =>
+  typeof metadata.status === 'string' && metadata.status.trim().toLowerCase() === 'in progress';
+
 export function moreActions(item: IntakeItem, primary: PrimaryAction | null, addedAt: IsoDate | null): MoreAction[] {
   const actions: MoreAction[] = [];
   if (item.kind === 'github-pr') {
@@ -122,6 +126,7 @@ export function moreActions(item: IntakeItem, primary: PrimaryAction | null, add
     actions.push({ type: 'copy-review-request' });
     if (offersClose(item)) actions.push({ type: 'close' });
   }
+  if (item.kind === 'jira' && inProgress(item)) actions.push({ type: 'move-to-in-review' });
   if (item.kind === 'jira') actions.push({ type: 'close-wont-do' });
   if (addedAt !== null) actions.push({ type: 'remove' });
   if (primary?.kind === 'launch') {

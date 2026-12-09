@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeItem } from './testing/items';
-import { closableTicket } from './tickets';
+import { closableTicket, movableToInReview } from './tickets';
 
 describe('closableTicket', () => {
   it('gives the key and the Jira site of a ticket', () => {
@@ -21,5 +21,22 @@ describe('closableTicket', () => {
 
     expect(() => closableTicket(odd)).toThrow('not a Jira key');
     expect(() => closableTicket(offSite)).toThrow('not a Jira link');
+  });
+});
+
+describe('movableToInReview', () => {
+  const url = 'https://acme.atlassian.net/browse/PLAT-482';
+
+  it('gives a ticket that is In Progress', () => {
+    const item = makeItem('jira', 'PLAT-482', { url, metadata: { status: 'In Progress' } });
+    expect(movableToInReview(item)).toEqual({ key: 'PLAT-482', site: 'acme.atlassian.net', title: item.title });
+  });
+
+  it('refuses a ticket in any other status, and anything that is not a Jira ticket', () => {
+    const inReview = makeItem('jira', 'PLAT-482', { url, metadata: { status: 'In Review' } });
+    expect(() => movableToInReview(inReview)).toThrow('PLAT-482 is In Review, not In Progress');
+    expect(() => movableToInReview(makeItem('github-pr', 'acme/web#7'))).toThrow(
+      'acme/web#7 is not a Jira ticket, so it cannot be moved to In Review.',
+    );
   });
 });

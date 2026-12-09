@@ -32,6 +32,7 @@ describe('FsAgentCatalog', () => {
       ['review-request-scout.md', true, join(bundledDir, 'review-request-scout.md')],
       ['slack-scout.md', true, join(bundledDir, 'slack-scout.md')],
       ['ticket-closer.md', true, join(bundledDir, 'ticket-closer.md')],
+      ['ticket-mover.md', true, join(bundledDir, 'ticket-mover.md')],
     ]);
     expect(catalog.core('prioritizer').description).toBe(
       "Ranks the owner's Jira, Slack, GitHub and on-call alert items into one prioritized list.",

@@ -9,4 +9,8 @@ export class RecordingTicketActions implements TicketActions {
   async closeWontDo({ key, site }: Ticket, comment: string, _signal?: AbortSignal): Promise<void> {
     appendFileSync(this.path, `${JSON.stringify({ type: 'closeWontDo', key, site, comment })}\n`);
   }
+
+  async moveToInReview({ key, site }: Ticket, _signal?: AbortSignal): Promise<void> {
+    appendFileSync(this.path, `${JSON.stringify({ type: 'moveToInReview', key, site })}\n`);
+  }
 }

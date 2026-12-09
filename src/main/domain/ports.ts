@@ -71,6 +71,8 @@ export interface ItemLookup {
 export interface TicketActions {
   /** Posts `comment` on the ticket, then moves it to Won't Do. Rejects with Jira's error. */
   closeWontDo(ticket: Ticket, comment: string, signal: AbortSignal): Promise<void>;
+  /** Moves the ticket to In Review, and nothing else. Rejects with Jira's error. */
+  moveToInReview(ticket: Ticket, signal: AbortSignal): Promise<void>;
 }
 
 // ---------- Pull requests ----------

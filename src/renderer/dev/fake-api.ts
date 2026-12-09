@@ -441,6 +441,12 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
           console.info('[fake api] would comment and close as Won’t Do', item.externalId, comment);
           removePr(itemId);
         }),
+      moveToInReview: ({ itemId }) =>
+        act(() => {
+          const { item } = row(itemId);
+          if (item.kind !== 'jira') throw new Error(`${item.externalId} is not a Jira ticket.`);
+          console.info('[fake api] would move to In Review', item.externalId);
+        }),
     },
     pets: {
       list: () => reply({ folder: '~/Library/Application Support/Sagelight/pets', pets: [] }),

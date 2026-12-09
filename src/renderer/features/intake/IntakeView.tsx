@@ -323,6 +323,11 @@ function Intake({ snapshot, focus, collapsed, slack, navigate }: IntakeProps) {
         },
         neighbourOf(entry),
       ),
+    moveToInReview: (entry) =>
+      void run(entry, async () => {
+        await sagelight.tickets.moveToInReview({ itemId: entry.item.id });
+        return `Moved ${entry.item.externalId} to In Review.`;
+      }),
     launchWith: (entry, purpose, app) => void planLaunch(entry, purpose, app),
     copyReviewRequest: (entry, pr) =>
       void run(entry, async () => {
