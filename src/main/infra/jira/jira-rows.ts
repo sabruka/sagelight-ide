@@ -18,21 +18,22 @@ export interface RowContext {
 
 /** An API-read ticket as an Intake item, by the rules `ClaudeJiraSource` applies to the scout's answer. */
 export function apiItem(issue: ApiIssue, context: Pick<RowContext, 'ready' | 'summary'>): IntakeItem {
+  const assignment = context.ready && issue.assignee === null ? 'unassigned' : 'assigned';
   const fields: JiraIssue = {
     key: issue.key,
     siteUrl: issue.siteUrl,
     title: issue.title,
-    summary: context.summary ?? issue.excerpt ?? '',
+    summary: context.summary || issue.excerpt || '',
     status: issue.status,
     statusCategory: issue.statusCategory,
     priority: issue.priority,
     sprint: null,
     due: issue.due,
     updated: issue.updated,
-    assignment: context.ready && issue.assignee === null ? 'unassigned' : 'assigned',
+    assignment,
   };
-  // Sprint membership follows the owner's query: tickets they hold, and ready ones (found in the open sprint).
-  const inSprint = issue.heldByOwner || context.ready;
+  // Sprint membership follows the owner's query: tickets they hold, and ready ones still unassigned (found in the open sprint).
+  const inSprint = issue.heldByOwner || assignment === 'unassigned';
   return jiraItem(fields, inSprint ? issue.activeSprint : null, {
     flagged: issue.flagged,
     merged: issue.merged,

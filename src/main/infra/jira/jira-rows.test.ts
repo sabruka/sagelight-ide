@@ -38,6 +38,7 @@ describe('apiItem', () => {
     expect(meta(apiItem({ ...base, ...owner }, row)).sprint).toBe('GG 42');
     expect(meta(apiItem(base, { ready: true, summary: null })).sprint).toBe('GG 42');
     expect(meta(apiItem({ ...base, ...owner, activeSprint: null }, row)).sprint).toBeNull();
+    expect(meta(apiItem({ ...base, ...other }, { ready: true, summary: null })).sprint).toBeNull();
   });
 
   it('assignedTo names someone else, null for the owner and for nobody', () => {
@@ -49,6 +50,7 @@ describe('apiItem', () => {
   it("keeps the row's summary; the excerpt only when the row has none, '' when neither", () => {
     expect(apiItem(base, { ready: false, summary: 'Claude wrote this' }).summary).toBe('Claude wrote this');
     expect(apiItem(base, row).summary).toBe('From the description');
+    expect(apiItem(base, { ready: false, summary: '' }).summary).toBe('From the description');
     expect(apiItem({ ...base, excerpt: null }, row).summary).toBe('');
   });
 
