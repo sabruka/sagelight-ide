@@ -175,7 +175,9 @@ describe('moreActions', () => {
       { type: 'move-ticket', to: 'in-qa', assign: true },
       { type: 'close-wont-do' },
     ]);
-    for (const status of ['To Do', 'In QA', 'Done']) {
+    const inQa = testItem('jira', 'PLAT-10', { status: 'In QA' });
+    expect(moreActions(inQa, null, null)).toEqual([{ type: 'move-ticket', to: 'done' }, { type: 'close-wont-do' }]);
+    for (const status of ['To Do', 'Done']) {
       const other = testItem('jira', 'PLAT-9', { status });
       expect(moreActions(other, null, null)).toEqual([{ type: 'close-wont-do' }]);
     }
