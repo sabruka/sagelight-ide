@@ -309,6 +309,9 @@ export interface JiraSettings {
 /** A Jira Cloud site origin, as `jira.site` is stored. */
 export const JIRA_SITE = /^https:\/\/[a-z0-9-]+\.atlassian\.net$/i;
 
+/** What Settings → Test connection reports. */
+export type JiraConnection = { ok: true; displayName: string } | { ok: false; message: string };
+
 // ---------- Pets ----------
 
 /** A VPet found as `<VPET>_<ACTION>_<FRAME>.png` files in the bundled pets or the owner's own pets folder. */
