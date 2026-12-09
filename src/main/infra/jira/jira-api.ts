@@ -107,6 +107,10 @@ const errorBodySchema = z.object({
   errors: z.record(z.string(), z.string()).optional(),
 });
 
+/** Only an answer that shows the site accepted (or judged) our credentials tells us the token is a site token. */
+const provesCredentials = (status: number): boolean =>
+  (status >= 200 && status < 300) || (status >= 400 && status < 500 && ![401, 403, 429].includes(status));
+
 const CATEGORIES = ['new', 'indeterminate', 'done'] as const;
 
 /** Replaces the token and its Basic encoding with a mask, so no message can carry a credential. */
@@ -292,7 +296,7 @@ export class JiraApi {
       } else {
         res = await send(`${creds.site}${path}`, true, method, body);
         if (res.status === 401 && state.kind === 'unknown') {
-          const cloudId = await this.tenantCloudId(creds.site, send);
+          const cloudId = await this.tenantCloudId(creds.site, send, signal);
           if (cloudId) {
             const retry = await send(`${GATEWAY}/${cloudId}${path}`, true, method, body);
             if (retry.status !== 401) {
@@ -301,7 +305,7 @@ export class JiraApi {
             }
             res = retry;
           }
-        } else if (res.status !== 401 && state.kind === 'unknown') {
+        } else if (state.kind === 'unknown' && provesCredentials(res.status)) {
           state.kind = 'site';
         }
       }
@@ -315,14 +319,15 @@ export class JiraApi {
   private async tenantCloudId(
     site: string,
     send: (url: string, withAuth: boolean, verb: string) => Promise<Response>,
+    signal: AbortSignal,
   ): Promise<string | null> {
     try {
       const res = await send(`${site}/_edge/tenant_info`, false, 'GET');
       if (!res.ok) return null;
       const parsed = tenantSchema.safeParse(await res.json());
       return parsed.success ? parsed.data.cloudId : null;
-    } catch (err) {
-      if (!(err instanceof JiraUnavailable) && !(err instanceof SyntaxError)) throw err;
+    } catch {
+      if (signal.aborted) throw signal.reason;
       return null;
     }
   }

@@ -155,6 +155,30 @@ describe('JiraApi', () => {
     expect((e2 as Error).message).not.toContain('tok');
   });
 
+  it('does not lock the token kind on a 503, so a later 401 still tries the gateway', async () => {
+    let siteCalls = 0;
+    const { api, calls } = setup((req) => {
+      if (req.url.endsWith('/_edge/tenant_info')) return json({ cloudId: 'c-1' });
+      if (req.url.startsWith('https://acme.atlassian.net/rest')) {
+        siteCalls++;
+        return json({}, siteCalls === 1 ? 503 : 401);
+      }
+      return json({ accountId: 'x', displayName: 'Owner' });
+    });
+    await expect(api.myself(sig())).rejects.toBeInstanceOf(JiraUnavailable);
+    await expect(api.myself(sig())).resolves.toMatchObject({ displayName: 'Owner' });
+    expect(calls.at(-1)?.url).toBe('https://api.atlassian.com/ex/jira/c-1/rest/api/3/myself');
+  });
+
+  it('keeps the 401 as JiraUnavailable when tenant_info is unparseable or its fetch throws', async () => {
+    const garbled = setup((req) =>
+      req.url.endsWith('/_edge/tenant_info') ? new Response('<html>', { status: 200 }) : json({}, 401),
+    );
+    await expect(garbled.api.myself(sig())).rejects.toBeInstanceOf(JiraUnavailable);
+    const broken = setup((req) => (req.url.endsWith('/_edge/tenant_info') ? new TypeError('reset') : json({}, 401)));
+    await expect(broken.api.myself(sig())).rejects.toBeInstanceOf(JiraUnavailable);
+  });
+
   it('is unavailable when not configured, without calling fetch', async () => {
     const { api, calls } = setup(() => json({}), { credentials: () => null });
     expect(api.configured()).toBe(false);
