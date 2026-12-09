@@ -1,4 +1,4 @@
-/** Remembers why the Jira API could not serve a read, so the chip can say Claude stood in. */
+/** Remembers why the Jira API could not serve a read or a write, so the chip can say Claude stood in. */
 export class JiraFallbacks {
   private logged = false;
   private reason: string | null = null;
