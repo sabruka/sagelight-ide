@@ -24,6 +24,7 @@ import type {
   TerminalApp,
   ResumeResult,
   SettingsPatch,
+  SourceId,
 } from './domain';
 
 export type Unsubscribe = () => void;
@@ -32,6 +33,8 @@ export interface IntakeApi {
   getSnapshot(): Promise<IntakeSnapshot>;
   /** Starts a refresh if none is running; resolves when it finishes. Progress arrives via onSnapshot. */
   refresh(): Promise<void>;
+  /** Refreshes one source on its own, without re-ranking; resolves when it finishes. */
+  refreshSource(sourceId: SourceId): Promise<void>;
   onSnapshot(listener: (snapshot: IntakeSnapshot) => void): Unsubscribe;
   /** Opens the item's URL in the default browser. */
   openExternal(itemId: ItemId): Promise<void>;
@@ -208,6 +211,7 @@ export const IPC = {
   intake: {
     getSnapshot: 'intake:getSnapshot',
     refresh: 'intake:refresh',
+    refreshSource: 'intake:refreshSource',
     snapshot: 'intake:snapshot', // main -> renderer event
     openExternal: 'intake:openExternal',
     removeAdded: 'intake:removeAdded',

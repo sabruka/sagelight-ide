@@ -182,6 +182,7 @@ export function compose(): Composition {
     intake: {
       snapshot: () => withRequests(intake.snapshot()),
       refresh: (kind) => intake.refresh(kind),
+      refreshSource: (sourceId) => intake.refreshSource(sourceId),
       get: (id) => intake.get(id),
       removeAdded: (id) => intake.removeAdded(id),
       setPinned: (id, pinned) => {

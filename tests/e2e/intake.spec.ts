@@ -142,3 +142,20 @@ test('a failed source explains why on hover', async () => {
   await chip.focus();
   await expect(card).toContainText(jira.message);
 });
+
+test('clicking a source refreshes that source alone, without re-ranking', async () => {
+  await page.evaluate(() => window.sagelight.intake.refresh());
+  const before = await snapshot();
+
+  await page.getByRole('list', { name: 'Sources' }).getByRole('button', { name: 'Refresh GitHub only' }).click();
+
+  await expect
+    .poll(async () => {
+      const now = await snapshot();
+      return !now.refreshing && JSON.stringify(now.sources.github) !== JSON.stringify(before.sources.github);
+    })
+    .toBe(true);
+  const after = await snapshot();
+  expect(after.sources.jira).toEqual(before.sources.jira);
+  expect(after.rankedBy).toBe(before.rankedBy);
+});

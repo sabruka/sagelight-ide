@@ -1,13 +1,13 @@
 import { ipcMain } from 'electron';
 import { z } from 'zod';
-import type { ItemId } from '@shared/domain';
+import { SOURCE_IDS, type ItemId } from '@shared/domain';
 import { IPC } from '@shared/ipc';
 import type { IntakeService } from '../domain/intake-service';
 import { itemIdSchema } from '../domain/schemas';
 import { desktop } from '../platform/desktop';
 
 export interface IntakeIpcDeps {
-  intake: Pick<IntakeService, 'snapshot' | 'refresh' | 'get' | 'removeAdded'> & {
+  intake: Pick<IntakeService, 'snapshot' | 'refresh' | 'refreshSource' | 'get' | 'removeAdded'> & {
     /** Saves the owner's pin or unpin and sends the snapshot out again. */
     setPinned(itemId: ItemId, pinned: boolean): void;
   };
@@ -18,6 +18,9 @@ const setPinnedSchema = z.object({ itemId: itemIdSchema, pinned: z.boolean() });
 export function registerIntakeIpc({ intake }: IntakeIpcDeps): void {
   ipcMain.handle(IPC.intake.getSnapshot, () => intake.snapshot());
   ipcMain.handle(IPC.intake.refresh, () => intake.refresh());
+  ipcMain.handle(IPC.intake.refreshSource, (_event, raw: unknown) =>
+    intake.refreshSource(z.enum(SOURCE_IDS).parse(raw)),
+  );
   ipcMain.handle(IPC.intake.openExternal, async (_event, rawItemId: unknown) => {
     const item = intake.get(itemIdSchema.parse(rawItemId));
     if (!item) throw new Error(`No Intake item ${String(rawItemId)}`);

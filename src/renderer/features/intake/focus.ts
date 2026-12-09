@@ -135,6 +135,21 @@ export function focusGroups(entries: readonly IntakeEntry[], selected: readonly 
   return groups;
 }
 
+/**
+ * The "finish what you started" rule: in each group, every row the owner is working on (the green dot, `workingOn`)
+ * comes before every row they are not. Each side keeps the group's order, so ranking, bumps and a focus's own order
+ * still decide within it.
+ */
+export function finishWhatYouStarted<G extends FocusGroup>(
+  groups: readonly G[],
+  working: (entry: IntakeEntry) => boolean,
+): G[] {
+  return groups.map((group) => ({
+    ...group,
+    entries: [...group.entries.filter(working), ...group.entries.filter((entry) => !working(entry))],
+  }));
+}
+
 /** Headers only help when something was pulled up; a lone "everything else" group needs none. */
 export const showsGroupHeaders = (groups: readonly FocusGroup[]): boolean => groups.some((g) => g.id !== 'rest');
 

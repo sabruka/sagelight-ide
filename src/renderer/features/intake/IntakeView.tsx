@@ -10,6 +10,7 @@ import {
   type TerminalApp,
   type LaunchResult,
   type ResumeResult,
+  type SourceId,
 } from '@shared/domain';
 import { sagelight } from '../../api';
 import type { ViewProps } from '../../shell/navigation';
@@ -29,6 +30,7 @@ import {
   showsGroupHeaders,
   slackHidden,
   workingOn,
+  finishWhatYouStarted,
   type ShownGroup,
   type SlackView,
 } from './focus';
@@ -130,8 +132,11 @@ function Intake({ snapshot, focus, collapsed, slack, navigate }: IntakeProps) {
   // Sets count only the rows the filters show; their keys count only for Jira projects Intake knows.
   const sets = relatedSets(visible, projectsOf(items));
   const nesting = nestingOf(visible, projectsOf(items));
-  // A set gathers under its highest member: one pinned member pulls the whole set up under Pinned.
-  const groups = shownGroups(gatherGroups(focusGroups(visible, focus.value), sets, nesting), collapsed.value);
+  // Green-dot rows lead each group; then a set gathers under its highest member, so one pinned or green member pulls
+  // the whole set up.
+  const working = (entry: IntakeEntry) => workingOn(entry, sessions);
+  const started = finishWhatYouStarted(focusGroups(visible, focus.value), working);
+  const groups = shownGroups(gatherGroups(started, sets, nesting), collapsed.value);
   const headers = showsGroupHeaders(groups);
   /** The order the list shows and j/k walk: the groups one after another, without the collapsed ones' rows. */
   const ordered = shownEntries(groups);
@@ -141,6 +146,11 @@ function Intake({ snapshot, focus, collapsed, slack, navigate }: IntakeProps) {
   const refresh = () => {
     setRefreshError(null);
     sagelight.intake.refresh().catch((error: unknown) => setRefreshError(errorMessage(error)));
+  };
+
+  const refreshSource = (sourceId: SourceId) => {
+    setRefreshError(null);
+    sagelight.intake.refreshSource(sourceId).catch((error: unknown) => setRefreshError(errorMessage(error)));
   };
 
   /**
@@ -393,6 +403,7 @@ function Intake({ snapshot, focus, collapsed, slack, navigate }: IntakeProps) {
         now={now}
         refreshError={refreshError}
         onRefresh={refresh}
+        onRefreshSource={refreshSource}
         onDismissRefreshError={() => setRefreshError(null)}
         navigate={navigate}
       />
@@ -449,7 +460,7 @@ function Intake({ snapshot, focus, collapsed, slack, navigate }: IntakeProps) {
                       outline={sets.get(id) ?? null}
                       outlineEdge={setEdge(group.entries, index, sets)}
                       nesting={nesting.get(id) ?? null}
-                      working={workingOn(entry, sessions)}
+                      working={working(entry)}
                       primary={primaryOf(entry)}
                       actions={actions}
                     />

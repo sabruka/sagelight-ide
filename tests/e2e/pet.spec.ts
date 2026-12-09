@@ -51,7 +51,7 @@ test('a pet picked in Settings plays in the top bar, changes what it does when c
     .getByRole('main')
     .locator('header')
     .first()
-    .getByRole('button', { name: 'Refresh' })
+    .getByRole('button', { name: 'Refresh', exact: true })
     .boundingBox())!;
   expect(refresh.x + refresh.width).toBeLessThanOrEqual(tile.x);
   await nav.getByRole('button', { name: 'Settings' }).click();

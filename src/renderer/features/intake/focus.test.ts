@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { FocusId, IntakeEntry, IsoDate } from '@shared/domain';
+import type { FocusId, IntakeEntry, IsoDate, OpenSessions } from '@shared/domain';
 import {
   focusCount,
+  finishWhatYouStarted,
   focusGroups,
   isPinned,
   slackHidden,
@@ -325,5 +326,42 @@ describe('workingOn', () => {
     expect(workingOn(alert, {})).toBe(false);
     expect(workingOn(alert, { [alert.item.id]: ['pick-up'] })).toBe(true);
     expect(workingOn(ticket('To Do'), { [ticket('To Do').item.id]: [] })).toBe(false);
+  });
+});
+
+describe('finishWhatYouStarted', () => {
+  const started = testEntry('jira', 'PLAT-3', { metadata: { status: 'In Progress', assignment: 'assigned' } });
+  const pinned = (entry: IntakeEntry, at: string): IntakeEntry => ({
+    ...entry,
+    pin: { pinned: true, at: at as IsoDate },
+  });
+  const pinnedStarted = pinned(
+    testEntry('jira', 'PLAT-4', { metadata: { status: 'In Review', assignment: 'assigned' } }),
+    '2026-12-01T09:00:00.000Z',
+  );
+  const pinnedIdle = pinned(
+    testEntry('jira', 'PLAT-5', { metadata: { status: 'Backlog', assignment: 'assigned' } }),
+    '2026-12-02T09:00:00.000Z',
+  );
+  const withSession = testEntry('slack', 'C9/9');
+  const sessions: OpenSessions = { [withSession.item.id]: ['pick-up'] };
+  const working = (entry: IntakeEntry) => workingOn(entry, sessions);
+
+  it('puts every green-dot row above every other in its group, keeping each side in order', () => {
+    const groups = focusGroups([ticket, onCallQuestion, started, issue, withSession, pinnedIdle, pinnedStarted], []);
+
+    expect(shape(finishWhatYouStarted(groups, working))).toEqual([
+      ['pinned', ids(pinnedStarted, pinnedIdle)],
+      ['rest', ids(started, withSession, ticket, onCallQuestion, issue)],
+    ]);
+  });
+
+  it('runs after a focus orders its group, and leaves a group with no green dot as it was', () => {
+    const groups = focusGroups([ticket, sprintTicket, started, alert], ['features', 'on-call']);
+
+    expect(shape(finishWhatYouStarted(groups, working))).toEqual([
+      ['features', ids(started, sprintTicket, ticket)],
+      ['on-call', ids(alert)],
+    ]);
   });
 });

@@ -55,7 +55,8 @@ test.afterAll(async () => {
 });
 
 test('a PR sits nested under its ticket, the pair where the PR ranked, and keeps its own controls', async () => {
-  await expect.poll(listed).toEqual([TICKET, PR, ALERT, BOTH, FIRST, SECOND]);
+  // The owner's PRs carry the green dot, so finish what you started puts both sets above the alert.
+  await expect.poll(listed).toEqual([TICKET, PR, BOTH, FIRST, SECOND, ALERT]);
   await expect(row(PR)).toHaveAttribute('data-nested', 'true');
   await expect(row(TICKET)).not.toHaveAttribute('data-nested');
 
