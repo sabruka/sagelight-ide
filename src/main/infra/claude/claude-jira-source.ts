@@ -4,6 +4,7 @@ import { itemId, type IntakeItem, type IsoDate } from '@shared/domain';
 import { fingerprint } from '../../domain/fingerprint';
 import { JIRA_KEY, type JiraMetadata } from '../../domain/metadata';
 import type { ItemSource } from '../../domain/ports';
+import { OPEN_SPRINT, READY_LIMIT, settled } from '../jira/jira-rules';
 import { localDate, runValidated, scout, type ClaudeSourceDeps } from './structured';
 
 const issueSchema = z.object({
@@ -68,11 +69,6 @@ const outputSchema = z.object({
   addedIssues: z.array(addedIssueSchema).describe('The tickets the owner added by hand, each once'),
 });
 
-/**
- * A sprint's first column can hold dozens of unassigned tickets (41 in the owner's live run, which took 87 s of the
- * 90 s budget). A short, priority-ordered list keeps the run fast and Intake about the owner's own work.
- */
-const READY_LIMIT = 10;
 /** Parked work, Icebox or what the owner's board calls it: the owner never wants it in Intake. */
 const iced = (issue: JiraIssue, translations: StatusTranslations) =>
   matchStatus(issue.status, translations) === 'icebox';
@@ -140,9 +136,6 @@ Run \`key = ${key} AND sprint in openSprints()\`: set "inOpenSprint" to whether 
 Set "flagged" to whether its Flagged field is set. Read its Development field (fetch it by name if the issue leaves it out), the summary Jira keeps of the pull requests GitHub links to it, for example \`{pullrequest={dataType=pullrequest, state=MERGED, stateCount=2}, …}\`: set "merged" to whether the pull request state is MERGED.
 
 Give the key exactly as Jira returns it and the base URL of its site. Answer with the structured output only.`;
-
-/** Shown when the sprint query found an issue but the model saw no sprint name. */
-const OPEN_SPRINT = 'Open sprint';
 
 export type JiraIssue = z.infer<typeof issueSchema>;
 type AddedIssue = z.infer<typeof addedIssueSchema>;
@@ -250,13 +243,12 @@ export class ClaudeJiraSource implements ItemSource {
     // limit) still comes back as added.
     const listed = new Set([...assigned, ...ready].map((issue) => issue.key));
     // A ticket the owner only worked on drops out once it is finished or parked, whatever Jira's category says.
-    const settled = (issue: AddedIssue): boolean => {
-      const status = matchStatus(issue.status, translations);
-      return issue.statusCategory === 'done' || status === 'done' || status === 'wont-do' || status === 'icebox';
-    };
     const revisited = output.addedIssues
       .filter((issue) => !listed.has(issue.key))
-      .filter((issue) => added.has(issue.key) || (worked.has(issue.key) && !settled(issue)))
+      .filter(
+        (issue) =>
+          added.has(issue.key) || (worked.has(issue.key) && !settled(issue.status, issue.statusCategory, translations)),
+      )
       .map(({ assignedTo, ...fields }: AddedIssue) => {
         const issue: JiraIssue = { ...fields, assignment: 'assigned' };
         return jiraItem(issue, sprintOf(issue, sprintKeys), {
@@ -289,10 +281,7 @@ export class ClaudeJiraSource implements ItemSource {
       },
       oneSchema.refine((issue) => issue.key === key, { message: `key must be ${key}`, path: ['key'] }),
     );
-    const status = matchStatus(output.status, statusTranslations);
-    if (output.statusCategory === 'done' || status === 'done' || status === 'wont-do' || status === 'icebox') {
-      return null;
-    }
+    if (settled(output.status, output.statusCategory, statusTranslations)) return null;
     const { assignedTo, unassigned, inOpenSprint, flagged, merged, ...fields } = output;
     const issue: JiraIssue = { ...fields, assignment: unassigned ? 'unassigned' : 'assigned' };
     return jiraItem(issue, inOpenSprint ? issue.sprint || OPEN_SPRINT : null, { flagged, merged, assignedTo });
