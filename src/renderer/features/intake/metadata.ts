@@ -138,6 +138,9 @@ export function metadataHighlights(metadata: Metadata, now: Date): Highlight[] {
     highlights.push({ key: 'status', text: status, ...STATUS_TONE[statusCategory(status, metadata)] });
   } else if (status) highlights.push({ key: 'status', text: status, tone: 'neutral' });
   if (isTicket && metadata.flagged === true) highlights.push({ key: 'flag', text: 'Has Flag', tone: 'bad' });
+  if (isTicket && metadata.pullRequestsMerged === true) {
+    highlights.push({ key: 'merged', text: 'PR(s) Merged', tone: 'info' });
+  }
   const assignedTo = isTicket ? text(metadata.assignedTo) : null;
   if (assignedTo) highlights.push({ key: 'assignee', text: `Assigned to: ${assignedTo}`, tone: 'info' });
   // PR metadata always carries `approvals`; nothing else does.
