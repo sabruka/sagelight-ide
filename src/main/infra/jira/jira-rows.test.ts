@@ -352,7 +352,7 @@ describe('JiraRows.refresh', () => {
     const error = new JiraUnavailable('Jira is down');
     const { rows, log, fallbacks } = make({}, { error });
     await expect(rows.refresh([rowOf('GG-1')], signal)).rejects.toBe(error);
-    expect(log).toEqual(['[jira] API unavailable, used Claude: Jira is down']);
+    expect(log).toEqual(['[jira] API unavailable: Jira is down']);
     expect(fallbacks.notice()).toContain('Jira is down');
   });
 

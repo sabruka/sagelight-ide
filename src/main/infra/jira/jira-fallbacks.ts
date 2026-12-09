@@ -5,12 +5,15 @@ export class JiraFallbacks {
 
   constructor(private readonly log: (line: string) => void = (line) => console.warn(line)) {}
 
-  /** Logs `[jira] API unavailable, used Claude: <reason>` the first time per session; remembers the latest reason. */
+  /**
+   * Logs `[jira] API unavailable: <reason>` the first time per session (a free pass may use no Claude at all);
+   * remembers the latest reason.
+   */
   record(reason: string): void {
     this.reason = reason;
     if (this.logged) return;
     this.logged = true;
-    this.log(`[jira] API unavailable, used Claude: ${reason}`);
+    this.log(`[jira] API unavailable: ${reason}`);
   }
 
   /** The API answered: forget the latest reason. */

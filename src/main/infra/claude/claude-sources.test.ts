@@ -377,14 +377,14 @@ describe('ClaudeJiraSource.fetchOne', () => {
   };
 
   it('reads that one ticket again, with who holds it, its sprint and merged PRs', async () => {
-    const runner = fakeRunner({ ...one, status: 'In Review', assignedTo: 'Ben (invented)' });
+    const runner = fakeRunner({ ...one, status: 'In Review' });
     const item = await new ClaudeJiraSource(deps(runner)).fetchOne(await seeded(), signal);
 
     expect(item).toMatchObject({
       id: 'jira:PLAT-101',
       metadata: {
         status: 'In Review',
-        assignedTo: 'Ben (invented)',
+        assignedTo: null,
         sprint: 'Invented Sprint 42',
         pullRequestsMerged: true,
         assignment: 'assigned',
@@ -392,6 +392,38 @@ describe('ClaudeJiraSource.fetchOne', () => {
     });
     expect(runner.queries[0]?.prompt).toContain('Read the Jira issue PLAT-101 and nothing else');
     expect(runner.queries[0]?.maxTurns).toBeLessThanOrEqual(12);
+  });
+
+  it('gives no sprint to a ticket someone else holds, even in an open sprint, as the API read does', async () => {
+    const runner = fakeRunner({ ...one, assignedTo: 'Ben (invented)' });
+    const item = await new ClaudeJiraSource(deps(runner)).fetchOne(await seeded(), signal);
+
+    expect(item?.metadata).toMatchObject({ assignedTo: 'Ben (invented)', sprint: null, assignment: 'assigned' });
+  });
+
+  it('keeps an assigned row assigned once nobody holds it: only a ready ticket reads as unassigned', async () => {
+    const runner = fakeRunner({ ...one, unassigned: true });
+    const item = await new ClaudeJiraSource(deps(runner)).fetchOne(await seeded(), signal);
+
+    expect(item?.metadata).toMatchObject({ assignedTo: null, sprint: null, assignment: 'assigned' });
+  });
+
+  it('keeps a ready row ready while nobody holds it, in its open sprint', async () => {
+    const ready = { ...(await seeded()), metadata: { ...(await seeded()).metadata, assignment: 'unassigned' } };
+    const runner = fakeRunner({ ...one, unassigned: true });
+    const item = await new ClaudeJiraSource(deps(runner)).fetchOne(ready, signal);
+
+    expect(item?.metadata).toMatchObject({ sprint: 'Invented Sprint 42', assignment: 'unassigned' });
+  });
+
+  it("keeps the row's summary over the one this read wrote, and takes the read's when the row has none", async () => {
+    const runner = () => fakeRunner({ ...one, summary: 'A summary this read wrote.' });
+    const row = await seeded();
+    const kept = await new ClaudeJiraSource(deps(runner())).fetchOne(row, signal);
+    const filled = await new ClaudeJiraSource(deps(runner())).fetchOne({ ...row, summary: '' }, signal);
+
+    expect(kept?.summary).toBe(assignedIssue.summary);
+    expect(filled?.summary).toBe('A summary this read wrote.');
   });
 
   it('is null once the ticket is done, Won’t Do or iced, by category or translation', async () => {

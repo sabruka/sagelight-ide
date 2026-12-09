@@ -269,8 +269,12 @@ export class IntakeService implements ItemLookup {
 
   private async runRefresh(kind: RefreshKind, sources: readonly ItemSource[], withRefreshers: boolean): Promise<void> {
     const fetched = new Set(sources.map((s) => s.id));
+    // A source with no rows has nothing to re-read: its chip keeps what it had, not "0 items, just now".
+    const hasRows = (sourceId: SourceId) => this.state.list.some((row) => row.item.sourceId === sourceId);
     const refreshers = withRefreshers
-      ? (this.deps.knownRefreshers ?? []).filter((r) => !fetched.has(r.sourceId) && r.available())
+      ? (this.deps.knownRefreshers ?? []).filter(
+          (r) => !fetched.has(r.sourceId) && r.available() && hasRows(r.sourceId),
+        )
       : [];
     const before = new Map(refreshers.map((r) => [r.sourceId, this.state.sources[r.sourceId]]));
     const sourceIds = [...sources.map((s) => s.id), ...refreshers.map((r) => r.sourceId)];
@@ -311,7 +315,7 @@ export class IntakeService implements ItemLookup {
       );
       const addedCopies = [...items].flatMap(([id, item]) => (item !== null && this.state.added.has(id) ? [item] : []));
       if (addedCopies.length > 0) this.deps.addedItemStore.add(addedCopies, this.now());
-      return { type: 'refreshed', items };
+      return { type: 'refreshed', items, before };
     } catch {
       return { type: 'kept', status: before };
     }

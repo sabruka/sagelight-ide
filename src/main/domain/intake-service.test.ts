@@ -661,14 +661,39 @@ describe('known-row refresh', () => {
   });
 
   it('a full refresh runs no refreshers', async () => {
-    const alerts = refresher('alerts', new Map());
-    const { intake } = await seeded(new Map(), { knownRefreshers: [alerts] });
+    const { intake, known } = await seeded();
+    const calls = known.calls.length;
 
     await intake.refresh('full');
 
-    expect(alerts.calls).toHaveLength(0);
+    expect(known.calls).toHaveLength(calls);
     await intake.refresh('free');
-    expect(alerts.calls).toHaveLength(1);
+    expect(known.calls).toHaveLength(calls + 1);
+  });
+
+  it('skips a refresher whose source has no rows, and leaves its chip alone', async () => {
+    const alerts = refresher('alerts', new Map());
+    const { intake } = await seeded(new Map(), { knownRefreshers: [alerts] });
+    const chip = intake.snapshot().sources.alerts;
+
+    await intake.refresh('free');
+
+    expect(alerts.calls).toHaveLength(0);
+    expect(intake.snapshot().sources.alerts).toEqual(chip);
+  });
+
+  it("keeps the chip's error or setup hint after the pass, and still refreshes the rows", async () => {
+    const { intake, jira, known } = await seeded();
+    jira.next = new Error('The Jira scout failed');
+    await intake.refresh('full');
+    const chip = intake.snapshot().sources.jira;
+    expect(chip).toMatchObject({ state: 'error' });
+    known.next = new Map([[ticket.id, { ...ticket, title: 'Invented: fresh' }]]);
+
+    await intake.refresh('free');
+
+    expect(intake.get(ticket.id)?.title).toBe('Invented: fresh');
+    expect(intake.snapshot().sources.jira).toEqual(chip);
   });
 
   it('refreshSource runs no refreshers', async () => {

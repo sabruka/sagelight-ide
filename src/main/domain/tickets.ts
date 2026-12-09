@@ -19,8 +19,8 @@ export interface Ticket {
 }
 
 /**
- * Move Ticket to In Review or In QA: the ticket, or an error when it is not a plain Jira ticket in the status that moves
- * there (In Progress to In Review, In Review to In QA), read with the owner's translations.
+ * Move Ticket to In Review, In QA or Done: the ticket, or an error when it is not a plain Jira ticket in the status
+ * that moves there (In Progress to In Review, In Review to In QA, In QA to Done), read with the owner's translations.
  */
 export function movableTicket(item: IntakeItem, to: MoveTarget, translations: StatusTranslations): Ticket {
   const ticket = closableTicket(item, `moved to ${IDE_STATUS_LABEL[to]}`);

@@ -174,8 +174,9 @@ type AddedIssue = z.infer<typeof addedIssueSchema>;
 type OneIssue = z.infer<typeof oneSchema>;
 
 /**
- * A ticket read on its own as an Intake item. Unassigned only when it was ready to pick up and nobody holds it yet;
- * a summary from elsewhere (the scout's, the row's) wins over the one this read wrote.
+ * A ticket read on its own as an Intake item, by the same rules as the API's `apiItem`. Unassigned only when it was
+ * ready to pick up and nobody holds it yet; in the open sprint only when the owner holds it or it is that ready ticket.
+ * A summary from elsewhere (the scout's, the row's) wins over the one this read wrote.
  */
 function oneItem(output: OneIssue, context: Pick<FoundTicket, 'ready' | 'summary'>): IntakeItem {
   const { assignedTo, unassigned, inOpenSprint, flagged, merged, ...fields } = output;
@@ -184,7 +185,9 @@ function oneItem(output: OneIssue, context: Pick<FoundTicket, 'ready' | 'summary
     summary: context.summary || fields.summary,
     assignment: context.ready && unassigned ? 'unassigned' : 'assigned',
   };
-  return jiraItem(issue, inOpenSprint ? issue.sprint || OPEN_SPRINT : null, { flagged, merged, assignedTo });
+  const heldByOwner = assignedTo === null && !unassigned;
+  const inSprint = inOpenSprint && (heldByOwner || issue.assignment === 'unassigned');
+  return jiraItem(issue, inSprint ? issue.sprint || OPEN_SPRINT : null, { flagged, merged, assignedTo });
 }
 
 /** At most READY_LIMIT tickets still ready to pick up, the first ones; every other ticket. */
@@ -454,7 +457,7 @@ export class ClaudeJiraSource implements ItemSource {
       oneSchema.refine((issue) => issue.key === key, { message: `key must be ${key}`, path: ['key'] }),
     );
     if (settled(output.status, output.statusCategory, statusTranslations)) return null;
-    // Read on its own, a ticket nobody holds reads as ready to pick up, and keeps the summary this read wrote.
-    return oneItem(output, { ready: true, summary: null });
+    // A ticket nobody holds stays ready only if its row was; the row's summary wins over the one this read wrote.
+    return oneItem(output, { ready: item.metadata.assignment === 'unassigned', summary: item.summary || null });
   }
 }

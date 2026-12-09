@@ -316,6 +316,14 @@ export function compose(): Composition {
         console.error('[intake] Jira refresh after a move failed', error),
       );
     },
+    // A failed write may have left part of it done (moved but not assigned, commented but not closed). With the API,
+    // re-read that one row so the retry starts from Jira's state; without it, a Claude scout is too dear for an error.
+    failed: (itemId) => {
+      if (!jiraApi.configured()) return;
+      intake
+        .refreshItem(itemId)
+        .catch((error: unknown) => console.error('[intake] Jira refresh after a failed ticket action failed', error));
+    },
   });
 
   // ======================================================================== launches

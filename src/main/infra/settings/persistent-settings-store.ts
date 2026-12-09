@@ -153,8 +153,8 @@ const fields = {
     .transform((list) => INTAKE_GROUP_IDS.filter((id) => list.includes(id))),
   onCall: z.object({ channels: names, teams: names }),
   ignoredReviewers: names,
-  /** A pet's id: the `<VPET>` of its frame files, which has no `_`. */
   jira,
+  /** A pet's id: the `<VPET>` of its frame files, which has no `_`. */
   pet: z
     .string()
     .trim()
