@@ -1,3 +1,6 @@
+import { useEffect, useRef, useState } from 'react';
+import type { WorkspaceSnapshot } from '@shared/domain';
+import { unseenDone } from '../features/workspace/agent-state';
 import { useWorkspaceSnapshot } from '../features/workspace/workspace-store';
 import { VIEW_IDS, viewShortcut, type ViewId } from './navigation';
 import { VIEWS } from './views';
@@ -9,11 +12,13 @@ interface TopBarProps {
 
 /**
  * The app's name on the left, then one tab per view. The pet's corner tile (App) keeps the right edge clear. The
- * Workspace tab glows while a Space's Claude waits on the owner.
+ * Workspace tab glows yellow while a Space's Claude waits on the owner, else green while a Space finished since the
+ * owner last looked at the Workspace.
  */
 export function TopBar({ active, onSelect }: TopBarProps) {
   const { snapshot } = useWorkspaceSnapshot();
   const needsYou = snapshot?.spaces.some((space) => space.agent === 'waiting') ?? false;
+  const finished = useUnseenDone(snapshot, active === 'workspace') && !needsYou;
   return (
     <header
       data-surface="chrome"
@@ -29,14 +34,17 @@ export function TopBar({ active, onSelect }: TopBarProps) {
         {VIEW_IDS.map((id, index) => {
           const current = id === active;
           const glowing = id === 'workspace' && needsYou;
+          const done = id === 'workspace' && finished;
+          const note = glowing ? 'Claude needs you' : done ? 'Claude finished' : undefined;
           return (
             <button
               key={id}
               type="button"
               aria-current={current ? 'page' : undefined}
-              title={`${VIEWS[id].label}${glowing ? ': Claude needs you' : ''} (${viewShortcut(index)})`}
-              aria-description={glowing ? 'Claude needs you' : undefined}
+              title={`${VIEWS[id].label}${note ? `: ${note}` : ''} (${viewShortcut(index)})`}
+              aria-description={note}
               data-needs-you={glowing ? '' : undefined}
+              data-finished={done ? '' : undefined}
               onClick={() => onSelect(id)}
               className={`relative flex items-center px-3 transition-colors ${
                 current ? 'text-fg-strong' : 'text-fg-muted hover:bg-hover hover:text-fg'
@@ -52,6 +60,19 @@ export function TopBar({ active, onSelect }: TopBarProps) {
       </nav>
     </header>
   );
+}
+
+/** Whether a Space finished since the owner last looked at the Workspace. */
+function useUnseenDone(snapshot: WorkspaceSnapshot | null, looking: boolean): boolean {
+  const before = useRef<WorkspaceSnapshot | null>(null);
+  const [unseen, setUnseen] = useState<ReadonlySet<string>>(() => new Set());
+  useEffect(() => {
+    if (!snapshot) return;
+    const was = before.current;
+    before.current = snapshot;
+    setUnseen((current) => unseenDone(current, was, snapshot, looking));
+  }, [snapshot, looking]);
+  return unseen.size > 0;
 }
 
 /** The app glyph, resources/icon.svg, drawn in the current colour so every theme tints it. */
