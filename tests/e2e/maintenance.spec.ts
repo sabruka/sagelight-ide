@@ -113,7 +113,7 @@ test('the tab sits after Intake and Workspace', async () => {
 });
 
 test("lists Claude's worktrees, not the owner's, and clears those older than the days picked", async () => {
-  const trees = section('Claude worktrees');
+  const trees = section('Worktrees');
   const rows = trees.getByRole('listitem');
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText('.claude/worktrees/agent-a1');
@@ -171,7 +171,7 @@ test("shows Docker's reclaimable space and removes unused images after a confirm
 });
 
 test('each section folds away under its title, and opens again', async () => {
-  for (const name of ['Claude worktrees', 'Claude temp files', 'Docker']) {
+  for (const name of ['Worktrees', 'Claude temp files', 'Docker']) {
     const region = section(name);
     const toggle = region.getByRole('button', { name, exact: true });
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');

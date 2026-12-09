@@ -16,6 +16,8 @@ import type {
   PetFrames,
   PetSummary,
   ClearResult,
+  CloseWindowsResult,
+  FinishedWindow,
   DockerReport,
   TempReport,
   WorktreeReport,
@@ -187,6 +189,10 @@ export interface MaintenanceApi {
   docker(): Promise<DockerReport>;
   /** `docker image prune --all --force`. Resolves with the space Docker says it freed. */
   pruneDockerImages(): Promise<{ reclaimed: string }>;
+  /** Tabs and Spaces still open on a work item that is finished. */
+  finishedWindows(): Promise<FinishedWindow[]>;
+  /** Closes those named, by `FinishedWindow.id`. Main lists afresh and closes only ids that are still finished. */
+  closeWindows(input: { ids: readonly string[] }): Promise<CloseWindowsResult>;
 }
 
 /** Sagelight's writes to Jira, each sent only after the owner confirms. Each rejects with Jira's error. */
@@ -265,6 +271,8 @@ export const IPC = {
     clearTempFiles: 'maintenance:clearTempFiles',
     docker: 'maintenance:docker',
     pruneDockerImages: 'maintenance:pruneDockerImages',
+    finishedWindows: 'maintenance:finishedWindows',
+    closeWindows: 'maintenance:closeWindows',
   },
   workspace: {
     snapshot: 'workspace:snapshot',

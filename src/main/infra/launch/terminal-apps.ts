@@ -30,6 +30,18 @@ export interface TerminalAppLauncher {
   findSessions(probes: readonly SessionProbe[]): Promise<Map<string, string>>;
   /** Brings the app to the front on the session. */
   focus(handle: string): Promise<void>;
+  /**
+   * Every tab or Space open in the app, Claude still running in it or not, with the handle `close` takes and its name
+   * (null when the app can't tell it). Empty when the app isn't running.
+   */
+  listWindows(): Promise<OpenWindowHandle[]>;
+  /** Closes the tab or Space and ends what runs in it. Does not bring the app to the front. */
+  close(handle: string): Promise<void>;
+}
+
+export interface OpenWindowHandle {
+  handle: string;
+  title: string | null;
 }
 
 /** desktop.runTerminalApp in production: stdout, or a rejection carrying stderr and the spawn error code. */
@@ -83,6 +95,8 @@ const herdrListing = z.object({
 });
 
 const herdrHandle = z.object({ space: z.string(), terminal: z.string() });
+/** What `close` takes: a Space, from `listWindows` or from a session handle. */
+const herdrSpaceHandle = z.object({ space: z.string() });
 
 /**
  * Opens a new Space in the running Herdr app and brings Herdr to the front, so the owner lands on it. `focus: true`
@@ -141,6 +155,24 @@ export class HerdrApp implements TerminalAppLauncher {
     await this.raise();
   }
 
+  async listWindows(): Promise<OpenWindowHandle[]> {
+    try {
+      const { spaces } = herdrListing.parse(JSON.parse(await this.runners.query(HERDR_APP, ['ls'])));
+      return spaces.map((space) => ({ handle: JSON.stringify({ space: space.id }), title: space.name }));
+    } catch {
+      return [];
+    }
+  }
+
+  async close(handle: string): Promise<void> {
+    const { space } = herdrSpaceHandle.parse(JSON.parse(handle));
+    try {
+      await this.runners.run(HERDR_APP, ['do', 'space.close', JSON.stringify({ id: space, confirmed: true })]);
+    } catch (error) {
+      throw new Error(`Couldn't close the Herdr Space: ${describe(error)}`, { cause: error });
+    }
+  }
+
   private async raise(): Promise<void> {
     if (this.platform !== 'darwin') return;
     // Herdr has done its part either way; failing to raise the window is not worth an error.
@@ -187,6 +219,25 @@ tell application "iTerm"
   end repeat
 end tell
 return out`;
+
+/** Closes the session whose unique id is `item 1 of argv`, without bringing iTerm to the front. Prints "ok" when it did. */
+export const ITERM_CLOSE_SCRIPT = `on run argv
+  set wanted to item 1 of argv
+  if application "iTerm" is not running then return ""
+  tell application "iTerm"
+    repeat with aWindow in windows
+      repeat with aTab in tabs of aWindow
+        repeat with aSession in sessions of aTab
+          if (unique id of aSession) is wanted then
+            tell aSession to close
+            return "ok"
+          end if
+        end repeat
+      end repeat
+    end repeat
+  end tell
+  return ""
+end run`;
 
 /** Shows the session whose unique id is `item 1 of argv` and brings iTerm to the front. Prints "ok" when it did. */
 export const ITERM_FOCUS_SCRIPT = `on run argv
@@ -290,6 +341,30 @@ export class ItermApp implements TerminalAppLauncher {
       if (open !== undefined) found.set(probe.key, open);
     }
     return found;
+  }
+
+  /** Every session's unique id; iTerm's names are Claude's to rewrite, so none is given. */
+  async listWindows(): Promise<OpenWindowHandle[]> {
+    try {
+      const listing = await this.runners.query('osascript', ['-e', ITERM_SESSIONS_SCRIPT]);
+      return listing
+        .split('\n')
+        .map((line) => line.split('\t')[0] ?? '')
+        .filter((id) => id !== '')
+        .map((handle) => ({ handle, title: null }));
+    } catch {
+      return [];
+    }
+  }
+
+  async close(handle: string): Promise<void> {
+    let closed: string;
+    try {
+      closed = await this.runners.run('osascript', ['-e', ITERM_CLOSE_SCRIPT, handle]);
+    } catch (error) {
+      throw new Error(`Couldn't close the iTerm tab: ${describe(error)}`, { cause: error });
+    }
+    if (closed.trim() !== 'ok') throw new Error('That iTerm tab has already closed.');
   }
 
   async focus(handle: string): Promise<void> {

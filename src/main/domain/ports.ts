@@ -260,6 +260,13 @@ export interface Clock {
 }
 
 /** The owner's pin or unpin of each item, latest wins: it overrides Intake's own pinning either way. */
+/** Every item the owner has worked on, kept after it stops being theirs. */
+export interface WorkedOnStore {
+  /** Keeps the first time for an item already recorded. */
+  add(itemIds: readonly ItemId[], at: IsoDate): void;
+  all(): ReadonlySet<ItemId>;
+}
+
 export interface PinStore {
   set(itemId: ItemId, pinned: boolean, at: IsoDate): void;
   all(): ReadonlyMap<ItemId, OwnerPin>;

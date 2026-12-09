@@ -9,6 +9,7 @@ import {
   type IsoDate,
   type OpenSessions,
 } from '@shared/domain';
+import { heldBySomeoneElse, ownTicketUnderway, ticketFinished, ticketStarted } from '@shared/tickets';
 
 export interface FocusGroup {
   id: IntakeGroupId;
@@ -24,25 +25,30 @@ interface Rule {
 const inSprint = ({ item }: IntakeEntry) =>
   item.kind === 'jira' && typeof item.metadata.sprint === 'string' && item.metadata.sprint !== '';
 
-/** Jira statuses that mean work has not started. Any other status (In Progress, In Review, QA, Blocked) has. */
-const NOT_STARTED = new Set(['to do', 'todo', 'backlog', 'open', 'new', 'ready', 'selected for development']);
-
-const started = ({ item }: IntakeEntry) =>
-  typeof item.metadata.status === 'string' && !NOT_STARTED.has(item.metadata.status.trim().toLowerCase());
-
-/** Jira statuses that mean the work is over. */
-const FINISHED = new Set(['done', 'closed', 'resolved', "won't do", 'cancelled', 'canceled']);
+const started = ({ item }: IntakeEntry) => ticketStarted(item);
 
 /**
  * Something the owner is actively working on, lit green on its row: a Jira ticket assigned to them (one stored without
- * an assignment counts) that has started and is not finished, a PR they wrote or are asked to review, or any item with a Claude session still open.
+ * an assignment counts) that has started and is not finished, a PR they wrote or are asked to review, or any item with
+ * a Claude session still open.
  */
 export const workingOn = (entry: IntakeEntry, sessions: OpenSessions): boolean => {
   const { item } = entry;
   if ((sessions[item.id]?.length ?? 0) > 0) return true;
   if (item.kind === 'github-pr') return item.metadata.role === 'author' || item.metadata.role === 'review-requested';
-  if (item.kind !== 'jira' || item.metadata.assignment === 'unassigned' || !started(entry)) return false;
-  return !FINISHED.has(String(item.metadata.status).trim().toLowerCase());
+  return ownTicketUnderway(item);
+};
+
+/**
+ * A ticket the owner worked on that is no longer theirs, lit yellow on its row: someone else holds it, or nobody does,
+ * and it is not finished. A row lit green is never yellow.
+ */
+export const steppedAway = (entry: IntakeEntry, sessions: OpenSessions): boolean => {
+  const { item } = entry;
+  if (item.kind !== 'jira' || entry.workedOn !== true || ticketFinished(item) || workingOn(entry, sessions)) {
+    return false;
+  }
+  return heldBySomeoneElse(item) || item.metadata.assignment === 'unassigned';
 };
 
 /** Features tiers: sprint work under way, then sprint work not started, then everything else. */

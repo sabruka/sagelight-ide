@@ -30,6 +30,8 @@ import { ReviewRequestWatcher } from './domain/review-request-watcher';
 import { SqliteReviewRequestLog } from './infra/sqlite/sqlite-review-request-log';
 import { SqlitePinStore } from './infra/sqlite/sqlite-pin-store';
 import { withPins } from './domain/pins';
+import { underwayTickets, withWorkedOn } from './domain/worked-on';
+import { SqliteWorkedOnStore } from './infra/sqlite/sqlite-worked-on-store';
 import { claudeOff, SdkClaudeRunner } from './infra/claude/sdk-claude-runner';
 import { GhPullRequestActions } from './infra/github/gh-pull-request-actions';
 import { GhSource } from './infra/github/gh-source';
@@ -47,6 +49,7 @@ import { registerMaintenanceIpc } from './ipc/maintenance';
 import { DockerJanitor } from './infra/maintenance/docker';
 import { TempJanitor } from './infra/maintenance/temp-files';
 import { nodeWorktreeFs, WorktreeJanitor } from './infra/maintenance/worktrees';
+import { FinishedWindows } from './infra/maintenance/finished-windows';
 import { RecordingTicketActions } from './infra/jira/recording-ticket-actions';
 import { ClaudeTicketCloser } from './infra/claude/claude-ticket-closer';
 import { FileClipboard } from './infra/clipboard/file-clipboard';
@@ -118,8 +121,17 @@ export function compose(): Composition {
   const reviewRequests = new SqliteReviewRequestLog(db);
   // The owner's pins and unpins, joined the same way.
   const pins = new SqlitePinStore(db);
+  // What the owner has worked on: started tickets they held, remembered as each snapshot goes out, and every item they
+  // started Claude on. A row keeps it after the ticket moves to someone else.
+  const workedOn = new SqliteWorkedOnStore(db);
+  const launchRecords = new JsonLaunchRecords(join(app.getPath('userData'), 'launches.json'));
+  const withWorked = (snapshot: IntakeSnapshot) => {
+    workedOn.add(underwayTickets(snapshot), clock.now().toISOString() as IsoDate);
+    const launched = launchRecords.all().map((record) => record.itemId);
+    return withWorkedOn(snapshot, new Set([...workedOn.all(), ...launched]));
+  };
   const withRequests = (snapshot: IntakeSnapshot) =>
-    withPins(withReviewRequests(snapshot, reviewRequests.latest()), pins.all());
+    withWorked(withPins(withReviewRequests(snapshot, reviewRequests.latest()), pins.all()));
   const addedItems = new SqliteAddedItemStore(db);
   const addedJiraKeys = () => addedItems.all().flatMap(({ item }) => (item.kind === 'jira' ? [item.externalId] : []));
   const intake = new IntakeService({
@@ -232,19 +244,6 @@ export function compose(): Composition {
     closed: (itemId) => intake.park(itemId, null),
   });
 
-  // ======================================================================== maintenance
-  registerMaintenanceIpc({
-    worktrees: new WorktreeJanitor({
-      exec: execFileText,
-      repos: () => discoverRepos(settings.get().repoFolders),
-      fs: nodeWorktreeFs,
-      home: homedir(),
-      now: () => new Date(),
-    }),
-    temp: new TempJanitor({ exec: execFileText, folder: claudeTempFolder, now: () => new Date() }),
-    docker: new DockerJanitor(execFileText),
-  });
-
   // ======================================================================== launches
   const userData = app.getPath('userData');
   const runners = {
@@ -278,7 +277,7 @@ export function compose(): Composition {
   const launches = new LaunchService({
     items: itemLookup,
     allItems: () => intake.snapshot().entries.map((entry) => entry.item),
-    records: new JsonLaunchRecords(join(userData, 'launches.json')),
+    records: launchRecords,
     settings,
     advisor: new ClaudeLaunchAdvisor(claude),
     repos: (roots) => discoverRepos(roots),
@@ -296,6 +295,24 @@ export function compose(): Composition {
     home: homedir(),
   });
   registerLaunchesIpc({ launches });
+
+  // ======================================================================== maintenance
+  registerMaintenanceIpc({
+    worktrees: new WorktreeJanitor({
+      exec: execFileText,
+      repos: () => discoverRepos(settings.get().repoFolders),
+      fs: nodeWorktreeFs,
+      home: homedir(),
+      now: () => new Date(),
+    }),
+    temp: new TempJanitor({ exec: execFileText, folder: claudeTempFolder, now: () => new Date() }),
+    docker: new DockerJanitor(execFileText),
+    windows: new FinishedWindows({
+      windows: () => launches.openWindows(),
+      entries: () => intake.snapshot().entries,
+      close: (app, handle) => launches.closeWindow(app, handle),
+    }),
+  });
 
   return {
     dispose: () => {

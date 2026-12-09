@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FocusId, IntakeEntry, IsoDate, OpenSessions } from '@shared/domain';
 import {
+  steppedAway,
   focusCount,
   finishWhatYouStarted,
   focusGroups,
@@ -316,6 +317,14 @@ describe('workingOn', () => {
     expect(workingOn(testEntry('jira', 'PLAT-1', { metadata: { status: 'In Progress' } }), {})).toBe(true);
   });
 
+  it('leaves dark a started ticket someone else holds', () => {
+    const bens = testEntry('jira', 'PLAT-9', {
+      metadata: { status: 'In QA', assignment: 'assigned', assignedTo: 'Ben' },
+    });
+    expect(workingOn(bens, {})).toBe(false);
+    expect(workingOn(bens, { [bens.item.id]: ['qa'] })).toBe(true);
+  });
+
   it('lights PRs you wrote or are asked to review', () => {
     expect(workingOn(pr('author'), {})).toBe(true);
     expect(workingOn(pr('review-requested'), {})).toBe(true);
@@ -326,6 +335,30 @@ describe('workingOn', () => {
     expect(workingOn(alert, {})).toBe(false);
     expect(workingOn(alert, { [alert.item.id]: ['pick-up'] })).toBe(true);
     expect(workingOn(ticket('To Do'), { [ticket('To Do').item.id]: [] })).toBe(false);
+  });
+});
+
+describe('steppedAway', () => {
+  const worked = (metadata: Record<string, string>, workedOn = true): IntakeEntry => ({
+    ...testEntry('jira', 'PLAT-7', { metadata }),
+    ...(workedOn ? { workedOn } : {}),
+  });
+
+  it('lights yellow a ticket you worked on that someone else, or nobody, holds now', () => {
+    expect(steppedAway(worked({ status: 'In QA', assignment: 'assigned', assignedTo: 'Ben' }), {})).toBe(true);
+    expect(steppedAway(worked({ status: 'Backlog', assignment: 'unassigned' }), {})).toBe(true);
+  });
+
+  it('leaves it dark when you never worked on it, it is finished, or it is still yours', () => {
+    expect(steppedAway(worked({ status: 'In QA', assignment: 'assigned', assignedTo: 'Ben' }, false), {})).toBe(false);
+    expect(steppedAway(worked({ status: 'Done', assignment: 'assigned', assignedTo: 'Ben' }), {})).toBe(false);
+    expect(steppedAway(worked({ status: 'In Progress', assignment: 'assigned' }), {})).toBe(false);
+    expect(steppedAway(worked({ status: 'Backlog', assignment: 'assigned' }), {})).toBe(false);
+  });
+
+  it('gives way to green while a Claude session is open on it', () => {
+    const entry = worked({ status: 'In QA', assignment: 'assigned', assignedTo: 'Ben' });
+    expect(steppedAway(entry, { [entry.item.id]: ['qa'] })).toBe(false);
   });
 });
 

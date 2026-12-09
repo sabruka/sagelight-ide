@@ -98,6 +98,11 @@ export interface IntakeEntry {
   addedAt: IsoDate | null;
   /** The owner's own pin or unpin, overriding Intake's pinning; absent when they never pinned or unpinned it. */
   pin?: OwnerPin;
+  /**
+   * True once the owner has worked on the item: held it as a started ticket, or started Claude on it. Kept after the
+   * ticket moves to someone else. Absent when they never have.
+   */
+  workedOn?: boolean;
 }
 
 /** The owner pinned (true) or unpinned (false) a row, at `at`. */
@@ -324,6 +329,24 @@ export interface ClaudeWorktree {
   sizeBytes: number | null;
   /** Its folder is gone; git still lists it until pruned. */
   prunable: boolean;
+}
+
+/** A tab or Space open on a work item that is finished: closing it is safe housekeeping. */
+export interface FinishedWindow {
+  /** What `closeWindows` takes. Opaque. */
+  id: string;
+  app: TerminalApp;
+  /** The tab or Space name: the ticket key, or `QA <key>`. */
+  title: string;
+  /** The item's title when Intake still has it. */
+  itemTitle: string | null;
+  /** Why it counts as finished: the ticket's status, "Parked", or "No longer in Intake". */
+  reason: string;
+}
+
+export interface CloseWindowsResult {
+  closed: string[];
+  failed: { title: string; reason: string }[];
 }
 
 export interface WorktreeReport {

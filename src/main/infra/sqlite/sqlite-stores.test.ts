@@ -12,6 +12,7 @@ import { SqliteIntakeRepository } from './sqlite-intake-repository';
 import { SqliteItemStateStore } from './sqlite-item-state-store';
 import { SqliteReviewRequestLog } from './sqlite-review-request-log';
 import { SqlitePinStore } from './sqlite-pin-store';
+import { SqliteWorkedOnStore } from './sqlite-worked-on-store';
 
 let dir: string;
 let path: string;
@@ -59,7 +60,7 @@ describe('database', () => {
 
     const reopened = db();
 
-    expect(reopened.pragma('user_version', { simple: true })).toBe(4);
+    expect(reopened.pragma('user_version', { simple: true })).toBe(5);
     expect(new SqliteIntakeRepository(reopened).loadLatestRefresh()?.items).toHaveLength(2);
   });
 });
@@ -269,5 +270,17 @@ describe('SqlitePinStore', () => {
         [ticket, { pinned: false, at: '2026-12-07T11:00:00.000Z' }],
       ]),
     );
+  });
+});
+
+describe('SqliteWorkedOnStore', () => {
+  it('remembers every item worked on, across reopening, and ignores repeats', () => {
+    const ticket = 'jira:PLAT-1' as ItemId;
+    const other = 'jira:PLAT-2' as ItemId;
+    new SqliteWorkedOnStore(db()).add([ticket], iso('2026-12-07T09:00:00Z'));
+    new SqliteWorkedOnStore(db()).add([ticket, other], iso('2026-12-07T10:00:00Z'));
+    new SqliteWorkedOnStore(db()).add([], iso('2026-12-07T11:00:00Z'));
+
+    expect(new SqliteWorkedOnStore(db()).all()).toEqual(new Set([ticket, other]));
   });
 });
