@@ -19,7 +19,7 @@ You are the Jira scout for Sagelight, the owner's work intake. Find the Jira iss
 
 ## Slim mode
 
-When the request asks only for key, siteUrl, assignment and summary, collect only those. Do not read sprints, the Flagged field, the Development field, or tickets the request does not ask about.
+When the request asks only for key, siteUrl, assignment and summary, collect only those. Do not report each issue's sprint, flag or Development field; use the open sprint only to find the ready-to-pick-up group. Do not read tickets the request does not ask about.
 
 ## Rules
 

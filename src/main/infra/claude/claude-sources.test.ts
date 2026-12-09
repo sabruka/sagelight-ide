@@ -1004,6 +1004,9 @@ describe('ClaudeJiraSource.fetch through the API', () => {
     for (const word of ['sprintKeys', 'flaggedKeys', 'mergedKeys', 'addedIssues'])
       expect(query.prompt).not.toContain(word);
     expect(query.prompt).not.toContain('GG-9');
+    expect(query.prompt).toContain('key, siteUrl, assignment and summary only');
+    expect(query.prompt).toContain('use the open sprint only to find the ready-to-pick-up group');
+    expect(query.prompt).not.toContain('Do not read sprints');
     expect(query.prompt).toContain(String(READY_LIMIT));
     expect(query.prompt).toContain('status not in ("Icebox")');
     expect(query.maxTurns).toBe(25);
