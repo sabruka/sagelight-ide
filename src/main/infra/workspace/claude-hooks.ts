@@ -29,14 +29,17 @@ export function hookSettings(eventsFile: string): string {
 
 /**
  * Start's argv (`claude -- <prompt>`) with the session pinned and the hooks added: `start` names a new session's id,
- * `resume` reopens one and drops the old prompt.
+ * `resume` reopens one and drops the old prompt, sending `prompt` instead when given.
  */
 export function claudeArgv(
   argv: readonly string[],
-  session: { start: string } | { resume: string },
+  session: { start: string } | { resume: string; prompt?: string },
   settings: string,
 ): string[] {
   const [binary, ...rest] = argv;
-  if ('resume' in session) return [binary!, '--resume', session.resume, '--settings', settings];
+  if ('resume' in session) {
+    const prompt = session.prompt ? ['--', session.prompt] : [];
+    return [binary!, '--resume', session.resume, '--settings', settings, ...prompt];
+  }
   return [binary!, '--session-id', session.start, '--settings', settings, ...rest];
 }

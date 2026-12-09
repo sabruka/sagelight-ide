@@ -54,6 +54,7 @@ import { FinishedWindows } from './infra/maintenance/finished-windows';
 import { RecordingTicketActions } from './infra/jira/recording-ticket-actions';
 import { ClaudeTicketCloser } from './infra/claude/claude-ticket-closer';
 import { ClaudeTicketMover } from './infra/claude/claude-ticket-mover';
+import { ClaudeSprintPeople } from './infra/claude/claude-sprint-people';
 import { FileClipboard } from './infra/clipboard/file-clipboard';
 import { ClaudeIntakeAssistant } from './infra/claude/claude-intake-assistant';
 import { registerAssistantIpc } from './ipc/assistant';
@@ -255,7 +256,9 @@ export function compose(): Composition {
       ? new RecordingTicketActions(process.env.SAGELIGHT_FAKE_JIRA_WRITES)
       : {
           closeWontDo: (ticket, comment, signal) => new ClaudeTicketCloser(claude).closeWontDo(ticket, comment, signal),
-          moveTicket: (ticket, to, signal) => new ClaudeTicketMover(claude).moveTicket(ticket, to, signal),
+          moveTicket: (ticket, to, signal, assignee) =>
+            new ClaudeTicketMover(claude).moveTicket(ticket, to, signal, assignee),
+          sprintPeople: (ticket, sprint, signal) => new ClaudeSprintPeople(claude).sprintPeople(ticket, sprint, signal),
         },
     closed: (itemId) => intake.park(itemId, null),
     // Only Jira: its status is what changed. A Claude scout call, no re-ranking.
@@ -291,6 +294,8 @@ export function compose(): Composition {
     workspace.hookEvent(terminalId, payload),
   );
   hookEvents.start();
+  // Claude conversations still going when the app last stopped pick up where they were.
+  workspace.resumeInterrupted();
   disposers.push(() => {
     hookEvents.dispose();
     workspace.dispose();

@@ -1,6 +1,7 @@
 // The native Workspace: Spaces of terminals, each Space one Start's Claude in its folder, plus shells the owner opens
-// beside it. Terminals live as long as the app; each Space's folder and Claude session id are remembered, so after a
-// restart Resume reopens the conversation with `claude --resume` where it was.
+// beside it. Terminals live as long as the app; each Space's folder, Claude session id and last agent state are
+// remembered, so after a restart Sagelight reopens every conversation that was still going with `claude --resume`, and
+// one cut off mid-work is told "Please continue.".
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -24,7 +25,14 @@ export type PtySpawn = (options: {
   rows: number;
 }) => Pty;
 
-const storedSchema = z.object({ id: z.string(), name: z.string(), folder: z.string(), sessionId: z.string() });
+const storedSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  folder: z.string(),
+  sessionId: z.string(),
+  /** Its Claude's state when last seen; `ended` once it exits or its tab closes. Absent in files from before. */
+  agent: z.enum(['idle', 'working', 'waiting', 'done', 'ended']).optional(),
+});
 export type StoredSpace = z.infer<typeof storedSchema>;
 
 export interface SpaceStore {
@@ -93,19 +101,25 @@ interface Space {
   /** The argv Start gave, kept for its binary. */
   binary: string;
   agent: AgentState;
+  /** The state remembered from the last run, until its Claude is reopened. */
+  remembered: AgentState | undefined;
   terminals: Terminal[];
   shells: number;
 }
+
+/** What a Claude cut off mid-work is told when Sagelight reopens it. */
+export const CONTINUE_PROMPT = 'Please continue.';
 
 export class Workspace {
   private readonly spaces: Space[];
   private disposed = false;
 
   constructor(private readonly deps: WorkspaceDeps) {
-    this.spaces = deps.store.load().map((stored) => ({
+    this.spaces = deps.store.load().map(({ agent, ...stored }) => ({
       ...stored,
       binary: deps.claudeBinary ?? 'claude',
       agent: 'ended',
+      remembered: agent,
       terminals: [],
       shells: 0,
     }));
@@ -133,6 +147,7 @@ export class Workspace {
       sessionId: this.deps.newId(),
       binary: launch.argv[0] ?? 'claude',
       agent: 'working',
+      remembered: undefined,
       terminals: [],
       shells: 0,
     };
@@ -143,14 +158,29 @@ export class Workspace {
     return space.id;
   }
 
-  /** Reopens the Space's Claude on its conversation, unless it still runs. */
-  resume(spaceId: string): void {
+  /** Reopens the Space's Claude on its conversation, unless it still runs, sending `prompt` when given. */
+  resume(spaceId: string, prompt?: string): void {
     const space = this.space(spaceId);
     if (this.claudeOf(space)?.alive) return;
     space.terminals = space.terminals.filter((terminal) => terminal.kind !== 'claude');
-    space.agent = 'idle';
-    this.startClaude(space, (settings) => claudeArgv([space.binary], { resume: space.sessionId }, settings), 'lead');
+    space.agent = prompt ? 'working' : 'idle';
+    space.remembered = undefined;
+    const session = { resume: space.sessionId, ...(prompt ? { prompt } : {}) };
+    this.startClaude(space, (settings) => claudeArgv([space.binary], session, settings), 'lead');
+    this.save();
     this.emit();
+  }
+
+  /**
+   * On launch: reopens every Space whose Claude was still going when the app last stopped, quit or crash alike. One
+   * that was working is told "Please continue."; one idle, done or waiting on the owner just reopens. Returns how many.
+   */
+  resumeInterrupted(): number {
+    const interrupted = this.spaces.filter((space) => space.remembered && space.remembered !== 'ended');
+    for (const space of interrupted) {
+      this.resume(space.id, space.remembered === 'working' ? CONTINUE_PROMPT : undefined);
+    }
+    return interrupted.length;
   }
 
   /** Opens the owner's shell in the Space's folder. Returns the terminal's id. */
@@ -183,7 +213,10 @@ export class Workspace {
     const terminal = space.terminals.find((candidate) => candidate.id === terminalId)!;
     space.terminals = space.terminals.filter((candidate) => candidate !== terminal);
     if (terminal.alive) terminal.pty.kill();
-    if (terminal.kind === 'claude') space.agent = 'ended';
+    if (terminal.kind === 'claude') {
+      space.agent = 'ended';
+      this.save();
+    }
     this.emit();
   }
 
@@ -200,8 +233,9 @@ export class Workspace {
   hookEvent(terminalId: string, payload: { hook_event_name?: unknown }): void {
     const space = this.spaces.find((candidate) => this.claudeOf(candidate)?.id === terminalId);
     const state = typeof payload.hook_event_name === 'string' ? agentStateFor(payload.hook_event_name) : null;
-    if (!space || !state || !this.claudeOf(space)?.alive) return;
+    if (!space || !state || !this.claudeOf(space)?.alive || space.agent === state) return;
     space.agent = state;
+    this.save();
     this.emit();
   }
 
@@ -238,8 +272,13 @@ export class Workspace {
     });
     pty.onExit(() => {
       terminal.alive = false;
-      if (kind === 'claude' && this.claudeOf(space) === terminal) space.agent = 'ended';
-      if (!this.disposed) this.emit();
+      // Quitting the app ends every terminal too, but that is not the owner ending Claude: keep what was remembered.
+      if (this.disposed) return;
+      if (kind === 'claude' && this.claudeOf(space) === terminal) {
+        space.agent = 'ended';
+        this.save();
+      }
+      this.emit();
     });
     return terminal;
   }
@@ -263,7 +302,13 @@ export class Workspace {
   }
 
   private save(): void {
-    this.deps.store.save(this.spaces.map(({ id, name, folder, sessionId }) => ({ id, name, folder, sessionId })));
+    if (this.disposed) return;
+    this.deps.store.save(
+      this.spaces.map((space) => {
+        const agent = this.claudeOf(space) ? space.agent : (space.remembered ?? 'ended');
+        return { id: space.id, name: space.name, folder: space.folder, sessionId: space.sessionId, agent };
+      }),
+    );
   }
 
   private emit(): void {

@@ -163,7 +163,7 @@ describe('moreActions', () => {
     );
   });
 
-  it('offers Move Ticket to In Review on a ticket In Progress, and Move to In QA on one In Review, first', () => {
+  it('offers Move Ticket to In Review on a ticket In Progress, and Move to In QA (plain, and and Assign) on one In Review, first', () => {
     const started = testItem('jira', 'PLAT-7', { status: ' In Progress ' });
     expect(moreActions(started, null, null)).toEqual([
       { type: 'move-ticket', to: 'in-review' },
@@ -172,6 +172,7 @@ describe('moreActions', () => {
     const reviewing = testItem('jira', 'PLAT-8', { status: 'In Review' });
     expect(moreActions(reviewing, null, null)).toEqual([
       { type: 'move-ticket', to: 'in-qa' },
+      { type: 'move-ticket', to: 'in-qa', assign: true },
       { type: 'close-wont-do' },
     ]);
     for (const status of ['To Do', 'In QA', 'Done']) {

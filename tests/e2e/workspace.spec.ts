@@ -14,7 +14,7 @@ const OTHER = 'Show the order total on the receipt';
 
 /**
  * Prints its arguments, fires SessionStart, then answers each line it reads between UserPromptSubmit and Stop. "ask me"
- * waits on the owner instead: Notification, no Stop.
+ * waits on the owner instead: Notification, no Stop; "work forever" never stops.
  */
 const FAKE_CLAUDE = `#!/usr/bin/env node
 const { execSync } = require('node:child_process');
@@ -31,6 +31,10 @@ console.log('fake-claude ' + args.filter((_, i) => i !== at && i !== at + 1).joi
 fire('SessionStart');
 readline.createInterface({ input: process.stdin }).on('line', (line) => {
   fire('UserPromptSubmit');
+  if (line === 'work forever') {
+    console.log('working on it');
+    return;
+  }
   if (line === 'ask me') {
     console.log('may I?');
     fire('Notification');
@@ -138,14 +142,18 @@ test('+ Terminal opens a shell in the Space folder beside Claude', async () => {
   await expect(terminal('Claude')).toContainText('you said hello there');
 });
 
-test('after a restart the Space is remembered, and Resume reopens Claude with --resume in its folder', async () => {
+test('after a restart, a Claude cut off mid-work reopens on its own with --resume and is told to continue', async () => {
+  await terminal('Claude').click();
+  await page.keyboard.type('work forever');
+  await page.keyboard.press('Enter');
+  await expect(space('PLAT-482')).toContainText('Working');
+
   await app.close();
   await launch();
   await tab('Workspace').click();
-  await expect(space('PLAT-482')).toContainText('Ended');
   await space('PLAT-482').click();
-  await page.getByRole('button', { name: 'Resume' }).click();
   await expect(terminal('Claude')).toContainText('fake-claude --resume');
+  await expect(terminal('Claude')).toContainText('-- Please continue.');
   await expect(space('PLAT-482')).toContainText('Idle');
 
   // Intake's Resume finds the Space too.
