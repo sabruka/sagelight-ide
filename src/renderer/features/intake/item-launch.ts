@@ -11,7 +11,7 @@ import {
   type TerminalApp,
 } from '@shared/domain';
 import { jiraKeysOf, projectsOf } from '@shared/jira-keys';
-import { ideStatusOf, NEXT_STATUS, type MoveTarget } from '@shared/statuses';
+import { flowNeighbours, ideStatusOf, isStepOnly, NEXT_STATUS, type FlowStep, type MoveTarget } from '@shared/statuses';
 import type { IconName } from '../../ui/Icon';
 import { mergeAvailability, offersClose } from './merge';
 
@@ -113,6 +113,11 @@ export type MoreAction =
   | { type: 'close-wont-do' }
   /** Move Ticket to In Review, Move to In QA, or Close Ticket as Done; `assign` asks who to hand it to first (Move to In QA and Assign). */
   | { type: 'move-ticket'; to: MoveTarget; assign?: true }
+  /**
+   * A step along Backlog → Selected for Development → In Development → In Review → In QA → Done, through the Jira API
+   * only: `back` for the step before. `needsApi` when the API is not set up for the ticket's site: shown, greyed out.
+   */
+  | { type: 'step-ticket'; to: FlowStep; back: boolean; needsApi?: true }
   /** Assign To…: hands the ticket to someone on its sprint board, or to nobody, without moving it. */
   | { type: 'assign-ticket' }
   | { type: 'remove' }
@@ -122,10 +127,18 @@ export type MoreAction =
 /**
  * The +'s actions: on a PR row, the repo's merge methods the primary doesn't use (none while GitHub would refuse), then
  * Copy Review Request Message on every PR, then Close on the owner's own PR; Move Ticket to In Review on a Jira ticket
- * In Progress, Move to In QA on one In Review, or Close Ticket as Done on one In QA (each read with the owner's status translations), then Assign To… and Close Ticket as Won't Do on every Jira ticket; Remove on an item the owner added (`addedAt`); last, when Start or QA leads, Start (or QA) with each worker
+ * In Progress, Move to In QA on one In Review, or Close Ticket as Done on one In QA (each read with the owner's status
+ * translations); else the step forward along the flow (Backlog to Selected for Development to In Development), then
+ * the step back; then Assign To… and Close Ticket as Won't Do on every Jira ticket. Steps need the Jira API for the
+ * ticket's site (`jiraSite`), and show greyed out without it; Remove on an item the owner added (`addedAt`); last, when Start or QA leads, Start (or QA) with each worker
  * app, for a launch in a different one than Settings names.
  */
-export function moreActions(item: IntakeItem, primary: PrimaryAction | null, addedAt: IsoDate | null): MoreAction[] {
+export function moreActions(
+  item: IntakeItem,
+  primary: PrimaryAction | null,
+  addedAt: IsoDate | null,
+  jiraSite: string | null = null,
+): MoreAction[] {
   const actions: MoreAction[] = [];
   if (item.kind === 'github-pr') {
     const availability = mergeAvailability(item);
@@ -135,15 +148,32 @@ export function moreActions(item: IntakeItem, primary: PrimaryAction | null, add
     actions.push({ type: 'copy-review-request' });
     if (offersClose(item)) actions.push({ type: 'close' });
   }
-  const next = item.kind === 'jira' ? NEXT_STATUS[ideStatusOf(item) ?? 'to-do'] : undefined;
-  if (next) actions.push({ type: 'move-ticket', to: next });
-  if (next === 'in-qa') actions.push({ type: 'move-ticket', to: next, assign: true });
-  if (item.kind === 'jira') actions.push({ type: 'assign-ticket' }, { type: 'close-wont-do' });
+  if (item.kind === 'jira') {
+    const from = ideStatusOf(item);
+    const { next, previous } = flowNeighbours(from);
+    const needsApi = apiHandles(item, jiraSite) ? {} : { needsApi: true as const };
+    const move = from === null ? undefined : NEXT_STATUS[from];
+    if (move) actions.push({ type: 'move-ticket', to: move });
+    if (move === 'in-qa') actions.push({ type: 'move-ticket', to: move, assign: true });
+    if (next && isStepOnly(from, next)) actions.push({ type: 'step-ticket', to: next, back: false, ...needsApi });
+    if (previous) actions.push({ type: 'step-ticket', to: previous, back: true, ...needsApi });
+    actions.push({ type: 'assign-ticket' }, { type: 'close-wont-do' });
+  }
   if (addedAt !== null) actions.push({ type: 'remove' });
   if (primary?.kind === 'launch') {
     for (const app of TERMINAL_APPS) actions.push({ type: 'launch-with', purpose: primary.purpose, app });
   }
   return actions;
+}
+
+/** The Jira API is set up for the ticket's own site. */
+function apiHandles(item: IntakeItem, jiraSite: string | null): boolean {
+  if (jiraSite === null) return false;
+  try {
+    return new URL(item.url).host.toLowerCase() === jiraSite;
+  } catch {
+    return false;
+  }
 }
 
 /** The primary button's label and icon. Every primary reads "Label ▷": the icon goes after the label. */

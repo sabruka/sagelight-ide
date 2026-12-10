@@ -120,6 +120,7 @@ export function compose(): Composition {
     settings,
     checkPrerequisites: () => checkPrerequisites({ exec: execFileText, bundledClaude: claudeExecutablePath }),
     testJira: () => jiraApi.testConnection(AbortSignal.timeout(20_000)),
+    jiraTokenStandIn: fakeJira !== undefined,
   });
 
   // ======================================================================== pets

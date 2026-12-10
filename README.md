@@ -187,6 +187,19 @@ then everyone on the board; picking one writes the assignee through the Jira API
 ticket, and **Unassigned** clears it. **Move to In QA and Assign** offers **Unassigned** too: it moves the ticket and
 clears its assignee, while **Move to In QA without assigning** leaves the assignee alone.
 
+The **+** also steps a ticket along **Backlog → Selected for Development → In Development → In Review → In QA → Done**,
+offering only the steps next to where it is: **Move to Selected for Development** and **Move to In Development** going
+forward, and **Move back to …** one step going back (a Backlog ticket has no step back; a Done ticket only goes back to
+In QA; Won't Do, Icebox and statuses Sagelight doesn't recognize get none). These steps go through the Jira API only,
+using whichever transition Jira offers to that status; if the workflow allows none, the row says where the ticket can go
+instead. Until the Jira API is set up (site, email and token in **Settings → Jira**), or for a ticket on another Jira
+site, they show greyed out with "Requires Jira API setup (Settings → Jira)". **Move Ticket to In Review**, **Move to In
+QA** and **Close Ticket as Done** work as before, with Claude as the fallback.
+
+**Status translations** has a row each for **Backlog** (To Do, Open, New…) and **Selected for Development** (Ready for
+Dev, Ready); both count as not started. Names saved under the old To Do row are sorted into the two automatically, and
+In Development counts as In Progress.
+
 ## Workspace Maintenance
 
 The **Workspace Maintenance** tab, next to Intake, shows what Claude leaves on disk, and clears the old parts:

@@ -2,10 +2,13 @@
 
 import type { IntakeItem } from '@shared/domain';
 import {
+  flowNeighbours,
   IDE_STATUS_LABEL,
   IDE_STATUSES,
   matchStatus,
   NEXT_STATUS,
+  STEP_LABEL,
+  type FlowStep,
   type MoveTarget,
   type StatusTranslations,
 } from '@shared/statuses';
@@ -30,6 +33,20 @@ export function movableTicket(item: IntakeItem, to: MoveTarget, translations: St
     throw new Error(
       `${item.externalId} is ${status}, not ${IDE_STATUS_LABEL[from]}, so it cannot be moved to ${IDE_STATUS_LABEL[to]}.`,
     );
+  }
+  return ticket;
+}
+
+/**
+ * A step along the flow: the ticket, or an error when it is not a plain Jira ticket whose status, read with the owner's
+ * translations, sits right before or after `to`.
+ */
+export function steppableTicket(item: IntakeItem, to: FlowStep, translations: StatusTranslations): Ticket {
+  const ticket = closableTicket(item, `moved to ${STEP_LABEL[to]}`);
+  const status = typeof item.metadata.status === 'string' ? item.metadata.status : 'no status';
+  const { next, previous } = flowNeighbours(matchStatus(status, translations));
+  if (to !== next && to !== previous) {
+    throw new Error(`${item.externalId} is ${status}, one step too far to move to ${STEP_LABEL[to]}.`);
   }
   return ticket;
 }

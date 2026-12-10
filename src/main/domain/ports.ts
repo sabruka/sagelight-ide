@@ -2,7 +2,7 @@ import type { SprintPerson } from '@shared/domain';
 // Ports: the interfaces domain services depend on (dependency inversion).
 // Concrete adapters live in src/main/infra and are wired only in src/main/composition.ts.
 
-import type { MoveTarget } from '@shared/statuses';
+import type { FlowStep, MoveTarget } from '@shared/statuses';
 import type {
   AgentDefinition,
   AgentFile,
@@ -94,6 +94,11 @@ export interface TicketActions {
    * `null` clears the assignee, `undefined` leaves it alone. Rejects with Jira's error.
    */
   moveTicket(ticket: Ticket, to: MoveTarget, signal: AbortSignal, assignee?: SprintPerson | null): Promise<void>;
+  /**
+   * Moves the ticket one step along the flow, forward or back, through the Jira API only. Rejects when the API is not
+   * set up for the ticket's site, or with Jira's error.
+   */
+  stepTicket(ticket: Ticket, to: FlowStep, signal: AbortSignal): Promise<void>;
   /** Assigns the ticket to `assignee`, or to nobody when `null`, and changes nothing else. Rejects with Jira's error. */
   assignTicket(ticket: Ticket, assignee: SprintPerson | null, signal: AbortSignal): Promise<void>;
   /** Everyone assigned an issue on the ticket's sprint board (`sprint`, else its project's open sprints), by name. */

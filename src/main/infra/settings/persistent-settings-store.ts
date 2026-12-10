@@ -98,6 +98,33 @@ const statusTranslations = z
     >;
   });
 
+const SELECTED_NAMES = new Set(['selected for development', 'ready for dev', 'ready']);
+const squash = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
+
+/**
+ * Translations saved before To Do split into Backlog and Selected for Development: Selected for Development, Ready for
+ * Dev and Ready move from To Do to Selected for Development, and To Do (no longer a status's own name) and In
+ * Development join Backlog and In Progress, unless the owner already put them elsewhere. Anything else passes as it is.
+ */
+export function splitToDo(stored: unknown): unknown {
+  if (typeof stored !== 'object' || stored === null || 'selected' in stored) return stored;
+  const old = stored as Record<string, unknown>;
+  const toDo = Array.isArray(old['to-do']) ? (old['to-do'] as unknown[]) : [];
+  const isSelected = (name: unknown) => typeof name === 'string' && SELECTED_NAMES.has(squash(name));
+  const taken = new Set(
+    Object.values(old).flatMap((names) =>
+      (Array.isArray(names) ? names : []).filter((n) => typeof n === 'string').map(squash),
+    ),
+  );
+  const unless = (name: string) => (taken.has(squash(name)) ? [] : [name]);
+  return {
+    ...old,
+    'to-do': [...toDo.filter((name) => !isSelected(name)), ...unless('To Do')],
+    selected: toDo.filter(isSelected),
+    'in-progress': [...(Array.isArray(old['in-progress']) ? old['in-progress'] : []), ...unless('In Development')],
+  };
+}
+
 /** The Jira Cloud site as typed: trimmed, lowercased, one trailing `/` dropped; blank is none. */
 const jira = z.object({
   site: z
@@ -184,9 +211,9 @@ const storedSchema = z.object({
   workspaceMap: fields.workspaceMap.catch(DEFAULT_SETTINGS.workspaceMap),
   autoRefresh: fields.autoRefresh.catch(DEFAULT_SETTINGS.autoRefresh),
   priorities: fields.priorities.catch({ before: [], after: [] }),
-  statusTranslations: fields.statusTranslations.catch(
-    () => structuredClone(DEFAULT_SETTINGS.statusTranslations) as Record<IdeStatus, string[]>,
-  ),
+  statusTranslations: z
+    .preprocess(splitToDo, fields.statusTranslations)
+    .catch(() => structuredClone(DEFAULT_SETTINGS.statusTranslations) as Record<IdeStatus, string[]>),
   theme: fields.theme.catch(DEFAULT_SETTINGS.theme),
   focus: fields.focus.catch([]),
   collapsedGroups: fields.collapsedGroups.catch([]),

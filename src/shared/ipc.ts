@@ -30,7 +30,7 @@ import type {
   SettingsPatch,
   SourceId,
 } from './domain';
-import type { MoveTarget } from './statuses';
+import type { FlowStep, MoveTarget } from './statuses';
 
 export type Unsubscribe = () => void;
 
@@ -223,6 +223,11 @@ export interface TicketsApi {
    */
   moveTicket(input: { itemId: ItemId; to: MoveTarget; assignee?: { accountId: string } | null }): Promise<void>;
   /**
+   * Moves a Jira ticket in Intake one step along Backlog → Selected for Development → In Development → In Review → In
+   * QA → Done, forward or back, through the Jira API only, then re-reads Jira. Rejects without the API set up.
+   */
+  stepTicket(input: { itemId: ItemId; to: FlowStep }): Promise<void>;
+  /**
    * Assigns a Jira ticket in Intake to someone on its last sprint board read, or to nobody (`null`, Unassigned),
    * through the Jira API or Claude, then re-reads Jira.
    */
@@ -298,6 +303,7 @@ export const IPC = {
   tickets: {
     closeWontDo: 'tickets:closeWontDo',
     moveTicket: 'tickets:moveTicket',
+    stepTicket: 'tickets:stepTicket',
     assignTicket: 'tickets:assignTicket',
     sprintPeople: 'tickets:sprintPeople',
   },

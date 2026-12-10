@@ -136,11 +136,13 @@ type SectionId =
 
 /** What Sagelight does with each status: the line under its name in Status translations. */
 const STATUS_ROLE: Record<IdeStatus, string> = {
-  'to-do': 'Not started: no green dot, and sprint work under way ranks above it.',
-  'in-progress': 'Started. Its + offers Move Ticket to In Review.',
-  'in-review': 'Started. Merge PR leads once its PR is approved; its + offers Move to In QA.',
-  'in-qa': 'Started. Its primary action is QA; Move to In QA lands here. Its + offers Close Ticket as Done.',
-  done: 'Finished: no dot, and its open windows show in Workspace Maintenance.',
+  'to-do':
+    'Not started: no green dot, and sprint work under way ranks above it. Its + offers Move to Selected for Development.',
+  selected: 'Not started, like Backlog. Its + offers Move to In Development, and back to Backlog.',
+  'in-progress': 'Started; the flow calls it In Development. Its + offers Move Ticket to In Review, and back.',
+  'in-review': 'Started. Merge PR leads once its PR is approved; its + offers Move to In QA, and back.',
+  'in-qa': 'Started. Its primary action is QA; Move to In QA lands here. Its + offers Close Ticket as Done, and back.',
+  done: 'Finished: no dot, and its open windows show in Workspace Maintenance. Its + offers Move back to In QA.',
   'wont-do': 'Finished, like Done.',
   icebox: 'Parked: the Jira scout leaves it out of Intake.',
 };

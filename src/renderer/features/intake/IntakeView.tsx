@@ -1,4 +1,4 @@
-import { IDE_STATUS_LABEL } from '@shared/statuses';
+import { IDE_STATUS_LABEL, STEP_LABEL } from '@shared/statuses';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { projectsOf } from '@shared/jira-keys';
 import {
@@ -99,6 +99,7 @@ export function IntakeView({ navigate }: ViewProps) {
       collapsed={{ ...collapsed, value: collapsed.value }}
       slack={{ show: SLACK_SHOWN, threshold: settings.slackThreshold }}
       rowControls={settings.rowControls}
+      jiraSite={settings.jiraSite}
       navigate={navigate}
     />
   );
@@ -115,9 +116,11 @@ interface IntakeProps extends ViewProps {
   slack: SlackView;
   /** Settings → Intake row buttons: which buttons each row shows. */
   rowControls: RowControls;
+  /** The Jira site the API is set up for, or null: the + steps along the flow need it. */
+  jiraSite: string | null;
 }
 
-function Intake({ snapshot, focus, collapsed, slack, rowControls, navigate }: IntakeProps) {
+function Intake({ snapshot, focus, collapsed, slack, rowControls, jiraSite, navigate }: IntakeProps) {
   const now = useNow();
   const [filters, setFilters] = useState<IntakeFilters>(DEFAULT_FILTERS);
   const [selectedId, setSelectedId] = useState<ItemId | null>(null);
@@ -377,6 +380,11 @@ function Intake({ snapshot, focus, collapsed, slack, rowControls, navigate }: In
         if (assignee === undefined) return `${moved}.`;
         return assignee ? `${moved} and assigned it to ${assignee.displayName}.` : `${moved} and unassigned it.`;
       }),
+    stepTicket: (entry, to) =>
+      void run(entry, async () => {
+        await sagelight.tickets.stepTicket({ itemId: entry.item.id, to });
+        return `Moved ${entry.item.externalId} to ${STEP_LABEL[to]}.`;
+      }),
     assignTicket: (entry, assignee) =>
       void run(entry, async () => {
         await sagelight.tickets.assignTicket({
@@ -537,6 +545,7 @@ function Intake({ snapshot, focus, collapsed, slack, rowControls, navigate }: In
                       primary={primaryOf(entry)}
                       resume={resumeOf(entry)}
                       controls={rowControls}
+                      jiraSite={jiraSite}
                       actions={actions}
                     />
                   );

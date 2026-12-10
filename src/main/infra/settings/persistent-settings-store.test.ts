@@ -301,6 +301,46 @@ describe('PersistentSettingsStore', () => {
     expect(kv.data.get('settings')).toEqual({ ...kept, ...start, ...jira, theme: 'future' });
   });
 
+  it("splits translations saved before Selected for Development, keeping the owner's own names", () => {
+    const saved = {
+      'to-do': ['Backlog', 'Open', 'Ready', 'Selected for Development', 'Ready for Dev', 'Refined'],
+      'in-progress': ['Doing'],
+      'in-review': ['Code Review'],
+      'in-qa': ['QA'],
+      done: ['Closed'],
+      'wont-do': [],
+      icebox: [],
+    };
+    const kv = mapStore({ settings: { ...DEFAULT_SETTINGS, statusTranslations: saved } });
+
+    expect(new PersistentSettingsStore(kv, cipher()).get().statusTranslations).toEqual({
+      ...saved,
+      'to-do': ['Open', 'Refined', 'To Do'],
+      selected: ['Ready', 'Ready for Dev'],
+      'in-progress': ['Doing', 'In Development'],
+    });
+  });
+
+  it('leaves To Do and In Development where the owner already put them when splitting', () => {
+    const saved = {
+      'to-do': ['Ready'],
+      'in-progress': ['To Do'],
+      'in-review': ['In Development'],
+      'in-qa': [],
+      done: [],
+      'wont-do': [],
+      icebox: [],
+    };
+    const kv = mapStore({ settings: { ...DEFAULT_SETTINGS, statusTranslations: saved } });
+
+    expect(new PersistentSettingsStore(kv, cipher()).get().statusTranslations).toMatchObject({
+      'to-do': [],
+      selected: ['Ready'],
+      'in-progress': ['To Do'],
+      'in-review': ['In Development'],
+    });
+  });
+
   it('falls back to the defaults for each corrupt newer setting and keeps the rest', () => {
     const kv = mapStore({
       settings: {
@@ -467,7 +507,16 @@ describe('settingsPatchSchema', () => {
   });
 
   it('trims status translations, drops blanks and repeats, and keeps each name under the first status that has it', () => {
-    const none = { 'to-do': [], 'in-progress': [], 'in-review': [], 'in-qa': [], done: [], 'wont-do': [], icebox: [] };
+    const none = {
+      'to-do': [],
+      selected: [],
+      'in-progress': [],
+      'in-review': [],
+      'in-qa': [],
+      done: [],
+      'wont-do': [],
+      icebox: [],
+    };
     const patch = {
       statusTranslations: {
         ...none,

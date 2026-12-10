@@ -1,4 +1,4 @@
-import type { MoveTarget } from '@shared/statuses';
+import type { FlowStep, MoveTarget } from '@shared/statuses';
 import type { Nesting, SetEdge } from './related';
 import { useEffect, useRef, type ReactNode } from 'react';
 import type {
@@ -104,6 +104,8 @@ export interface RowActions {
    * to nobody when null.
    */
   moveTicket: (entry: IntakeEntry, to: MoveTarget, assignee?: SprintPerson | null) => void;
+  /** A step along the flow, forward or back, through the Jira API only. */
+  stepTicket: (entry: IntakeEntry, to: FlowStep) => void;
   /** Assign To…: hands the ticket to `assignee`, or to nobody when null, without moving it. */
   assignTicket: (entry: IntakeEntry, assignee: SprintPerson | null) => void;
   /** Who is on the ticket's sprint board, for Move to In QA and Assign, and Assign To…. */
@@ -150,6 +152,8 @@ interface IntakeRowProps {
   resume: ParentResume | null;
   /** Settings → Intake row buttons: which of Bump, Park, Pin and Snooze show. Their shortcuts work either way. */
   controls: RowControls;
+  /** The Jira site the API is set up for, or null: without it the + shows the flow steps greyed out. */
+  jiraSite: string | null;
   actions: RowActions;
 }
 
@@ -173,6 +177,7 @@ export function IntakeRow(props: IntakeRowProps) {
     primary,
     resume,
     controls,
+    jiraSite,
     actions,
   } = props;
   const { item, ranking, visibility, changedSincePark } = entry;
@@ -198,6 +203,7 @@ export function IntakeRow(props: IntakeRowProps) {
     else if (action.type === 'close-wont-do') actions.openPanel(item.id, { kind: 'wont-do' });
     else if (action.type === 'move-ticket' && action.assign) actions.openPanel(item.id, { kind: 'assign' });
     else if (action.type === 'move-ticket') actions.moveTicket(entry, action.to);
+    else if (action.type === 'step-ticket') actions.stepTicket(entry, action.to);
     else if (action.type === 'assign-ticket') actions.openPanel(item.id, { kind: 'assign-to' });
     else if (action.type === 'launch-with') actions.launchWith(entry, action.purpose, action.app);
     else actions.openPanel(item.id, { kind: 'pr-confirm', action });
@@ -415,7 +421,7 @@ export function IntakeRow(props: IntakeRowProps) {
               onRun={() => actions.primary(entry, primary)}
               more={
                 <MoreMenu
-                  actions={moreActions(item, primary, entry.addedAt)}
+                  actions={moreActions(item, primary, entry.addedAt, jiraSite)}
                   open={panel?.kind === 'more'}
                   disabled={busy}
                   onToggle={() => toggle({ kind: 'more' })}

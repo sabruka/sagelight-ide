@@ -12,6 +12,7 @@ const STARTED = 'Retire the old CSV export';
 const REVIEWING = 'Fix the login timeout on the parent portal';
 const DOING = 'Show the order total on the receipt';
 const TESTING = 'Round the cart total to the cent';
+const WAITING = "Archive last year's invoices";
 
 let userData: string;
 let writes: string;
@@ -43,6 +44,7 @@ test.beforeAll(async () => {
     onJira('PLAT-483', REVIEWING, 'In Review'),
     onJira('PLAT-484', DOING, 'Doing'),
     onJira('PLAT-485', TESTING, 'In QA'),
+    onJira('PLAT-486', WAITING, 'Backlog'),
   ]);
   writeFileSync(
     join(userData, 'settings.json'),
@@ -229,4 +231,26 @@ test('a status translated to In Progress in Settings offers the move too, keepin
   await openMore(DOING);
   await expect(page.getByRole('menuitem', { name: /Move Ticket to In Review/ })).toBeVisible();
   await page.keyboard.press('Escape');
+});
+
+test('without the Jira API set up, the flow steps show greyed out, saying why, and write nothing', async () => {
+  const before = jiraWrites().length;
+  await openMore(WAITING);
+  const select = page.getByRole('menuitem', { name: /Move to Selected for Development/ });
+  await expect(select).toHaveAttribute('aria-disabled', 'true');
+  await expect(select).toContainText('Requires Jira API setup (Settings → Jira)');
+  await select.click({ force: true });
+  await page.keyboard.press('Escape');
+
+  await openMore(REVIEWING);
+  await expect(page.getByRole('menuitem', { name: /Move back to In Development/ })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+  // Move Ticket's own moves still work without the API, through Claude.
+  await expect(page.getByRole('menuitem', { name: /Move to In QA(?! and Assign)/ })).not.toHaveAttribute(
+    'aria-disabled',
+  );
+  await page.keyboard.press('Escape');
+  expect(jiraWrites().length).toBe(before);
 });

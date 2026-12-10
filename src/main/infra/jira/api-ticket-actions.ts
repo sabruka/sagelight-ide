@@ -1,5 +1,14 @@
 import type { SprintPerson } from '@shared/domain';
-import { IDE_STATUS_LABEL, matchStatus, statusRank, type MoveTarget, type StatusTranslations } from '@shared/statuses';
+import {
+  IDE_STATUS_LABEL,
+  matchStatus,
+  STEP_LABEL,
+  statusRank,
+  type FlowStep,
+  type IdeStatus,
+  type MoveTarget,
+  type StatusTranslations,
+} from '@shared/statuses';
 import type { TicketActions } from '../../domain/ports';
 import type { Ticket } from '../../domain/tickets';
 import { sprintBoardJql } from '../claude/claude-sprint-people';
@@ -9,8 +18,11 @@ import type { JiraFallbacks } from './jira-fallbacks';
 
 export interface ApiTicketActionsDeps {
   api: JiraApi;
-  /** Today's Claude path: tickets the API does not handle, and reads before the first write that find Jira unavailable. */
-  fallback: TicketActions;
+  /**
+   * Today's Claude path: tickets the API does not handle, and reads before the first write that find Jira unavailable.
+   * Flow steps have none.
+   */
+  fallback: Omit<TicketActions, 'stepTicket'>;
   fallbacks: JiraFallbacks;
   translations: () => StatusTranslations;
 }
@@ -23,6 +35,28 @@ const messageOf = (error: unknown): string => (error instanceof Error ? error.me
 /** The statuses the transitions lead to, each once, for a refusal that says where the ticket can go. */
 const destinations = (transitions: readonly JiraTransition[]): string =>
   [...new Set(transitions.map((t) => t.to.name))].join(', ');
+
+/** The transition to `to` with the best-ranked name, or a refusal saying where the ticket can go instead. */
+function transitionTo(
+  key: string,
+  to: IdeStatus,
+  label: string,
+  transitions: readonly JiraTransition[],
+  translations: StatusTranslations,
+): JiraTransition {
+  // Jira's order is arbitrary, and Done's translations include Cancelled: take the best-ranked name, not the first.
+  const chosen = transitions
+    .filter((t) => matchStatus(t.to.name, translations) === to)
+    .reduce<JiraTransition | undefined>(
+      (best, t) =>
+        best && statusRank(best.to.name, to, translations) <= statusRank(t.to.name, to, translations) ? best : t,
+      undefined,
+    );
+  if (chosen) return chosen;
+  const where =
+    transitions.length > 0 ? `It can move to: ${destinations(transitions)}.` : 'Jira offers no transitions.';
+  throw new JiraRejected(`${key} cannot move to ${label} from here. ${where}`, null);
+}
 
 const isPerson = (value: unknown): value is SprintPerson =>
   typeof value === 'object' &&
@@ -44,20 +78,7 @@ export class ApiTicketActions implements TicketActions {
     const transitions = await this.beforeWrite(() => api.transitions(ticket.key, signal), signal);
     if (transitions === UNAVAILABLE) return fallback.moveTicket(ticket, to, signal, assignee);
     const label = IDE_STATUS_LABEL[to];
-    const translations = this.deps.translations();
-    // Jira's order is arbitrary, and Done's translations include Cancelled: take the best-ranked name, not the first.
-    const chosen = transitions
-      .filter((t) => matchStatus(t.to.name, translations) === to)
-      .reduce<JiraTransition | undefined>(
-        (best, t) =>
-          best && statusRank(best.to.name, to, translations) <= statusRank(t.to.name, to, translations) ? best : t,
-        undefined,
-      );
-    if (!chosen) {
-      const where =
-        transitions.length > 0 ? `It can move to: ${destinations(transitions)}.` : 'Jira offers no transitions.';
-      throw new JiraRejected(`${ticket.key} cannot move to ${label} from here. ${where}`, null);
-    }
+    const chosen = transitionTo(ticket.key, to, label, transitions, this.deps.translations());
     await api.transition(ticket.key, chosen.id, signal);
     if (assignee !== undefined) {
       try {
@@ -69,6 +90,22 @@ export class ApiTicketActions implements TicketActions {
         });
       }
     }
+    this.deps.fallbacks.succeeded();
+  }
+
+  /**
+   * A step along the flow through the API alone: a ticket the API does not handle is refused, and Jira unavailable is
+   * reported, never handed to Claude.
+   */
+  async stepTicket(ticket: Ticket, to: FlowStep, signal: AbortSignal): Promise<void> {
+    const label = STEP_LABEL[to];
+    if (!this.handles(ticket)) {
+      throw new Error(`Moving ${ticket.key} to ${label} requires Jira API setup (Settings → Jira).`);
+    }
+    const { api } = this.deps;
+    const transitions = await api.transitions(ticket.key, signal);
+    const chosen = transitionTo(ticket.key, to, label, transitions, this.deps.translations());
+    await api.transition(ticket.key, chosen.id, signal);
     this.deps.fallbacks.succeeded();
   }
 

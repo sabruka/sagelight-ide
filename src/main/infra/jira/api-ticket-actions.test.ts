@@ -63,7 +63,7 @@ function setup(opts: Opts = {}) {
     },
   };
   const board: SprintPerson[] = [{ accountId: 'acct-claude', displayName: 'From Claude' }];
-  const fallback: TicketActions = {
+  const fallback: Omit<TicketActions, 'stepTicket'> = {
     moveTicket: async (...args) => void fallbackCalls.push(['moveTicket', ...args]),
     closeWontDo: async (...args) => void fallbackCalls.push(['closeWontDo', ...args]),
     assignTicket: async (...args) => void fallbackCalls.push(['assignTicket', ...args]),
@@ -83,6 +83,51 @@ function setup(opts: Opts = {}) {
   });
   return { actions, calls, fallbackCalls, fallbackReasons, board, succeeded: () => succeeded };
 }
+
+describe('ApiTicketActions.stepTicket', () => {
+  it('moves one step through the transition whose target is that step, by its name or a translation', async () => {
+    const t = setup({
+      transitions: [to('11', 'Backlog'), to('21', 'Selected for Development'), to('31', 'In Development')],
+    });
+    await t.actions.stepTicket(ticket, 'in-progress', signal);
+    expect(t.calls).toEqual([
+      ['transitions', 'GG-1', signal],
+      ['transition', 'GG-1', '31', signal],
+    ]);
+    expect(t.succeeded()).toBe(1);
+  });
+
+  it('moves back a step the same way', async () => {
+    const t = setup({ transitions: [to('11', 'Backlog'), to('31', 'In Development')] });
+    await t.actions.stepTicket(ticket, 'to-do', signal);
+    expect(t.calls.at(-1)).toEqual(['transition', 'GG-1', '11', signal]);
+  });
+
+  it("says where the ticket can go when Jira's workflow has no transition to that step", async () => {
+    const t = setup({ transitions: [to('11', 'Backlog'), to('41', 'Done')] });
+    await expect(t.actions.stepTicket(ticket, 'selected', signal)).rejects.toThrow(
+      new JiraRejected('GG-1 cannot move to Selected for Development from here. It can move to: Backlog, Done.', null),
+    );
+    expect(t.calls).toEqual([['transitions', 'GG-1', signal]]);
+  });
+
+  it('never hands a step to Claude: refused without the API, reported when Jira is unavailable', async () => {
+    const off = setup({ configured: false });
+    await expect(off.actions.stepTicket(ticket, 'selected', signal)).rejects.toThrow(
+      'Moving GG-1 to Selected for Development requires Jira API setup (Settings → Jira).',
+    );
+    const other = setup();
+    await expect(
+      other.actions.stepTicket({ ...ticket, site: 'other.atlassian.net' }, 'selected', signal),
+    ).rejects.toThrow('requires Jira API setup');
+    const down = setup({ transitions: new JiraUnavailable('Jira is not answering') });
+    await expect(down.actions.stepTicket(ticket, 'selected', signal)).rejects.toThrow('Jira is not answering');
+    for (const t of [off, other, down]) {
+      expect(t.fallbackCalls).toEqual([]);
+      expect(t.fallbackReasons).toEqual([]);
+    }
+  });
+});
 
 describe('ApiTicketActions.moveTicket', () => {
   it('moves through the transition whose target translates to In QA', async () => {

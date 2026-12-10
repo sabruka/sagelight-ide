@@ -4,8 +4,8 @@ import type { ItemId, SprintPerson } from '@shared/domain';
 import { IPC } from '@shared/ipc';
 import type { ItemLookup, TicketActions } from '../domain/ports';
 import { itemIdSchema } from '../domain/schemas';
-import { MOVE_TARGETS, type StatusTranslations } from '@shared/statuses';
-import { closableTicket, movableTicket } from '../domain/tickets';
+import { FLOW_STEPS, MOVE_TARGETS, type StatusTranslations } from '@shared/statuses';
+import { closableTicket, movableTicket, steppableTicket } from '../domain/tickets';
 
 /** A Claude run that posts one comment and makes one move; every ticket action gets as long. */
 const CLOSE_TIMEOUT_MS = 120_000;
@@ -15,6 +15,7 @@ const closeSchema = z.object({ itemId: itemIdSchema, comment: z.string().trim().
 /** Someone on the sprint board, or `null` for Unassigned. */
 const assigneeSchema = z.object({ accountId: z.string().min(1).max(128) }).nullable();
 const moveSchema = z.object({ itemId: itemIdSchema, to: z.enum(MOVE_TARGETS), assignee: assigneeSchema.optional() });
+const stepSchema = z.object({ itemId: itemIdSchema, to: z.enum(FLOW_STEPS) });
 const assignSchema = z.object({ itemId: itemIdSchema, assignee: assigneeSchema });
 const peopleSchema = z.object({ itemId: itemIdSchema });
 
@@ -81,6 +82,14 @@ export function registerTicketsIpc({ items, actions, closed, moved, failed, tran
     const person = assignee === undefined ? undefined : onBoard(itemId, item.externalId, assignee);
     const ticket = movableTicket(item, to, translations());
     await attempt(itemId, () => actions.moveTicket(ticket, to, AbortSignal.timeout(CLOSE_TIMEOUT_MS), person));
+    moved(itemId);
+  });
+  ipcMain.handle(IPC.tickets.stepTicket, async (_event, input: unknown) => {
+    const { itemId, to } = stepSchema.parse(input);
+    const item = items.get(itemId);
+    if (!item) throw new Error(`No Intake item ${itemId}`);
+    const ticket = steppableTicket(item, to, translations());
+    await attempt(itemId, () => actions.stepTicket(ticket, to, AbortSignal.timeout(CLOSE_TIMEOUT_MS)));
     moved(itemId);
   });
   ipcMain.handle(IPC.tickets.assignTicket, async (_event, input: unknown) => {

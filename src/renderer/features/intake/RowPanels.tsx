@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import type { IntakeItem, LaunchPlan, SprintPerson } from '@shared/domain';
-import type { MoveTarget } from '@shared/statuses';
+import { STEP_LABEL, type MoveTarget } from '@shared/statuses';
 import { Button } from '../../ui/Button';
 import { HoverCard } from '../../ui/HoverCard';
 import { Icon, type IconName } from '../../ui/Icon';
@@ -151,6 +151,9 @@ const MOVE_LABEL: Record<MoveTarget, string> = {
   done: 'Close Ticket as Done',
 };
 
+/** Why a flow step is greyed out. */
+const REQUIRES_JIRA_API = 'Requires Jira API setup (Settings → Jira)';
+
 const MORE_ACTION_ITEM = (action: MoreAction): Omit<MenuItem, 'onSelect'> => {
   switch (action.type) {
     case 'merge':
@@ -187,6 +190,14 @@ const MORE_ACTION_ITEM = (action: MoreAction): Omit<MenuItem, 'onSelect'> => {
         label: MOVE_LABEL[action.to],
         hint: action.to === 'done' ? 'Moves it to Done in Jira' : 'Moves it in Jira',
         icon: 'send',
+      };
+    case 'step-ticket':
+      return {
+        id: `step-to-${action.to}`,
+        label: `${action.back ? 'Move back to' : 'Move to'} ${STEP_LABEL[action.to]}`,
+        hint: action.needsApi ? REQUIRES_JIRA_API : 'Moves it in Jira',
+        icon: 'send',
+        ...(action.needsApi && { disabled: true }),
       };
     case 'assign-ticket':
       return {
