@@ -30,6 +30,14 @@ import type {
   SettingsPatch,
   SourceId,
 } from './domain';
+import type {
+  EpicMatch,
+  PlanCreateInput,
+  PlanDiscovery,
+  PlanEdit,
+  PlanProjectSummary,
+  PlanProjectView,
+} from './planning';
 import type { MoveTarget } from './statuses';
 
 export type Unsubscribe = () => void;
@@ -163,6 +171,35 @@ export interface SagelightApi {
   tickets: TicketsApi;
   maintenance: MaintenanceApi;
   workspace: WorkspaceApi;
+  planning: PlanningApi;
+}
+
+/**
+ * Planning: one project per feature, a JSON file each in the planning folder, its flow a DAG of nodes whose states come
+ * from the PRD, the RFC, the design links and the epic, or from the owner's hand. Each rejects with words for the owner.
+ */
+export interface PlanningApi {
+  /** Every project in the planning folder, by title. */
+  list(): Promise<PlanProjectSummary[]>;
+  /** The folder the projects live in, `~` expanded. */
+  folder(): Promise<string>;
+  /** One project as last saved; reads nothing. */
+  open(id: string): Promise<PlanProjectView>;
+  /** Reads the project's PRD, RFC and epic again, and works its states out. */
+  refresh(id: string): Promise<PlanProjectView>;
+  /**
+   * Starting a project from one link (an epic key or link, a PRD, an RFC or a design link): the epic it is or its PRD
+   * links, else epics found by the title, a new epic to offer, and the links the documents point at.
+   */
+  discover(input: { link: string; title: string }): Promise<PlanDiscovery>;
+  searchEpics(input: { text: string }): Promise<EpicMatch[]>;
+  /** Creates an epic in Jira, after the owner confirms its name and project. */
+  createEpic(input: { summary: string; projectKey: string }): Promise<EpicMatch>;
+  create(input: PlanCreateInput): Promise<PlanProjectView>;
+  /** Deletes the project's file. */
+  remove(id: string): Promise<void>;
+  /** One change to the project: a node's state, the flow, its links, its title or its epic. */
+  edit(input: { id: string; edit: PlanEdit }): Promise<PlanProjectView>;
 }
 
 /**
@@ -323,5 +360,17 @@ export const IPC = {
     changed: 'workspace:changed', // main -> renderer event
     data: 'workspace:data', // main -> renderer event
     reveal: 'workspace:reveal', // main -> renderer event
+  },
+  planning: {
+    list: 'planning:list',
+    folder: 'planning:folder',
+    open: 'planning:open',
+    refresh: 'planning:refresh',
+    discover: 'planning:discover',
+    searchEpics: 'planning:searchEpics',
+    createEpic: 'planning:createEpic',
+    create: 'planning:create',
+    remove: 'planning:remove',
+    edit: 'planning:edit',
   },
 } as const;
