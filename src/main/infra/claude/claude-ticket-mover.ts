@@ -30,21 +30,42 @@ const setKeys = (input: Record<string, unknown>) => Object.keys(input).filter((k
 
 const quoted = (names: readonly string[]) => names.map((name) => `"${name}"`).join(' or ');
 
+/** The `fields` an assignment to `assignee` sets, as the request writes it: `null` clears the assignee. */
+export const assigneeFields = (assignee: SprintPerson | null): string =>
+  assignee ? `{"assignee": {"accountId": "${assignee.accountId}"}}` : '{"assignee": null}';
+
+/**
+ * True for an `editJiraIssue` on that one ticket whose fields are exactly the assignment to `assignee`:
+ * `{"assignee": {"accountId": <its id>}}`, or `{"assignee": null}` for Unassigned. Nothing else on the ticket changes.
+ */
+export const isAssigneeEdit = (ticket: Ticket, assignee: SprintPerson | null, input: Record<string, unknown>) => {
+  const fields = isObject(input.fields) ? input.fields : {};
+  const to = fields.assignee;
+  return (
+    input.issueIdOrKey === ticket.key &&
+    input.cloudId === ticket.site &&
+    setKeys(input).every((key) => EDIT_KEYS.has(key)) &&
+    setKeys(fields).length === 1 &&
+    (assignee === null ? to === null : isObject(to) && setKeys(to).length === 1 && to.accountId === assignee.accountId)
+  );
+};
+
 /**
  * Moves a ticket to In Review, In QA or Done, or what the owner's board calls it (Settings → Status translations),
  * through the owner's Atlassian connector, with the `ticket-mover` agent on the source model. The run may make that one
  * move on that one ticket, and list its transitions to find the board's name or explain a refusal. Given an assignee
- * (Move to In QA and Assign), it may then assign the ticket to that one person, once. Anything else is denied before
- * any permission rule (see SdkClaudeRunner).
+ * (Move to In QA and Assign), it may then assign the ticket to that one person, or to nobody for `null`, once.
+ * Anything else is denied before any permission rule (see SdkClaudeRunner).
  */
 export class ClaudeTicketMover {
   constructor(private readonly deps: Pick<ClaudeSourceDeps, 'runner' | 'catalog' | 'settings'>) {}
 
-  async moveTicket(ticket: Ticket, to: MoveTarget, signal: AbortSignal, assignee?: SprintPerson): Promise<void> {
+  async moveTicket(ticket: Ticket, to: MoveTarget, signal: AbortSignal, assignee?: SprintPerson | null): Promise<void> {
     const label = IDE_STATUS_LABEL[to];
     const names = statusNames(to, this.deps.settings.get().statusTranslations);
     const isTarget = (value: unknown): boolean =>
       isObject(value) && setKeys(value).length === 1 && typeof value.name === 'string' && names.includes(value.name);
+    const assigning = assignee !== undefined;
     let moved = false;
     let assigned = false;
     const gate = (tool: string, input: Record<string, unknown>): boolean => {
@@ -65,25 +86,19 @@ export class ClaudeTicketMover {
           isTarget(input.targetStatus);
         return moved;
       }
-      if (tool === JIRA_EDIT && assignee && moved && !assigned) {
-        const fields = isObject(input.fields) ? input.fields : {};
-        const to = isObject(fields.assignee) ? fields.assignee : {};
-        assigned =
-          input.issueIdOrKey === ticket.key &&
-          input.cloudId === ticket.site &&
-          setKeys(input).every((key) => EDIT_KEYS.has(key)) &&
-          setKeys(fields).length === 1 &&
-          setKeys(to).length === 1 &&
-          to.accountId === assignee.accountId;
+      if (tool === JIRA_EDIT && assignee !== undefined && moved && !assigned) {
+        assigned = isAssigneeEdit(ticket, assignee, input);
         return assigned;
       }
       return false;
     };
-    const assign = assignee
-      ? [
-          `Once it has moved, assign it to ${assignee.displayName}: editJiraIssue with cloudId "${ticket.site}", issueIdOrKey "${ticket.key}" and fields {"assignee": {"accountId": "${assignee.accountId}"}}, and nothing else. If it did not move, do not assign it.`,
-        ]
-      : [];
+    const what = assignee ? `assign it to ${assignee.displayName}` : 'unassign it';
+    const assign =
+      assignee !== undefined
+        ? [
+            `Once it has moved, ${what}: editJiraIssue with cloudId "${ticket.site}", issueIdOrKey "${ticket.key}" and fields ${assigneeFields(assignee)}, and nothing else. If it did not move, do not ${assignee ? 'assign' : 'unassign'} it.`,
+          ]
+        : [];
     const list = `executeRead with name "${LIST_TRANSITIONS}", cloudId "${ticket.site}", inputs {"issueIdOrKey": "${ticket.key}"}`;
     const steps =
       names.length === 1
@@ -104,12 +119,12 @@ export class ClaudeTicketMover {
           `Move the Jira ticket ${ticket.key} on the site ${ticket.site} (pass "${ticket.site}" as cloudId) to ${label}.`,
           ...steps,
           ...assign,
-          assignee
+          assigning
             ? 'Then report whether it moved, the status it landed in, and whether it was assigned.'
             : 'Then report whether it moved and the status it landed in.',
         ].join('\n'),
         model: this.deps.settings.get().models.fetch,
-        allowedTools: assignee ? [JIRA_READ, JIRA_TRANSITION, JIRA_EDIT] : [JIRA_READ, JIRA_TRANSITION],
+        allowedTools: assigning ? [JIRA_READ, JIRA_TRANSITION, JIRA_EDIT] : [JIRA_READ, JIRA_TRANSITION],
         canUseTool: gate,
         maxTurns: MAX_TURNS,
         signal,
@@ -121,9 +136,9 @@ export class ClaudeTicketMover {
     if (output.status !== null && !names.includes(output.status)) {
       throw new Error(`${ticket.key} landed in ${output.status}, not ${label}.`);
     }
-    if (assignee && (!assigned || output.assigned !== true)) {
+    if (assigning && (!assigned || output.assigned !== true)) {
       const why = output.error ? `: ${output.error}` : '.';
-      throw new Error(`Moved ${ticket.key} to ${label}, but could not assign it to ${assignee.displayName}${why}`);
+      throw new Error(`Moved ${ticket.key} to ${label}, but could not ${what}${why}`);
     }
   }
 }

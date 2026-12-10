@@ -309,6 +309,14 @@ describe('JiraApi', () => {
     expect(calls[0]?.body).toEqual({ accountId: 'acct-ana' });
   });
 
+  it('unassigns with a null accountId', async () => {
+    const { api, calls } = setup(() => new Response(null, { status: 204 }));
+    await api.assign('A-1', null, sig());
+    expect(calls[0]?.method).toBe('PUT');
+    expect(calls[0]?.url).toBe('https://acme.atlassian.net/rest/api/3/issue/A-1/assignee');
+    expect(calls[0]?.body).toEqual({ accountId: null });
+  });
+
   it('sends every request to baseUrl without a scoped retry', async () => {
     const { api, calls } = setup(() => json({}, 401), { baseUrl: 'http://127.0.0.1:9' });
     await expect(api.myself(sig())).rejects.toBeInstanceOf(JiraUnavailable);

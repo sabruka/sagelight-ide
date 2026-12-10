@@ -25,9 +25,20 @@ export class RecordingTicketActions implements TicketActions {
     { key, site }: Ticket,
     to: MoveTarget,
     _signal?: AbortSignal,
-    assignee?: SprintPerson,
+    assignee?: SprintPerson | null,
   ): Promise<void> {
-    const write = { type: 'moveTicket', key, site, to, ...(assignee ? { assignee: assignee.accountId } : {}) };
+    const write = {
+      type: 'moveTicket',
+      key,
+      site,
+      to,
+      ...(assignee !== undefined ? { assignee: assignee?.accountId ?? null } : {}),
+    };
+    appendFileSync(this.path, `${JSON.stringify(write)}\n`);
+  }
+
+  async assignTicket({ key, site }: Ticket, assignee: SprintPerson | null, _signal?: AbortSignal): Promise<void> {
+    const write = { type: 'assignTicket', key, site, assignee: assignee?.accountId ?? null };
     appendFileSync(this.path, `${JSON.stringify(write)}\n`);
   }
 

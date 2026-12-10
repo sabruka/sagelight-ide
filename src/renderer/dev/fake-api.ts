@@ -449,6 +449,12 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
           if (item.kind !== 'jira') throw new Error(`${item.externalId} is not a Jira ticket.`);
           console.info('[fake api] would move', item.externalId, 'to', to);
         }),
+      assignTicket: ({ itemId, assignee }) =>
+        act(() => {
+          const { item } = row(itemId);
+          if (item.kind !== 'jira') throw new Error(`${item.externalId} is not a Jira ticket.`);
+          console.info('[fake api] would assign', item.externalId, 'to', assignee?.accountId ?? 'Unassigned');
+        }),
       sprintPeople: () =>
         act(() => [
           { accountId: 'acct-ana', displayName: 'Ana Ortiz' },

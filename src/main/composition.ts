@@ -59,6 +59,7 @@ import { FinishedWindows } from './infra/maintenance/finished-windows';
 import { RecordingTicketActions } from './infra/jira/recording-ticket-actions';
 import { ClaudeTicketCloser } from './infra/claude/claude-ticket-closer';
 import { ClaudeTicketMover } from './infra/claude/claude-ticket-mover';
+import { ClaudeTicketAssigner } from './infra/claude/claude-ticket-assigner';
 import { ClaudeSprintPeople } from './infra/claude/claude-sprint-people';
 import { FileClipboard } from './infra/clipboard/file-clipboard';
 import { ClaudeIntakeAssistant } from './infra/claude/claude-intake-assistant';
@@ -301,6 +302,8 @@ export function compose(): Composition {
               new ClaudeTicketCloser(claude).closeWontDo(ticket, comment, signal),
             moveTicket: (ticket, to, signal, assignee) =>
               new ClaudeTicketMover(claude).moveTicket(ticket, to, signal, assignee),
+            assignTicket: (ticket, assignee, signal) =>
+              new ClaudeTicketAssigner(claude).assignTicket(ticket, assignee, signal),
             sprintPeople: (ticket, sprint, signal) =>
               new ClaudeSprintPeople(claude).sprintPeople(ticket, sprint, signal),
           },

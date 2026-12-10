@@ -89,8 +89,13 @@ export interface ItemLookup {
 export interface TicketActions {
   /** Posts `comment` on the ticket, then moves it to Won't Do. Rejects with Jira's error. */
   closeWontDo(ticket: Ticket, comment: string, signal: AbortSignal): Promise<void>;
-  /** Moves the ticket to In Review or In QA, or what its board calls it, and nothing else. Rejects with Jira's error. */
-  moveTicket(ticket: Ticket, to: MoveTarget, signal: AbortSignal, assignee?: SprintPerson): Promise<void>;
+  /**
+   * Moves the ticket to In Review, In QA or Done, or what its board calls it, then assigns it to `assignee` when given:
+   * `null` clears the assignee, `undefined` leaves it alone. Rejects with Jira's error.
+   */
+  moveTicket(ticket: Ticket, to: MoveTarget, signal: AbortSignal, assignee?: SprintPerson | null): Promise<void>;
+  /** Assigns the ticket to `assignee`, or to nobody when `null`, and changes nothing else. Rejects with Jira's error. */
+  assignTicket(ticket: Ticket, assignee: SprintPerson | null, signal: AbortSignal): Promise<void>;
   /** Everyone assigned an issue on the ticket's sprint board (`sprint`, else its project's open sprints), by name. */
   sprintPeople(ticket: Ticket, sprint: string | null, signal: AbortSignal): Promise<SprintPerson[]>;
 }

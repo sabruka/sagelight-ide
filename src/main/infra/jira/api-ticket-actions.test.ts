@@ -66,6 +66,7 @@ function setup(opts: Opts = {}) {
   const fallback: TicketActions = {
     moveTicket: async (...args) => void fallbackCalls.push(['moveTicket', ...args]),
     closeWontDo: async (...args) => void fallbackCalls.push(['closeWontDo', ...args]),
+    assignTicket: async (...args) => void fallbackCalls.push(['assignTicket', ...args]),
     sprintPeople: async (...args) => {
       fallbackCalls.push(['sprintPeople', ...args]);
       return board;
@@ -197,6 +198,59 @@ describe('ApiTicketActions.moveTicket', () => {
     expect(t.fallbackReasons).toEqual([]);
     expect(t.succeeded()).toBe(0);
   });
+
+  it('clears the assignee after the move when assigned to Unassigned', async () => {
+    const t = setup({ transitions: [to('31', 'In QA')] });
+    await t.actions.moveTicket(ticket, 'in-qa', signal, null);
+    expect(t.calls).toEqual([
+      ['transitions', 'GG-1', signal],
+      ['transition', 'GG-1', '31', signal],
+      ['assign', 'GG-1', null, signal],
+    ]);
+    expect(t.succeeded()).toBe(1);
+  });
+
+  it('says it moved but could not unassign', async () => {
+    const t = setup({ transitions: [to('31', 'In QA')], assign: new JiraRejected('Jira answered 400', 400) });
+    await expect(t.actions.moveTicket(ticket, 'in-qa', signal, null)).rejects.toThrow(
+      'Moved GG-1 to In QA, but could not unassign it: Jira answered 400',
+    );
+    expect(t.fallbackCalls).toEqual([]);
+    expect(t.succeeded()).toBe(0);
+  });
+});
+
+describe('ApiTicketActions.assignTicket', () => {
+  it('assigns through one assignee write, with no read first', async () => {
+    const t = setup({ transitions: [to('31', 'In QA')] });
+    await t.actions.assignTicket(ticket, ana, signal);
+    expect(t.calls).toEqual([['assign', 'GG-1', 'acct-ana', signal]]);
+    expect(t.fallbackCalls).toEqual([]);
+    expect(t.succeeded()).toBe(1);
+  });
+
+  it('unassigns with a null accountId', async () => {
+    const t = setup();
+    await t.actions.assignTicket(ticket, null, signal);
+    expect(t.calls).toEqual([['assign', 'GG-1', null, signal]]);
+    expect(t.succeeded()).toBe(1);
+  });
+
+  it('does not fall back when the assignment, its first write, finds Jira unavailable', async () => {
+    const failure = new JiraUnavailable('Jira answered 503', 503);
+    const t = setup({ assign: failure });
+    await expect(t.actions.assignTicket(ticket, ana, signal)).rejects.toBe(failure);
+    expect(t.fallbackCalls).toEqual([]);
+    expect(t.fallbackReasons).toEqual([]);
+    expect(t.succeeded()).toBe(0);
+  });
+
+  it("passes Jira's refusal on unchanged", async () => {
+    const failure = new JiraRejected('User cannot be assigned', 400);
+    const t = setup({ assign: failure });
+    await expect(t.actions.assignTicket(ticket, null, signal)).rejects.toBe(failure);
+    expect(t.fallbackCalls).toEqual([]);
+  });
 });
 
 describe('ApiTicketActions.closeWontDo', () => {
@@ -311,11 +365,15 @@ describe('ApiTicketActions on tickets the API does not handle', () => {
       await t.actions.moveTicket(which, 'in-qa', signal, ana);
       await t.actions.closeWontDo(which, 'Not needed.', signal);
       expect(await t.actions.sprintPeople(which, 'GG 42', signal)).toBe(t.board);
+      await t.actions.assignTicket(which, ana, signal);
+      await t.actions.assignTicket(which, null, signal);
       expect(t.calls).toEqual([]);
       expect(t.fallbackCalls).toEqual([
         ['moveTicket', which, 'in-qa', signal, ana],
         ['closeWontDo', which, 'Not needed.', signal],
         ['sprintPeople', which, 'GG 42', signal],
+        ['assignTicket', which, ana, signal],
+        ['assignTicket', which, null, signal],
       ]);
       expect(t.fallbackReasons).toEqual([]);
     }

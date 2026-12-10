@@ -173,6 +173,35 @@ describe('ClaudeTicketMover', () => {
       ).rejects.toThrow('could not assign it to Ana Ortiz.');
     });
 
+    it('assigned to Unassigned, lets through one edit clearing the assignee, only after the move', async () => {
+      const unassign = (input: Record<string, unknown> = {}) => assign({ fields: { assignee: null }, ...input });
+      const { runner, queries, verdicts } = scriptedRun(assignedAnswer, [
+        unassign(),
+        toQa(),
+        assign(),
+        unassign({ fields: { assignee: { accountId: null } } }),
+        unassign({ fields: { assignee: null, labels: ['x'] } }),
+        unassign({ issueIdOrKey: 'PLAT-483' }),
+        unassign({ cloudId: 'other.atlassian.net' }),
+        unassign(),
+        unassign(),
+      ]);
+
+      await new ClaudeTicketMover(deps(runner, undefined, qaOnly)).moveTicket(ticket, 'in-qa', signal, null);
+
+      expect(verdicts).toEqual([false, true, false, false, false, false, false, true, false]);
+      expect(queries[0]?.allowedTools).toEqual([JIRA_READ, JIRA_TRANSITION, JIRA_EDIT]);
+      expect(queries[0]?.prompt).toContain('unassign it');
+      expect(queries[0]?.prompt).toContain('fields {"assignee": null}');
+    });
+
+    it('rejects, saying it moved, when the unassignment did not go through', async () => {
+      const claimed = scriptedRun(assignedAnswer, [toQa()]);
+      await expect(
+        new ClaudeTicketMover(deps(claimed.runner, undefined, qaOnly)).moveTicket(ticket, 'in-qa', signal, null),
+      ).rejects.toThrow('Moved PLAT-482 to In QA, but could not unassign it.');
+    });
+
     it('offers no assignment without an assignee', async () => {
       const { runner, queries, verdicts } = scriptedRun({ ...assignedAnswer, assigned: null }, [toQa(), assign()]);
       await new ClaudeTicketMover(deps(runner, undefined, qaOnly)).moveTicket(ticket, 'in-qa', signal);

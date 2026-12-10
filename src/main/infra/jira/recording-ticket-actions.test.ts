@@ -37,4 +37,26 @@ describe('RecordingTicketActions', () => {
       to: 'done',
     });
   });
+
+  it('records an assignment, null for Unassigned, and a move that clears the assignee', async () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'sagelight-jira-')), 'jira-writes.jsonl');
+    const actions = new RecordingTicketActions(path);
+    const ticket = { key: 'PLAT-4', site: 'acme.atlassian.net', title: 'Four' };
+    const signal = new AbortController().signal;
+
+    await actions.assignTicket(ticket, { accountId: 'acct-ana', displayName: 'Ana Ortiz' }, signal);
+    await actions.assignTicket(ticket, null, signal);
+    await actions.moveTicket(ticket, 'in-qa', signal, null);
+
+    expect(
+      readFileSync(path, 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line)),
+    ).toEqual([
+      { type: 'assignTicket', key: 'PLAT-4', site: 'acme.atlassian.net', assignee: 'acct-ana' },
+      { type: 'assignTicket', key: 'PLAT-4', site: 'acme.atlassian.net', assignee: null },
+      { type: 'moveTicket', key: 'PLAT-4', site: 'acme.atlassian.net', to: 'in-qa', assignee: null },
+    ]);
+  });
 });

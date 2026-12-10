@@ -165,6 +165,7 @@ export async function startFakeJira(): Promise<FakeJira> {
           return send(res, 204);
         }
         if (method === 'PUT' && issuePath[2] === 'assignee') {
+          // `{"accountId": null}` unassigns it.
           const accountId = (body as { accountId?: unknown } | null)?.accountId;
           const known = [OWNER, ...EXTRA_ASSIGNEES].find((user) => user.accountId === accountId);
           issue.assignee = known ?? (typeof accountId === 'string' ? { accountId, displayName: accountId } : null);
