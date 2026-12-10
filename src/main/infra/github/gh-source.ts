@@ -131,6 +131,15 @@ const oneSchema = z.object({
 
 type PrNode = z.infer<typeof prNode>;
 type IssueNode = z.infer<typeof issueNode>;
+type OneNode = NonNullable<NonNullable<z.infer<typeof oneSchema>['data']['repository']>['issueOrPullRequest']>;
+
+/** Whether GitHub asks the viewer by name to review the PR. */
+function asks(node: Extract<OneNode, { __typename: 'PullRequest' }>, viewer: string): boolean {
+  const me = loginKey(viewer);
+  return node.reviewRequests.nodes.some(
+    (n) => n?.requestedReviewer?.login && loginKey(n.requestedReviewer.login) === me,
+  );
+}
 type ReviewNode = z.infer<typeof reviewNode>;
 
 const CI: Record<string, CiState> = {
@@ -322,6 +331,29 @@ export class GhSource implements ItemSource {
       throw new Error(`Not a GitHub item: ${item.externalId}`);
     }
     const [, owner, name, number] = ref;
+    const { viewer, node } = await this.readOne(owner!, name!, Number(number), signal);
+    if (node === null || node.state !== 'OPEN') return null;
+    if (node.__typename === 'Issue') return issue(node);
+    const role = (item.metadata as Partial<GithubPrMetadata>).role ?? 'author';
+    if (role === 'review-requested' && !asks(node, viewer)) return null;
+    return this.withWaiting(node, role, signal);
+  }
+
+  /**
+   * "Add a Ticket/PR": one open PR by its repo and number, whoever wrote it. The owner's own is `author`, anyone
+   * else's `review-requested`. Rejects with why it cannot be added: not found, an issue, merged or closed.
+   */
+  async lookup(ref: { owner: string; name: string; number: number }, signal: AbortSignal): Promise<IntakeItem> {
+    const { viewer, node } = await this.readOne(ref.owner, ref.name, ref.number, signal);
+    const label = `${ref.owner}/${ref.name}#${ref.number}`;
+    if (node === null) throw new Error(`GitHub has no ${label}, or you cannot see it.`);
+    if (node.__typename === 'Issue') throw new Error(`${label} is an issue, not a pull request.`);
+    if (node.state !== 'OPEN') throw new Error(`${label} is ${node.state.toLowerCase()}.`);
+    const mine = node.author !== null && loginKey(node.author.login) === loginKey(viewer);
+    return this.withWaiting(node, mine ? 'author' : 'review-requested', signal);
+  }
+
+  private async readOne(owner: string, name: string, number: number, signal: AbortSignal) {
     const args = ['api', 'graphql', '-f', `query=${ONE_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`];
     args.push('-F', `number=${number}`);
     let stdout: string;
@@ -332,15 +364,10 @@ export class GhSource implements ItemSource {
       throw hint ? new SourceNeedsSetupError(hint) : error;
     }
     const { data } = oneSchema.parse(JSON.parse(stdout));
-    const node = data.repository?.issueOrPullRequest ?? null;
-    if (node === null || node.state !== 'OPEN') return null;
-    if (node.__typename === 'Issue') return issue(node);
-    const role = (item.metadata as Partial<GithubPrMetadata>).role ?? 'author';
-    const me = loginKey(data.viewer.login);
-    const asked = node.reviewRequests.nodes.some(
-      (n) => n?.requestedReviewer?.login && loginKey(n.requestedReviewer.login) === me,
-    );
-    if (role === 'review-requested' && !asked) return null;
+    return { viewer: data.viewer.login, node: data.repository?.issueOrPullRequest ?? null };
+  }
+
+  private async withWaiting(node: PrNode, role: GithubPrMetadata['role'], signal: AbortSignal) {
     const ignored = new Set(this.ignoredReviewers().map(reviewerKey));
     const approved = review(node, ignored).decision === 'approved';
     const waiting = approved ? await this.unanswered([node], ignored, signal) : new Map<string, string[]>();

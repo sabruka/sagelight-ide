@@ -383,6 +383,48 @@ describe('GhSource.fetchOne', () => {
   });
 });
 
+describe('GhSource.lookup', () => {
+  const { data } = JSON.parse(fixture) as {
+    data: Record<'reviewRequested' | 'authored' | 'assigned', { nodes: Record<string, unknown>[] }>;
+  };
+  const one = (node: Record<string, unknown> | null, viewer = 'owner-invented') =>
+    JSON.stringify({ data: { viewer: { login: viewer }, repository: { issueOrPullRequest: node } } });
+  const pr = (node: Record<string, unknown>, patch: Record<string, unknown> = {}) => ({
+    __typename: 'PullRequest',
+    ...node,
+    reviewRequests: { nodes: [] },
+    ...patch,
+  });
+  const signal = new AbortController().signal;
+  const lookup = (stdout: string, ref = { owner: 'acme', name: 'web', number: 91 }) =>
+    new GhSource({ exec: replying(stdout) }).lookup(ref, signal);
+
+  it("adds the owner's own PR as author, and anyone else's as a review, asked or not", async () => {
+    const node = data.authored.nodes[1]!;
+    const author = (node['author'] as { login: string }).login;
+    expect((await lookup(one(pr(node), author.toUpperCase()))).metadata).toMatchObject({ role: 'author' });
+    const theirs = await lookup(one(pr(node), 'someone-else'));
+    expect(theirs).toMatchObject({ id: 'github-pr:acme/web#91', metadata: { role: 'review-requested' } });
+  });
+
+  it('refuses a merged or closed PR, an issue, and a PR GitHub does not show', async () => {
+    await expect(lookup(one(pr(data.authored.nodes[1]!, { state: 'MERGED' })))).rejects.toThrow(
+      'acme/web#91 is merged.',
+    );
+    await expect(lookup(one({ __typename: 'Issue', ...data.assigned.nodes[0], state: 'OPEN' }))).rejects.toThrow(
+      'acme/web#91 is an issue, not a pull request.',
+    );
+    await expect(lookup(one(null))).rejects.toThrow('GitHub has no acme/web#91, or you cannot see it.');
+  });
+
+  it('needs setup when gh is logged out', async () => {
+    const source = new GhSource({ exec: failing(new ExecError('auth', 4, 'gh auth login')) });
+    await expect(source.lookup({ owner: 'acme', name: 'web', number: 91 }, signal)).rejects.toBeInstanceOf(
+      SourceNeedsSetupError,
+    );
+  });
+});
+
 describe('excerpt', () => {
   it('returns the first prose paragraph, truncated', () => {
     expect(excerpt('## Why\n\n' + 'word '.repeat(100), 20)).toBe('word word word word…');
