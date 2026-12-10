@@ -80,6 +80,18 @@ describe('matchesWord', () => {
     expect(matchesWord('Incomplete', ['complete'])).toBe(false);
     expect(matchesWord('[QA] check', ['[qa]'])).toBe(true);
   });
+
+  it('does not match a word a negation comes just before', () => {
+    expect(matchesWord('Not final', ['final'])).toBe(false);
+    expect(matchesWord('Draft (not complete)', ['complete'])).toBe(false);
+    expect(matchesWord('Not yet approved', ['approved'])).toBe(false);
+    expect(matchesWord('Pending sign off', ['sign off'])).toBe(false);
+    expect(matchesWord('Awaiting approved budget', ['approved'])).toBe(false);
+    expect(matchesWord('No longer blocked', ['blocked'])).toBe(false);
+    expect(matchesWord('Approved, not blocked', ['approved'])).toBe(true);
+    expect(matchesWord('Not blocked, approved', ['approved'])).toBe(true);
+    expect(matchesWord('Not final, final as of today', ['final'])).toBe(true);
+  });
 });
 
 describe('prd-status', () => {
@@ -99,6 +111,35 @@ describe('prd-status', () => {
     expect(at('Signed off')).toBe('completed');
     expect(at('On hold')).toBe('blocked');
     expect(at('Draft')).toBe('in-progress');
+    expect(at('Final')).toBe('completed');
+  });
+
+  it('reads a negated approval as a status still in progress', () => {
+    const read = (status: string) =>
+      withReads(linked(), { prd: { status: 'ok', at: T1, value: prd(status) } }).status['prd'];
+    expect(read('Not final')?.state).toBe('in-progress');
+    expect(read('Draft (not complete)')?.state).toBe('in-progress');
+  });
+
+  it('reads an unfilled template, words of two states, as no status', () => {
+    const read = (status: string) =>
+      withReads(linked(), { prd: { status: 'ok', at: T1, value: prd(status) } }).status['prd'];
+    const template = read('Draft / In review / Approved');
+    expect(template?.state).toBe('not-started');
+    expect(template?.why).toMatch(/unfilled/);
+    expect(read('Approved / Blocked')?.state).toBe('not-started');
+  });
+
+  it('knows a template in a file saved before the PRD had draft words', () => {
+    const p = linked();
+    const old = {
+      ...p,
+      nodes: p.nodes.map((n) =>
+        n.id === 'prd' ? { ...n, words: { approved: ['approved'], blocked: ['blocked'] } } : n,
+      ),
+    };
+    const read = withReads(old, { prd: { status: 'ok', at: T1, value: prd('Draft / Approved') } });
+    expect(read.status['prd']?.state).toBe('not-started');
   });
 
   it('keeps the last detection when a read fails, and says why', () => {
@@ -132,6 +173,15 @@ describe('rfc-status', () => {
     expect(at('WIP')).toBe('in-progress');
     expect(at('Under discussion')).toBe('in-progress');
     expect(at(null)).toBe('in-progress');
+    expect(at('Not approved')).toBe('in-progress');
+  });
+
+  it('reads an unfilled template as no status: written, not approved', () => {
+    const p = withReads(project({ links: { prd: null, rfc: PAGE, design: [] } }), {
+      rfc: { status: 'ok', at: T1, value: rfc('Draft / In review / Approved') },
+    });
+    expect(p.status['rfc']?.state).toBe('in-progress');
+    expect(p.status['rfc']?.why).toMatch(/unfilled/);
   });
 });
 

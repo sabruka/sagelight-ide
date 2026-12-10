@@ -4,6 +4,7 @@ import {
   DETECTORS,
   LINK_KIND_LABEL,
   LINK_KINDS,
+  nodeWords,
   PLAN_STATE_LABEL,
   type Detector,
   type LinkKind,
@@ -137,7 +138,7 @@ export function NodeEditor({ project, nodeId, onEdit, onClose }: NodeEditorProps
       )}
 
       {info.words.map((list) => {
-        const words = formatWords(node.words[list.key] ?? []);
+        const words = formatWords(nodeWords(node, list.key));
         return (
           <Row key={list.key} label={`${list.label}, comma-separated`}>
             <TextField
