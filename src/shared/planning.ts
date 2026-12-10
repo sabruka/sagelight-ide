@@ -348,5 +348,8 @@ export const DEFAULT_FLOW: { nodes: readonly Omit<PlanNode, 'words'>[]; edges: r
 export const defaultWords = (detector: Detector): Record<string, string[]> =>
   Object.fromEntries(Object.entries(DEFAULT_WORDS[detector]).map(([key, words]) => [key, [...words]]));
 
+/** The longest text a project file keeps: longer is cut (or, for a link, dropped) before it is saved. */
+export const PLAN_LIMITS = { url: 2000, message: 2000, why: 2000, status: 500 } as const;
+
 /** A Jira issue key, such as GG-1305. */
 export const EPIC_KEY = /^[A-Z][A-Z0-9_]*-\d+$/;

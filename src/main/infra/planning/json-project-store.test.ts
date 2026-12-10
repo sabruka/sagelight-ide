@@ -71,6 +71,18 @@ describe('JsonProjectStore', () => {
     expect(readdirSync(folder)).toEqual([]);
   });
 
+  it('refuses to save a project it could not open again, leaving the file as it was', () => {
+    const store = new JsonProjectStore(() => folder);
+    const project = newProject({ id: 'p1', title: 'Checkout', epicKey: null, links, now: AT });
+    store.save(project);
+    const before = readFileSync(join(folder, 'checkout.json'), 'utf8');
+    const pitch = project.status['pitch']!;
+    const bad = { ...project, status: { ...project.status, pitch: { ...pitch, why: 'x'.repeat(3000) } } };
+    expect(() => store.save(bad)).toThrow(/did not save/);
+    expect(readFileSync(join(folder, 'checkout.json'), 'utf8')).toBe(before);
+    expect(readdirSync(folder)).toEqual(['checkout.json']);
+  });
+
   it('writes readable, indented JSON', () => {
     const store = new JsonProjectStore(() => folder);
     store.save(newProject({ id: 'p1', title: 'Checkout', epicKey: null, links, now: AT }));

@@ -1,9 +1,10 @@
 import { z } from 'zod';
 import type { IsoDate } from '@shared/domain';
-import { DETECTORS, EPIC_KEY, LINK_KINDS, PLAN_STATES, type PlanProject } from '@shared/planning';
+import { DETECTORS, EPIC_KEY, LINK_KINDS, PLAN_LIMITS, PLAN_STATES, type PlanProject } from '@shared/planning';
 
 const isoDate = z.string().min(1).max(40) as unknown as z.ZodType<IsoDate>;
-const url = z.string().min(1).max(2000);
+const url = z.string().min(1).max(PLAN_LIMITS.url);
+const status = z.string().max(PLAN_LIMITS.status);
 const words = z.array(z.string().max(100)).max(100);
 const category = z.enum(['new', 'indeterminate', 'done']).nullable();
 
@@ -11,28 +12,28 @@ function read<T extends z.ZodType>(value: T) {
   return z.discriminatedUnion('status', [
     z.object({ status: z.literal('unread') }),
     z.object({ status: z.literal('ok'), at: isoDate, value }),
-    z.object({ status: z.literal('error'), at: isoDate, message: z.string().max(2000) }),
+    z.object({ status: z.literal('error'), at: isoDate, message: z.string().max(PLAN_LIMITS.message) }),
   ]);
 }
 
 const prdFacts = z.object({
   title: z.string().nullable(),
-  status: z.string().nullable(),
+  status: status.nullable(),
   epicKey: z.string().nullable(),
   jiraProject: z.string().nullable(),
   rfcLinks: z.array(url),
   designLinks: z.array(url),
 });
-const rfcFacts = z.object({ title: z.string(), status: z.string().nullable(), links: z.array(url) });
+const rfcFacts = z.object({ title: z.string(), status: status.nullable(), links: z.array(url) });
 const epicFacts = z.object({
   key: z.string(),
   summary: z.string(),
-  status: z.string(),
+  status,
   category,
   flagged: z.boolean(),
   links: z.array(url),
   children: z.array(
-    z.object({ key: z.string(), summary: z.string(), status: z.string(), category, labels: z.array(z.string()) }),
+    z.object({ key: z.string(), summary: z.string(), status, category, labels: z.array(z.string()) }),
   ),
 });
 
@@ -69,7 +70,7 @@ export const projectSchema = z.object({
       since: isoDate,
       detected: state.nullable(),
       manual: state.nullable(),
-      why: z.string().max(2000),
+      why: z.string().max(PLAN_LIMITS.why),
     }),
   ),
   reads: z.object({ prd: read(prdFacts), rfc: read(rfcFacts), epic: read(epicFacts) }),

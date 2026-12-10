@@ -47,6 +47,23 @@ describe('ClaudePlanningJira.readEpic', () => {
     expect(query.canUseTool?.(JIRA_SEARCH, {})).toBe(true);
   });
 
+  it('drops empty and over-long links', async () => {
+    const { jira: reader } = jira({
+      found: true,
+      epic: {
+        key: 'GG-1',
+        summary: 'Checkout',
+        status: 'In Progress',
+        statusCategory: 'indeterminate',
+        flagged: false,
+        links: ['', '  ', `https://example.com/${'a'.repeat(2000)}`, 'https://www.figma.com/file/a'],
+      },
+      children: [],
+      error: null,
+    });
+    expect((await reader.readEpic('GG-1', signal)).links).toEqual(['https://www.figma.com/file/a']);
+  });
+
   it("rejects with Jira's words when there is no such epic", async () => {
     const { jira: reader } = jira({ found: false, epic: null, children: [], error: 'Issue does not exist' });
     await expect(reader.readEpic('GG-404', signal)).rejects.toThrow('Issue does not exist');

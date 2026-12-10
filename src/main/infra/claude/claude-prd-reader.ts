@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { EPIC_KEY, type PrdFacts } from '@shared/planning';
-import { classifyFound, googleDocId } from '@shared/planning-links';
+import { classifyFound, googleDocId, keepLinks } from '@shared/planning-links';
 import { runValidated, scout, type ClaudeSourceDeps } from './structured';
 
 export const DRIVE_READ = 'mcp__claude_ai_Google_Drive__read_file_content';
@@ -30,8 +30,6 @@ const isWebLink = (url: string): boolean => {
     return false;
   }
 };
-
-const distinct = (urls: readonly string[]): string[] => [...new Set(urls.map((u) => u.trim()))];
 
 /**
  * Reads a PRD (a Google Doc) through the owner's Google Drive connector with the `prd-reader` agent: its status, the
@@ -75,8 +73,8 @@ export class ClaudePrdReader {
         : validEpic
           ? validEpic.slice(0, validEpic.lastIndexOf('-'))
           : null,
-      rfcLinks: distinct(output.rfcLinks).filter((link) => classifyFound(link, []) === 'rfc'),
-      designLinks: distinct(output.designLinks).filter((link) => isWebLink(link) && classifyFound(link, []) === null),
+      rfcLinks: keepLinks(output.rfcLinks).filter((link) => classifyFound(link, []) === 'rfc'),
+      designLinks: keepLinks(output.designLinks).filter((link) => isWebLink(link) && classifyFound(link, []) === null),
     };
   }
 }

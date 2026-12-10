@@ -1,5 +1,5 @@
 import type { EpicFacts, EpicMatch, EpicTicket, RfcFacts, StatusCategory } from '@shared/planning';
-import { confluencePageId } from '@shared/planning-links';
+import { confluencePageId, keepLinks } from '@shared/planning-links';
 import { JiraUnavailable, type JiraApi, type JiraRawIssue } from '../jira/jira-api';
 import { customFields } from '../jira/jira-api-reader';
 import { documentStatus, storageLinks, storageToText } from './doc-status';
@@ -47,7 +47,7 @@ export function adfLinks(description: unknown): string[] {
   if (typeof description === 'string') {
     for (const match of description.matchAll(/https?:\/\/[^\s<>"')\]]+/gi)) add(match[0]);
   } else walk(description);
-  return out;
+  return keepLinks(out);
 }
 
 /** Strips what JQL text search reads as syntax, and the quotes and backslashes that would end the string. */

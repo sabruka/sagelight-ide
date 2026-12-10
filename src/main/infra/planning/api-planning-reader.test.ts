@@ -158,4 +158,10 @@ describe('adfLinks', () => {
   it('reads a plain-text description too', () => {
     expect(adfLinks('See https://www.figma.com/file/abc, and more.')).toEqual(['https://www.figma.com/file/abc']);
   });
+
+  it('drops a link too long to keep', () => {
+    expect(adfLinks(`https://example.com/${'a'.repeat(2000)} https://www.figma.com/file/abc`)).toEqual([
+      'https://www.figma.com/file/abc',
+    ]);
+  });
 });

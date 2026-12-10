@@ -1,6 +1,7 @@
 import type { IsoDate } from '@shared/domain';
 import {
   DEFAULT_WORDS,
+  PLAN_LIMITS,
   type EpicFacts,
   type EpicMatch,
   type PlanCreateInput,
@@ -14,7 +15,7 @@ import {
   type PrdFacts,
   type Read,
 } from '@shared/planning';
-import { applyDetection, applyEdit, newProject } from '@shared/planning-engine';
+import { applyDetection, applyEdit, cleanEpic, cleanPrd, cleanRfc, clip, newProject } from '@shared/planning-engine';
 import { classifyFound, classifyStart, sameLink } from '@shared/planning-links';
 import type { Clock, PlanningSources, PlanningStore } from './ports';
 
@@ -110,9 +111,9 @@ export class PlanningService {
     const { sources } = this.deps;
     const readPrd = links.prd !== null && (kind === 'all' || project.reads.prd.status === 'unread');
     const [prd, rfc, epic] = await Promise.all([
-      readPrd && links.prd ? this.settle(sources.readPrd(links.prd, signal)) : null,
-      links.rfc ? this.settle(sources.readRfc(links.rfc, signal)) : null,
-      epicKey ? this.settle(sources.readEpic(epicKey, signal)) : null,
+      readPrd && links.prd ? this.settle(sources.readPrd(links.prd, signal), cleanPrd) : null,
+      links.rfc ? this.settle(sources.readRfc(links.rfc, signal), cleanRfc) : null,
+      epicKey ? this.settle(sources.readEpic(epicKey, signal), cleanEpic) : null,
     ]);
     // The owner may have changed a link or the epic while the reads ran: a read for the old one is dropped.
     const latest = this.open(id).project;
@@ -125,12 +126,13 @@ export class PlanningService {
     return { project: next, fileName: this.deps.store.save(next) };
   }
 
-  private async settle<T>(read: Promise<T>): Promise<Read<T>> {
+  /** A read as the project keeps it: its facts cleaned to fit the file, or why it failed, cut to length. */
+  private async settle<T>(read: Promise<T>, clean: (value: T) => T): Promise<Read<T>> {
     try {
-      const value = await read;
+      const value = clean(await read);
       return { status: 'ok', at: this.now(), value };
     } catch (error) {
-      return { status: 'error', at: this.now(), message: messageOf(error) };
+      return { status: 'error', at: this.now(), message: clip(messageOf(error), PLAN_LIMITS.message) };
     }
   }
 

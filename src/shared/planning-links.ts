@@ -4,6 +4,7 @@
 import {
   DEFAULT_WORDS,
   EPIC_KEY,
+  PLAN_LIMITS,
   type LinkKind,
   type PlanLinks,
   type PlanProject,
@@ -17,6 +18,16 @@ export type StartLink =
   | { kind: 'design'; url: string };
 
 const ATLASSIAN = /(^|\.)atlassian\.net$/i;
+
+/** The links worth keeping: trimmed, each once, none empty or longer than a project file holds. */
+export function keepLinks(urls: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const raw of urls) {
+    const url = raw.trim();
+    if (url !== '' && url.length <= PLAN_LIMITS.url && !out.includes(url)) out.push(url);
+  }
+  return out;
+}
 const GOOGLE_DOC = /^(docs|drive)\.google\.com$/i;
 
 function parseUrl(raw: string): URL | null {

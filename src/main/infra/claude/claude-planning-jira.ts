@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { EPIC_KEY, type EpicFacts, type EpicMatch } from '@shared/planning';
+import { keepLinks } from '@shared/planning-links';
 import { jqlText } from '../planning/api-planning-reader';
 import { runValidated, scout, type ClaudeSourceDeps } from './structured';
 
@@ -98,7 +99,7 @@ export class ClaudePlanningJira {
       status: epic.status,
       category: epic.statusCategory,
       flagged: epic.flagged,
-      links: epic.links,
+      links: keepLinks(epic.links),
       children: output.children
         .filter((child) => EPIC_KEY.test(child.key))
         .map((child) => ({

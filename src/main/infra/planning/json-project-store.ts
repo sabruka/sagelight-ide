@@ -47,7 +47,14 @@ export class JsonProjectStore implements PlanningStore {
     return { project: parsed.data, fileName: found.fileName };
   }
 
+  /** Throws, leaving the file as it was, for a project `load` would refuse. */
   save(project: PlanProject): string {
+    const valid = projectSchema.safeParse(project);
+    if (!valid.success) {
+      const issue = valid.error.issues[0];
+      const where = issue?.path.join('.') || 'the project';
+      throw new Error(`Sagelight did not save ${project.title}: ${where}: ${issue?.message ?? 'not valid'}.`);
+    }
     const folder = this.folder();
     mkdirSync(folder, { recursive: true });
     const files = this.files();
