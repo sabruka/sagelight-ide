@@ -21,7 +21,12 @@ const outputSchema = z.object({
     .describe(
       "Why it could not be moved or assigned, in Jira's words, with the statuses it can move to; null when all went through",
     ),
-  assigned: z.boolean().nullable().describe('When asked to assign it: true once Jira assigned it; else null'),
+  assigned: z
+    .boolean()
+    .nullable()
+    .describe(
+      'When asked to assign or unassign it: true once Jira made that change, including setting the assignee to nobody; else null',
+    ),
 });
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
@@ -120,7 +125,7 @@ export class ClaudeTicketMover {
           ...steps,
           ...assign,
           assigning
-            ? 'Then report whether it moved, the status it landed in, and whether it was assigned.'
+            ? 'Then report whether it moved, the status it landed in, and whether the assignment went through.'
             : 'Then report whether it moved and the status it landed in.',
         ].join('\n'),
         model: this.deps.settings.get().models.fetch,
