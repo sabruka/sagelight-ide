@@ -55,9 +55,10 @@ export const DETECTOR_INFO: Readonly<Record<Detector, DetectorInfo>> = {
   'prd-status': {
     label: 'PRD status',
     description:
-      "Reads the PRD's status. No link: Blocked. No status: Not Started. Approved words: Completed. Blocked words: Blocked. Any other status: In Progress.",
+      "Reads the PRD's status. No link: Blocked. No status: Not Started. Approved words: Completed. Blocked words: Blocked. Draft words or any other status: In Progress. A word after not, no, pending or awaiting does not count; a status with words of two states (an unfilled template) counts as none.",
     words: [
       { key: 'approved', label: 'Approved words' },
+      { key: 'draft', label: 'Draft words' },
       { key: 'blocked', label: 'Blocked words' },
     ],
   },
@@ -70,7 +71,7 @@ export const DETECTOR_INFO: Readonly<Record<Detector, DetectorInfo>> = {
   'rfc-status': {
     label: 'RFC status',
     description:
-      "Reads the RFC page's status. No link: Not Started. Approved words: Completed. Blocked words: Blocked. Draft words or any other status: In Progress.",
+      "Reads the RFC page's status. No link: Not Started. Approved words: Completed. Blocked words: Blocked. Draft words or any other status: In Progress. A word after not, no, pending or awaiting does not count; a status with words of two states (an unfilled template) counts as none.",
     words: [
       { key: 'approved', label: 'Approved words' },
       { key: 'draft', label: 'Draft words' },
@@ -117,6 +118,7 @@ export const DETECTOR_INFO: Readonly<Record<Detector, DetectorInfo>> = {
 export const DEFAULT_WORDS: Readonly<Record<Detector, Readonly<Record<string, readonly string[]>>>> = {
   'prd-status': {
     approved: ['approved', 'final', 'signed off', 'ready for dev', 'locked', 'complete', 'shipped'],
+    draft: ['draft', 'wip', 'work in progress', 'in progress', 'in review', 'proposed', 'exploring'],
     blocked: ['blocked', 'on hold', 'parked', 'superseded', 'abandoned'],
   },
   'link-present': { hosts: ['figma.com', 'sketch.com', 'zeplin.io', 'abstract.com', 'vercel.app'] },
@@ -343,6 +345,10 @@ export const DEFAULT_FLOW: { nodes: readonly Omit<PlanNode, 'words'>[]; edges: r
     { from: 'release', to: 'maint' },
   ],
 };
+
+/** A node's match-word list; its detector's default when the file predates the list. */
+export const nodeWords = (node: Pick<PlanNode, 'detector' | 'words'>, key: string): string[] =>
+  node.words[key] ?? [...(DEFAULT_WORDS[node.detector][key] ?? [])];
 
 /** A copy of the detector's default match words. */
 export const defaultWords = (detector: Detector): Record<string, string[]> =>

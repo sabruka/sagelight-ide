@@ -9,6 +9,7 @@ import {
   PLAN_STATE_LABEL,
   UNREAD,
   defaultWords,
+  nodeWords,
   type EpicFacts,
   type EpicTicket,
   type NodeStatus,
@@ -60,7 +61,19 @@ export const cleanEpic = (facts: EpicFacts): EpicFacts => ({
 
 const escape = (word: string): string => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** Whether `text` holds one of `words` as a whole word or phrase, ignoring case. */
+const NEGATIONS = new Set(['not', 'no', 'pending', 'awaiting']);
+
+/** Whether the text before a match ends in a negation: one of the last two words of its clause. */
+function negated(before: string): boolean {
+  const clause = before.split(/[,.;:()/|[\]–—]/).at(-1) ?? '';
+  const words = clause.toLowerCase().match(/[a-z']+/g) ?? [];
+  return words.slice(-2).some((word) => NEGATIONS.has(word));
+}
+
+/**
+ * Whether `text` holds one of `words` as a whole word or phrase, ignoring case, and not just after a negation: "Not
+ * final" and "Draft (not complete)" hold no approval.
+ */
 export function matchesWord(text: string, words: readonly string[]): boolean {
   return words.some((word) => {
     const w = word.trim();
@@ -68,8 +81,22 @@ export function matchesWord(text: string, words: readonly string[]): boolean {
     // \b only works next to word characters; `[QA]` starts and ends with brackets.
     const start = /^\w/.test(w) ? '\\b' : '';
     const end = /\w$/.test(w) ? '\\b' : '';
-    return new RegExp(`${start}${escape(w)}${end}`, 'i').test(text);
+    const pattern = new RegExp(`${start}${escape(w)}${end}`, 'gi');
+    return [...text.matchAll(pattern)].some((match) => !negated(text.slice(0, match.index)));
   });
+}
+
+/**
+ * The state a document's status names by its match words: blocked, approved, draft. Words of two or more states (an
+ * unfilled template such as "Draft / In review / Approved") name none: `template`.
+ */
+function statusState(status: string, w: (key: string) => string[]): PlanState | 'template' | null {
+  const named = new Set<PlanState>();
+  if (matchesWord(status, w('blocked'))) named.add('blocked');
+  if (matchesWord(status, w('approved'))) named.add('completed');
+  if (matchesWord(status, w('draft'))) named.add('in-progress');
+  if (named.size > 1) return 'template';
+  return named.values().next().value ?? null;
 }
 
 /** Whether a Jira status is one of `words`, ignoring case and spacing. */
@@ -108,7 +135,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 /** What one node's detector finds. `stateOf` gives another node's shown state, for after-node. */
 function detect(node: PlanNode, project: PlanProject, stateOf: (nodeId: string) => PlanState | null): Detection {
-  const w = (key: string) => node.words[key] ?? [];
+  const w = (key: string) => nodeWords(node, key);
   const { links, epicKey, reads } = project;
   switch (node.detector) {
     case 'manual': {
@@ -127,10 +154,11 @@ function detect(node: PlanNode, project: PlanProject, stateOf: (nodeId: string) 
       if (!isFacts(prd)) return prd;
       const status = prd.value.status;
       if (status === null) return found('not-started', 'The PRD has no status yet.');
-      const says = `The PRD's status reads "${status}".`;
-      if (matchesWord(status, w('blocked'))) return found('blocked', says);
-      if (matchesWord(status, w('approved'))) return found('completed', says);
-      return found('in-progress', says);
+      const named = statusState(status, w);
+      if (named === 'template') {
+        return found('not-started', `The PRD's status reads "${status}", which looks unfilled: no status yet.`);
+      }
+      return found(named ?? 'in-progress', `The PRD's status reads "${status}".`);
     }
     case 'rfc-status': {
       if (!links.rfc) return found('not-started', 'No RFC link.');
@@ -138,10 +166,11 @@ function detect(node: PlanNode, project: PlanProject, stateOf: (nodeId: string) 
       if (!isFacts(rfc)) return rfc;
       const status = rfc.value.status;
       if (status === null) return found('in-progress', 'The RFC has no status: written, not approved.');
-      const says = `The RFC's status reads "${status}".`;
-      if (matchesWord(status, w('blocked'))) return found('blocked', says);
-      if (matchesWord(status, w('approved'))) return found('completed', says);
-      return found('in-progress', says);
+      const named = statusState(status, w);
+      if (named === 'template') {
+        return found('in-progress', `The RFC's status reads "${status}", which looks unfilled: written, not approved.`);
+      }
+      return found(named ?? 'in-progress', `The RFC's status reads "${status}".`);
     }
     case 'epic-status': {
       if (!epicKey) return found('not-started', 'No epic.');
