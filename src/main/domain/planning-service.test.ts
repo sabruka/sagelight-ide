@@ -92,7 +92,12 @@ function fakeSources(over: {
 }
 
 let tick = 0;
-function service(sources: FakeSources, store = memoryStore()) {
+type MemoryStore = ReturnType<typeof memoryStore>;
+
+function service<S extends PlanningStore = MemoryStore>(
+  sources: FakeSources,
+  store: S = memoryStore() as PlanningStore as S,
+) {
   tick = 0;
   let id = 0;
   return {

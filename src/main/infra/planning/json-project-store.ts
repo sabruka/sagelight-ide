@@ -28,11 +28,14 @@ export class JsonProjectStore implements PlanningStore {
     return expandHome(this.folderSetting());
   }
 
+  /** Every project file; a second file with an id already seen (a copy) is skipped, the first by name kept. */
   list(): PlanProjectSummary[] {
+    const seen = new Set<string>();
     return this.files()
       .flatMap(({ fileName, raw }) => {
         const parsed = summarySchema.safeParse(raw);
-        if (!parsed.success) return [];
+        if (!parsed.success || seen.has(parsed.data.id)) return [];
+        seen.add(parsed.data.id);
         const { id, title, epicKey } = parsed.data;
         return [{ id, title, epicKey, fileName }];
       })
@@ -60,7 +63,11 @@ export class JsonProjectStore implements PlanningStore {
     let current = this.find(project.id)?.fileName ?? null;
     // Every .json name, parseable or not, so nothing is ever overwritten; names differing only in case are the same
     // file on macOS.
-    const taken = new Set(this.names().filter((name) => name !== current).map((name) => name.toLowerCase()));
+    const taken = new Set(
+      this.names()
+        .filter((name) => name !== current)
+        .map((name) => name.toLowerCase()),
+    );
     const fileName = freeFileName(projectFileName(project.title, project.epicKey), taken);
     const target = join(folder, fileName);
     if (current && current !== fileName && current.toLowerCase() === fileName.toLowerCase()) {

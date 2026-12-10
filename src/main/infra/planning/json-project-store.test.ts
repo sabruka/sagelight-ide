@@ -89,6 +89,33 @@ describe('JsonProjectStore', () => {
     expect(() => store.load('p3')).toThrow(/not a project/);
   });
 
+  it('refuses to load a file whose arrows name a missing node or make a loop', () => {
+    const store = new JsonProjectStore(() => folder);
+    const project = newProject({ id: 'p1', title: 'Checkout', epicKey: null, links, now: AT });
+    mkdirSync(folder, { recursive: true });
+    const write = (edges: { from: string; to: string }[]) =>
+      writeFileSync(join(folder, 'checkout.json'), JSON.stringify({ ...project, edges }));
+
+    write([...project.edges, { from: 'prd', to: 'nowhere' }]);
+    expect(() => store.load('p1')).toThrow(/not a project/);
+    write([...project.edges, { from: 'maint', to: 'pitch' }]);
+    expect(() => store.load('p1')).toThrow(/not a project/);
+    write([...project.edges, { from: 'qa', to: 'qa' }]);
+    expect(() => store.load('p1')).toThrow(/not a project/);
+    write(project.edges);
+    expect(store.load('p1')?.project.edges).toEqual(project.edges);
+  });
+
+  it('lists a copied file (the same id twice) once, keeping the first by name', () => {
+    const store = new JsonProjectStore(() => folder);
+    const project = newProject({ id: 'p1', title: 'Checkout', epicKey: null, links, now: AT });
+    store.save(project);
+    writeFileSync(join(folder, 'checkout_copy.json'), JSON.stringify({ ...project, title: 'Checkout copy' }));
+
+    expect(store.list()).toEqual([{ id: 'p1', title: 'Checkout', epicKey: null, fileName: 'checkout.json' }]);
+    expect(store.load('p1')?.fileName).toBe('checkout.json');
+  });
+
   it('deletes a project file', () => {
     const store = new JsonProjectStore(() => folder);
     store.save(newProject({ id: 'p1', title: 'Checkout', epicKey: null, links, now: AT }));
