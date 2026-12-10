@@ -46,6 +46,13 @@
   --color-kind-slack: var(--kind-slack);
   --color-kind-pr: var(--kind-pr);
   --color-kind-issue: var(--kind-issue);
+
+  /* Planning node states. Not Needed is the faded grey-green between Completed and Not Started. */
+  --color-plan-not-started: var(--fg-faint);
+  --color-plan-in-progress: var(--warn);
+  --color-plan-blocked: var(--bad);
+  --color-plan-completed: var(--good);
+  --color-plan-not-needed: color-mix(in oklab, var(--good) 45%, var(--fg-faint));
 }
 
 /* A related set: one outline in its set's colour around its neighbouring rows. IntakeRow sets data-set-color, and
@@ -241,4 +248,24 @@ pre,
   [data-finished] {
     animation: none;
   }
+}
+
+/* Planning's board: React Flow's base styles, painted with the theme. */
+.plan-board .react-flow__handle {
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--panel);
+  background: var(--fg-muted);
+}
+.plan-board .react-flow__edge-path {
+  stroke: var(--fg-faint);
+  stroke-width: 1.5;
+}
+.plan-board .react-flow__edge.selected .react-flow__edge-path,
+.plan-board .react-flow__edge:focus .react-flow__edge-path {
+  stroke: var(--accent-400);
+}
+.plan-board .react-flow__connection-path {
+  stroke: var(--accent-400);
+  stroke-width: 1.5;
 }

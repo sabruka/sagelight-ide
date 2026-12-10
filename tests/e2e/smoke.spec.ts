@@ -21,7 +21,7 @@ test('renders the top bar and exposes every API area', async () => {
   const page = await app.firstWindow();
 
   const nav = page.getByRole('navigation', { name: 'Primary' });
-  for (const label of ['Intake', 'Workspace Maintenance', 'Settings']) {
+  for (const label of ['Intake', 'Planning', 'Workspace Maintenance', 'Settings']) {
     await expect(nav.getByRole('button', { name: label })).toBeVisible();
   }
 
@@ -34,6 +34,7 @@ test('renders the top bar and exposes every API area', async () => {
     'launches',
     'maintenance',
     'pets',
+    'planning',
     'pullRequests',
     'settings',
     'tickets',
