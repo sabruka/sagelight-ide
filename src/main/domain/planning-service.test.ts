@@ -8,8 +8,6 @@ const DOC = 'https://docs.google.com/document/d/1AbCdEfGhIjKlMnOp/edit';
 const PAGE = 'https://acme.atlassian.net/wiki/spaces/ENG/pages/123/Checkout+RFC';
 const FIGMA = 'https://www.figma.com/file/abc/Checkout';
 
-const signal = new AbortController().signal;
-
 /** Projects in a Map, named as the real store names them. */
 function memoryStore(): PlanningStore & { files: Map<string, PlanProject> } {
   const files = new Map<string, PlanProject>();
