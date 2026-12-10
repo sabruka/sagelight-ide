@@ -193,6 +193,12 @@ describe('ClaudeTicketMover', () => {
       expect(queries[0]?.allowedTools).toEqual([JIRA_READ, JIRA_TRANSITION, JIRA_EDIT]);
       expect(queries[0]?.prompt).toContain('unassign it');
       expect(queries[0]?.prompt).toContain('fields {"assignee": null}');
+      // A cleared assignee is the change asked for: the flag must not read as "is someone assigned?".
+      expect(queries[0]?.prompt).toContain('and whether the assignment went through.');
+      expect(queries[0]?.prompt).not.toContain('whether it was assigned');
+      expect(JSON.stringify(queries[0]?.schema)).toContain(
+        'When asked to assign or unassign it: true once Jira made that change, including setting the assignee to nobody; else null',
+      );
     });
 
     it('rejects, saying it moved, when the unassignment did not go through', async () => {

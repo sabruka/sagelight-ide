@@ -88,6 +88,12 @@ describe('ClaudeTicketAssigner', () => {
     expect(verdicts).toEqual([false, false, false, false, false, true, false]);
     expect(queries[0]?.prompt).toContain('Unassign the Jira ticket PLAT-482');
     expect(queries[0]?.prompt).toContain('fields {"assignee": null}');
+    // A cleared assignee is the change asked for: the flag must not read as "is someone assigned?".
+    expect(queries[0]?.prompt).toContain('Then report whether the assignment went through.');
+    expect(queries[0]?.prompt).not.toContain('whether it was assigned');
+    expect(JSON.stringify(queries[0]?.schema)).toContain(
+      'True once Jira made the change asked for, including setting the assignee to nobody when asked to unassign it',
+    );
   });
 
   it("rejects with Jira's error when the assignment did not go through", async () => {

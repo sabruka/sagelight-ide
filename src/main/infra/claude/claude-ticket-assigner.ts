@@ -8,7 +8,11 @@ import { runValidated, type ClaudeSourceDeps } from './structured';
 const MAX_TURNS = 4;
 
 const outputSchema = z.object({
-  assigned: z.boolean().describe('True once Jira assigned the ticket as asked (to nobody, when asked to unassign it)'),
+  assigned: z
+    .boolean()
+    .describe(
+      'True once Jira made the change asked for, including setting the assignee to nobody when asked to unassign it',
+    ),
   error: z.string().nullable().describe("Why it could not be assigned, in Jira's words; null when it was"),
 });
 
@@ -40,7 +44,7 @@ export class ClaudeTicketAssigner implements Pick<TicketActions, 'assignTicket'>
           'Do not move it.',
           `Use editJiraIssue with cloudId "${ticket.site}", issueIdOrKey "${ticket.key}" and fields ${assigneeFields(assignee)}, and nothing else.`,
           "If Jira refuses, report assigned false with Jira's error, word for word.",
-          'Then report whether it was assigned.',
+          'Then report whether the assignment went through.',
         ].join('\n'),
         model: this.deps.settings.get().models.fetch,
         allowedTools: [JIRA_EDIT],
