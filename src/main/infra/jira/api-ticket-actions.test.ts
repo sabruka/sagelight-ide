@@ -221,10 +221,13 @@ describe('ApiTicketActions.moveTicket', () => {
 });
 
 describe('ApiTicketActions.assignTicket', () => {
-  it('assigns through one assignee write, with no read first', async () => {
+  it('reads the ticket, then assigns through one assignee write', async () => {
     const t = setup({ transitions: [to('31', 'In QA')] });
     await t.actions.assignTicket(ticket, ana, signal);
-    expect(t.calls).toEqual([['assign', 'GG-1', 'acct-ana', signal]]);
+    expect(t.calls).toEqual([
+      ['transitions', 'GG-1', signal],
+      ['assign', 'GG-1', 'acct-ana', signal],
+    ]);
     expect(t.fallbackCalls).toEqual([]);
     expect(t.succeeded()).toBe(1);
   });
@@ -232,24 +235,61 @@ describe('ApiTicketActions.assignTicket', () => {
   it('unassigns with a null accountId', async () => {
     const t = setup();
     await t.actions.assignTicket(ticket, null, signal);
-    expect(t.calls).toEqual([['assign', 'GG-1', null, signal]]);
+    expect(t.calls).toEqual([
+      ['transitions', 'GG-1', signal],
+      ['assign', 'GG-1', null, signal],
+    ]);
     expect(t.succeeded()).toBe(1);
   });
 
-  it('does not fall back when the assignment, its first write, finds Jira unavailable', async () => {
+  it('falls back to Claude, and records why, when the read before the write finds Jira unavailable', async () => {
+    const t = setup({ transitions: new JiraUnavailable('Jira answered 401', 401) });
+    await t.actions.assignTicket(ticket, ana, signal);
+    await t.actions.assignTicket(ticket, null, signal);
+    expect(t.calls.map((c) => c[0])).toEqual(['transitions', 'transitions']);
+    expect(t.fallbackCalls).toEqual([
+      ['assignTicket', ticket, ana, signal],
+      ['assignTicket', ticket, null, signal],
+    ]);
+    expect(t.fallbackReasons).toEqual(['Jira answered 401', 'Jira answered 401']);
+    expect(t.succeeded()).toBe(0);
+  });
+
+  it('does not fall back when Jira rejects the read', async () => {
+    const failure = new JiraRejected('Issue does not exist', 404);
+    const t = setup({ transitions: failure });
+    await expect(t.actions.assignTicket(ticket, ana, signal)).rejects.toBe(failure);
+    expect(t.calls.map((c) => c[0])).toEqual(['transitions']);
+    expect(t.fallbackCalls).toEqual([]);
+    expect(t.fallbackReasons).toEqual([]);
+  });
+
+  it('rethrows the caller abort on the read instead of falling back', async () => {
+    const controller = new AbortController();
+    controller.abort(new Error('cancelled'));
+    const t = setup({ transitions: new JiraUnavailable('Could not reach Jira: aborted') });
+    await expect(t.actions.assignTicket(ticket, ana, controller.signal)).rejects.toThrow('cancelled');
+    expect(t.calls.map((c) => c[0])).toEqual(['transitions']);
+    expect(t.fallbackCalls).toEqual([]);
+    expect(t.fallbackReasons).toEqual([]);
+  });
+
+  it('does not fall back when the assignment itself, the first write, finds Jira unavailable', async () => {
     const failure = new JiraUnavailable('Jira answered 503', 503);
     const t = setup({ assign: failure });
     await expect(t.actions.assignTicket(ticket, ana, signal)).rejects.toBe(failure);
+    expect(t.calls.map((c) => c[0])).toEqual(['transitions', 'assign']);
     expect(t.fallbackCalls).toEqual([]);
     expect(t.fallbackReasons).toEqual([]);
     expect(t.succeeded()).toBe(0);
   });
 
-  it("passes Jira's refusal on unchanged", async () => {
+  it("passes Jira's refusal of the assignment on unchanged", async () => {
     const failure = new JiraRejected('User cannot be assigned', 400);
     const t = setup({ assign: failure });
     await expect(t.actions.assignTicket(ticket, null, signal)).rejects.toBe(failure);
     expect(t.fallbackCalls).toEqual([]);
+    expect(t.fallbackReasons).toEqual([]);
   });
 });
 

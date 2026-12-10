@@ -151,19 +151,42 @@ test('Move to In QA and Assign goes through the API', async () => {
   await expect(reviewing().getByText('In QA', { exact: true })).toBeVisible();
 });
 
-test('Assign To… Unassigned clears the assignee through the API', async () => {
+test('Assign To… Unassigned clears the assignee through the API, after one read', async () => {
   await reviewing().click({ position: { x: 12, y: 10 } });
   await reviewing().getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('menuitem', { name: /Assign To…/ }).click();
   const picker = reviewing().getByRole('group', { name: 'Assign To…' });
-  await picker.getByRole('list', { name: 'Sprint board' }).getByRole('button', { name: 'Unassigned' }).click();
+  const board = picker.getByRole('list', { name: 'Sprint board' });
+  await expect(board.getByRole('button', { name: 'Ana Ortiz' })).toBeVisible();
+  const before = fake.requests.length;
+  await board.getByRole('button', { name: 'Unassigned' }).click();
 
   await expect(reviewing().getByRole('status')).toHaveText('Unassigned PLAT-501.');
-  const writes = fake.requests.filter((r) => r.method !== 'GET' && r.path.startsWith('/rest/api/3/issue/PLAT-501/'));
-  expect(writes.at(-1)).toEqual({
-    method: 'PUT',
-    path: '/rest/api/3/issue/PLAT-501/assignee',
-    body: { accountId: null },
-  });
+  const onTicket = fake.requests.slice(before).filter((r) => r.path.startsWith('/rest/api/3/issue/PLAT-501/'));
+  expect(onTicket).toEqual([
+    { method: 'GET', path: '/rest/api/3/issue/PLAT-501/transitions', body: null },
+    { method: 'PUT', path: '/rest/api/3/issue/PLAT-501/assignee', body: { accountId: null } },
+  ]);
   expect(fake.issues.get('PLAT-501')!.assignee).toBeNull();
+  // The owner worked on it, and nobody holds it now: the re-read row says so.
+  await expect(reviewing().getByText('Assigned to: Unassigned', { exact: true })).toBeVisible();
+});
+
+test('with the API refusing the read before the write, Assign To… falls back to Claude and writes nothing', async () => {
+  await row().click({ position: { x: 12, y: 10 } });
+  await row().getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: /Assign To…/ }).click();
+  const board = row().getByRole('group', { name: 'Assign To…' }).getByRole('list', { name: 'Sprint board' });
+  await expect(board.getByRole('button', { name: 'Ana Ortiz' })).toBeVisible();
+  const before = fake.requests.length;
+  fake.failWith = 401;
+  try {
+    await board.getByRole('button', { name: 'Ana Ortiz' }).click();
+    await expect(row()).toContainText('SAGELIGHT_CLAUDE=off');
+    const onTicket = fake.requests.slice(before).filter((r) => r.path.startsWith('/rest/api/3/issue/PLAT-500/'));
+    expect(onTicket).toEqual([{ method: 'GET', path: '/rest/api/3/issue/PLAT-500/transitions', body: null }]);
+    expect(fake.issues.get('PLAT-500')!.assignee).toEqual({ accountId: 'acct-owner', displayName: 'Owner Invented' });
+  } finally {
+    fake.failWith = null;
+  }
 });
