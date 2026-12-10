@@ -619,27 +619,40 @@ export function LaunchConfirm({ plan, busy, onChoose }: LaunchConfirmProps) {
   );
 }
 
-interface AssignPickerProps {
+interface AssignPickerBase {
   ticket: IntakeItem;
-  /** `move`: Move to In QA and Assign. `assign`: Assign To…, which leaves the status alone. */
-  mode: 'move' | 'assign';
   busy: boolean;
   /** Reads who is on the ticket's sprint board. */
   load: () => Promise<SprintPerson[]>;
-  /**
-   * Hands the ticket to `person`, or to nobody when null (Unassigned). Undefined only in move mode: Move to In QA
-   * without assigning, which leaves the assignee as it is.
-   */
-  onPick: (person: SprintPerson | null | undefined) => void;
   onCancel: () => void;
 }
+
+type AssignPickerProps = AssignPickerBase &
+  (
+    | {
+        /** Move to In QA and Assign. */
+        mode: 'move';
+        /**
+         * Hands the ticket to `person`, or to nobody when null (Unassigned). Undefined: Move to In QA without assigning,
+         * which leaves the assignee as it is.
+         */
+        onPick: (person: SprintPerson | null | undefined) => void;
+      }
+    | {
+        /** Assign To…, which leaves the status alone. */
+        mode: 'assign';
+        /** Hands the ticket to `person`, or to nobody when null (Unassigned). */
+        onPick: (person: SprintPerson | null) => void;
+      }
+  );
 
 /**
  * Move to In QA and Assign, or Assign To…: offers Unassigned, then reads the ticket's sprint board and offers everyone
  * on it. Moving also offers Move to In QA without assigning, for someone who is not on the board. A filter narrows a
- * long board; Escape cancels.
+ * long board. Cancel takes the focus, so a stray Enter writes nothing; Escape cancels.
  */
-export function AssignPicker({ ticket, mode, busy, load, onPick, onCancel }: AssignPickerProps) {
+export function AssignPicker(props: AssignPickerProps) {
+  const { ticket, busy, load, onCancel } = props;
   const [people, setPeople] = useState<SprintPerson[] | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
@@ -657,7 +670,7 @@ export function AssignPicker({ ticket, mode, busy, load, onPick, onCancel }: Ass
   }, []);
   const needle = filter.trim().toLowerCase();
   const shown = (people ?? []).filter((person) => person.displayName.toLowerCase().includes(needle));
-  const moving = mode === 'move';
+  const moving = props.mode === 'move';
   const long = people !== null && people.length > 6;
 
   return (
@@ -696,13 +709,13 @@ export function AssignPicker({ ticket, mode, busy, load, onPick, onCancel }: Ass
       )}
       <ul aria-label="Sprint board" className="flex flex-wrap gap-1.5">
         <li>
-          <Button autoFocus disabled={busy} onClick={() => onPick(null)}>
+          <Button disabled={busy} onClick={() => props.onPick(null)}>
             Unassigned
           </Button>
         </li>
         {shown.map((person) => (
           <li key={person.accountId}>
-            <Button disabled={busy} onClick={() => onPick(person)}>
+            <Button disabled={busy} onClick={() => props.onPick(person)}>
               {person.displayName}
             </Button>
           </li>
@@ -710,18 +723,18 @@ export function AssignPicker({ ticket, mode, busy, load, onPick, onCancel }: Ass
         {people?.length === 0 && <li className="text-meta text-fg-muted">Nobody is assigned on the sprint board.</li>}
       </ul>
       <div className="flex items-center gap-2">
-        {moving && (
+        {props.mode === 'move' && (
           <Button
             variant="primary"
             disabled={busy}
             icon={busy ? 'refresh' : 'send'}
             spinning={busy}
-            onClick={() => onPick(undefined)}
+            onClick={() => props.onPick(undefined)}
           >
             {busy ? 'Moving…' : 'Move to In QA without assigning'}
           </Button>
         )}
-        <Button disabled={busy} onClick={onCancel}>
+        <Button autoFocus disabled={busy} onClick={onCancel}>
           Cancel
         </Button>
       </div>

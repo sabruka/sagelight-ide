@@ -324,6 +324,15 @@ describe('workingOn', () => {
     expect(workingOn(nobodys, {})).toBe(false);
   });
 
+  it('lights a worked ticket Jira says nobody holds while a Claude session is open on it', () => {
+    const nobodys: IntakeEntry = {
+      ...testEntry('jira', 'PLAT-8', { metadata: { status: 'In Progress', assignment: 'assigned', noAssignee: true } }),
+      workedOn: true,
+    };
+    expect(workingOn(nobodys, { [nobodys.item.id]: ['pick-up'] })).toBe(true);
+    expect(steppedAway(nobodys, { [nobodys.item.id]: ['pick-up'] })).toBe(false);
+  });
+
   it('leaves dark a started ticket someone else holds, even with a Claude session open on it', () => {
     const bens = testEntry('jira', 'PLAT-9', {
       metadata: { status: 'In QA', assignment: 'assigned', assignedTo: 'Ben' },
