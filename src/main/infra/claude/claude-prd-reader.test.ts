@@ -53,6 +53,15 @@ describe('ClaudePrdReader', () => {
     expect(facts).toMatchObject({ epicKey: null, status: null, jiraProject: 'GG' });
   });
 
+  it('drops links too long to keep', async () => {
+    const long = `https://www.figma.com/file/${'a'.repeat(2000)}`;
+    const rfcLong = `https://acme.atlassian.net/wiki/spaces/ENG/pages/1/${'b'.repeat(2000)}`;
+    const facts = await new ClaudePrdReader(
+      deps(fakeRunner(answer({ rfcLinks: [rfcLong], designLinks: [long, ''] })), catalog),
+    ).readPrd(DOC, signal);
+    expect(facts).toMatchObject({ rfcLinks: [], designLinks: [] });
+  });
+
   it('refuses a link that is not a Google Doc without starting Claude', async () => {
     const runner = fakeRunner();
     await expect(new ClaudePrdReader(deps(runner, catalog)).readPrd('https://example.com/doc', signal)).rejects.toThrow(

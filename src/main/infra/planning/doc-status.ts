@@ -1,6 +1,8 @@
 // A document's status, as PRDs and RFCs write it: the "Document status" or "Status" row of a table first, then a
 // `status:` line. Confluence pages arrive in storage format (XHTML); they are flattened to text first.
 
+import { keepLinks } from '@shared/planning-links';
+
 const ENTITIES: Readonly<Record<string, string>> = {
   amp: '&',
   lt: '<',
@@ -82,5 +84,5 @@ export function storageLinks(storage: string): string[] {
     const url = raw.trim().replace(/[.,;]+$/, '');
     if (/^https?:\/\//i.test(url) && !out.includes(url)) out.push(url);
   }
-  return out;
+  return keepLinks(out);
 }

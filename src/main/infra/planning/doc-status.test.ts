@@ -40,3 +40,11 @@ describe('storageLinks', () => {
     ]);
   });
 });
+
+describe('storageLinks limits', () => {
+  it('drops a link too long to keep', () => {
+    expect(storageLinks(`<a href="https://example.com/${'a'.repeat(2000)}">x</a> https://proto.vercel.app`)).toEqual([
+      'https://proto.vercel.app',
+    ]);
+  });
+});

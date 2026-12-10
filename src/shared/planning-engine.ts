@@ -5,9 +5,11 @@ import type { IsoDate } from './domain';
 import {
   DEFAULT_FLOW,
   DETECTOR_INFO,
+  PLAN_LIMITS,
   PLAN_STATE_LABEL,
   UNREAD,
   defaultWords,
+  type EpicFacts,
   type EpicTicket,
   type NodeStatus,
   type PlanEdge,
@@ -16,14 +18,44 @@ import {
   type PlanNode,
   type PlanProject,
   type PlanState,
+  type PrdFacts,
   type Read,
+  type RfcFacts,
 } from './planning';
-import { sameLink } from './planning-links';
+import { keepLinks, sameLink } from './planning-links';
 
 /** An edit the flow refuses, in words for the owner. */
 export class PlanEditError extends Error {
   override readonly name = 'PlanEditError';
 }
+
+/** `text` cut to `max` characters, an ellipsis marking the cut. */
+export const clip = (text: string, max: number): string => (text.length <= max ? text : `${text.slice(0, max - 1)}…`);
+
+const clipStatus = (status: string | null): string | null => (status === null ? null : clip(status, PLAN_LIMITS.status));
+
+/** A PRD read as a project file keeps it: its status cut to length, empty or over-long links dropped. */
+export const cleanPrd = (facts: PrdFacts): PrdFacts => ({
+  ...facts,
+  status: clipStatus(facts.status),
+  rfcLinks: keepLinks(facts.rfcLinks),
+  designLinks: keepLinks(facts.designLinks),
+});
+
+/** An RFC read as a project file keeps it. */
+export const cleanRfc = (facts: RfcFacts): RfcFacts => ({
+  ...facts,
+  status: clipStatus(facts.status),
+  links: keepLinks(facts.links),
+});
+
+/** An epic read as a project file keeps it. */
+export const cleanEpic = (facts: EpicFacts): EpicFacts => ({
+  ...facts,
+  status: clip(facts.status, PLAN_LIMITS.status),
+  links: keepLinks(facts.links),
+  children: facts.children.map((ticket) => ({ ...ticket, status: clip(ticket.status, PLAN_LIMITS.status) })),
+});
 
 const escape = (word: string): string => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -179,7 +211,7 @@ export function applyDetection(project: PlanProject, now: IsoDate): PlanProject 
     const manual = before?.manual ?? null;
     const state = manual ?? detected ?? 'not-started';
     const since = before && before.state === state ? before.since : now;
-    status[nodeId] = { state, since, detected, manual, why: detection.why };
+    status[nodeId] = { state, since, detected, manual, why: clip(detection.why, PLAN_LIMITS.why) };
     visiting.delete(nodeId);
     return state;
   };

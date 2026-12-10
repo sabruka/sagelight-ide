@@ -1,6 +1,10 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { EpicFacts, EpicMatch, PlanProject, PlanProjectView, PrdFacts, RfcFacts } from '@shared/planning';
 import { projectFileName } from '@shared/planning-links';
+import { JsonProjectStore } from '../infra/planning/json-project-store';
 import type { PlanningSources, PlanningStore } from './ports';
 import { PlanningError, PlanningService } from './planning-service';
 
@@ -340,6 +344,34 @@ describe('PlanningService projects', () => {
 
     expect(view.project.reads.prd.status).toBe('unread');
     expect(view.project.links.prd).toBe(`${DOC}2`);
+  });
+
+  it('saves an oversized message and status and drops empty links, and the project still reopens', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sagelight-planning-'));
+    try {
+      const sources = fakeSources({
+        prd: () => prdFacts({ status: `Draft ${'x'.repeat(5000)}`, rfcLinks: [''], designLinks: ['x'.repeat(3000)] }),
+        rfc: () => ({ title: 'RFC', status: 'y'.repeat(5000), links: ['', ` ${'z'.repeat(2500)}`, FIGMA] }),
+        epic: () => {
+          throw new Error(`Jira said: ${'e'.repeat(5000)}`);
+        },
+      });
+      const { planning } = service(sources, new JsonProjectStore(() => dir));
+      planning.create({ title: 'Checkout', epicKey: 'GG-1', links: { prd: DOC, rfc: PAGE, design: [] } });
+
+      const view = await planning.refresh('id-1');
+      const reopened = planning.open('id-1').project;
+
+      expect(reopened).toEqual(view.project);
+      const { prd, rfc, epic } = reopened.reads;
+      expect(prd.status === 'ok' && prd.value.rfcLinks.length + prd.value.designLinks.length).toBe(0);
+      expect(rfc.status === 'ok' && rfc.value.links).toEqual([FIGMA]);
+      expect(rfc.status === 'ok' && rfc.value.status?.length).toBeLessThanOrEqual(500);
+      expect(epic.status === 'error' && epic.message.length).toBeLessThanOrEqual(2000);
+      for (const status of Object.values(reopened.status)) expect(status.why.length).toBeLessThanOrEqual(2000);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('creates an epic through the sources', async () => {
