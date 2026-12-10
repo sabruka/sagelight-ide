@@ -222,7 +222,8 @@ export class JiraApi {
     await this.request('POST', `${API}/issue/${encodeURIComponent(key)}/transitions`, signal, null, body);
   }
 
-  async assign(key: string, accountId: string, signal: AbortSignal): Promise<void> {
+  /** A null accountId clears the assignee. */
+  async assign(key: string, accountId: string | null, signal: AbortSignal): Promise<void> {
     await this.request('PUT', `${API}/issue/${encodeURIComponent(key)}/assignee`, signal, null, { accountId });
   }
 

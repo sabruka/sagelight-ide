@@ -38,7 +38,7 @@ const isPerson = (value: unknown): value is SprintPerson =>
 export class ApiTicketActions implements TicketActions {
   constructor(private readonly deps: ApiTicketActionsDeps) {}
 
-  async moveTicket(ticket: Ticket, to: MoveTarget, signal: AbortSignal, assignee?: SprintPerson): Promise<void> {
+  async moveTicket(ticket: Ticket, to: MoveTarget, signal: AbortSignal, assignee?: SprintPerson | null): Promise<void> {
     const { api, fallback } = this.deps;
     if (!this.handles(ticket)) return fallback.moveTicket(ticket, to, signal, assignee);
     const transitions = await this.beforeWrite(() => api.transitions(ticket.key, signal), signal);
@@ -59,16 +59,24 @@ export class ApiTicketActions implements TicketActions {
       throw new JiraRejected(`${ticket.key} cannot move to ${label} from here. ${where}`, null);
     }
     await api.transition(ticket.key, chosen.id, signal);
-    if (assignee) {
+    if (assignee !== undefined) {
       try {
-        await api.assign(ticket.key, assignee.accountId, signal);
+        await api.assign(ticket.key, assignee?.accountId ?? null, signal);
       } catch (error) {
-        throw new Error(
-          `Moved ${ticket.key} to ${label}, but could not assign it to ${assignee.displayName}: ${messageOf(error)}`,
-          { cause: error },
-        );
+        const what = assignee ? `assign it to ${assignee.displayName}` : 'unassign it';
+        throw new Error(`Moved ${ticket.key} to ${label}, but could not ${what}: ${messageOf(error)}`, {
+          cause: error,
+        });
       }
     }
+    this.deps.fallbacks.succeeded();
+  }
+
+  /** No read comes first: the assignment is the first write, so any failure, Jira unavailable included, is rethrown. */
+  async assignTicket(ticket: Ticket, assignee: SprintPerson | null, signal: AbortSignal): Promise<void> {
+    const { api, fallback } = this.deps;
+    if (!this.handles(ticket)) return fallback.assignTicket(ticket, assignee, signal);
+    await api.assign(ticket.key, assignee?.accountId ?? null, signal);
     this.deps.fallbacks.succeeded();
   }
 

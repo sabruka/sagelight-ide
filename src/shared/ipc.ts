@@ -215,13 +215,19 @@ export interface TicketsApi {
    */
   closeWontDo(input: { itemId: ItemId; comment: string }): Promise<void>;
   /**
-   * Moves a Jira ticket in Intake one step, In Progress to In Review or In Review to In QA, through Claude, then
-   * re-reads Jira.
+   * Moves a Jira ticket in Intake one step, In Progress to In Review or In Review to In QA, through the Jira API or
+   * Claude, then re-reads Jira. Moving to In QA may also assign it to someone on its last sprint board read, or to
+   * nobody (`null`, Unassigned); without `assignee` the assignee stays.
    */
-  moveTicket(input: { itemId: ItemId; to: MoveTarget; assignee?: { accountId: string } }): Promise<void>;
+  moveTicket(input: { itemId: ItemId; to: MoveTarget; assignee?: { accountId: string } | null }): Promise<void>;
   /**
-   * Everyone assigned an issue on the sprint board of a Jira ticket In Review, read through Claude: who Move to In QA
-   * and Assign may hand it to. Sorted by name.
+   * Assigns a Jira ticket in Intake to someone on its last sprint board read, or to nobody (`null`, Unassigned),
+   * through the Jira API or Claude, then re-reads Jira.
+   */
+  assignTicket(input: { itemId: ItemId; assignee: { accountId: string } | null }): Promise<void>;
+  /**
+   * Everyone assigned an issue on the sprint board of a Jira ticket, in any status, read through the Jira API or
+   * Claude: who Move to In QA and Assign, and Assign To…, may hand it to. Sorted by name.
    */
   sprintPeople(input: { itemId: ItemId }): Promise<SprintPerson[]>;
 }
@@ -289,6 +295,7 @@ export const IPC = {
   tickets: {
     closeWontDo: 'tickets:closeWontDo',
     moveTicket: 'tickets:moveTicket',
+    assignTicket: 'tickets:assignTicket',
     sprintPeople: 'tickets:sprintPeople',
   },
   maintenance: {
