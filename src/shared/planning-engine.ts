@@ -379,7 +379,10 @@ function changed(project: PlanProject, edit: PlanEdit): PlanProject {
       return { ...project, edges: project.edges.filter((e) => !(e.from === edit.from && e.to === edit.to)) };
     case 'set-detector': {
       nodeOf(project, edit.nodeId);
-      return replaceNode(project, edit.nodeId, (node) => {
+      // The old detector's finding says nothing about the new one: until it can tell, there is none.
+      const before = project.status[edit.nodeId];
+      const status = before ? { ...project.status, [edit.nodeId]: { ...before, detected: null } } : project.status;
+      return replaceNode({ ...project, status }, edit.nodeId, (node) => {
         const next: PlanNode = {
           id: node.id,
           label: node.label,
