@@ -352,10 +352,20 @@ function Intake({ snapshot, focus, collapsed, slack, navigate }: IntakeProps) {
       ),
     moveTicket: (entry, to, assignee) =>
       void run(entry, async () => {
-        const assign = assignee ? { assignee: { accountId: assignee.accountId } } : {};
+        const assign = assignee === undefined ? {} : { assignee: assignee && { accountId: assignee.accountId } };
         await sagelight.tickets.moveTicket({ itemId: entry.item.id, to, ...assign });
         const moved = `Moved ${entry.item.externalId} to ${IDE_STATUS_LABEL[to]}`;
-        return assignee ? `${moved} and assigned it to ${assignee.displayName}.` : `${moved}.`;
+        if (assignee === undefined) return `${moved}.`;
+        return assignee ? `${moved} and assigned it to ${assignee.displayName}.` : `${moved} and unassigned it.`;
+      }),
+    assignTicket: (entry, assignee) =>
+      void run(entry, async () => {
+        await sagelight.tickets.assignTicket({
+          itemId: entry.item.id,
+          assignee: assignee && { accountId: assignee.accountId },
+        });
+        const key = entry.item.externalId;
+        return assignee ? `Assigned ${key} to ${assignee.displayName}.` : `Unassigned ${key}.`;
       }),
     sprintPeople: (entry) => sagelight.tickets.sprintPeople({ itemId: entry.item.id }),
     launchWith: (entry, purpose, app) => void planLaunch(entry, purpose, app),

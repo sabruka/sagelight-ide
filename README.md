@@ -173,6 +173,11 @@ move it to the Won't Do status. That run may do nothing else: no other ticket, n
 leaves Intake once Jira confirms. **Select Path** in Start's folder confirm opens the folder picker at the folder Claude
 suggested.
 
+Every Jira ticket's **+** also offers **Assign To…**. It reads the ticket's sprint board and offers **Unassigned** first,
+then everyone on the board; picking one writes the assignee through the Jira API (Claude as fallback) without moving the
+ticket, and **Unassigned** clears it. **Move to In QA and Assign** offers **Unassigned** too: it moves the ticket and
+clears its assignee, while **Move to In QA without assigning** leaves the assignee alone.
+
 ## Workspace Maintenance
 
 The **Workspace Maintenance** tab, next to Intake, shows what Claude leaves on disk, and clears the old parts:

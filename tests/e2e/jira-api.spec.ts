@@ -1,4 +1,4 @@
-// Jira over its REST API: rows re-read and tickets moved through a fake Jira server, and the Settings section. One launch
+// Jira over its REST API: rows re-read, tickets moved and reassigned through a fake Jira server, and the Settings section. One launch
 // serves the whole file; Claude is off and the app talks to the fake, never to a real Jira.
 
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
@@ -149,4 +149,21 @@ test('Move to In QA and Assign goes through the API', async () => {
     { method: 'PUT', path: '/rest/api/3/issue/PLAT-501/assignee', body: { accountId: 'acct-ana' } },
   ]);
   await expect(reviewing().getByText('In QA', { exact: true })).toBeVisible();
+});
+
+test('Assign To… Unassigned clears the assignee through the API', async () => {
+  await reviewing().click({ position: { x: 12, y: 10 } });
+  await reviewing().getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: /Assign To…/ }).click();
+  const picker = reviewing().getByRole('group', { name: 'Assign To…' });
+  await picker.getByRole('list', { name: 'Sprint board' }).getByRole('button', { name: 'Unassigned' }).click();
+
+  await expect(reviewing().getByRole('status')).toHaveText('Unassigned PLAT-501.');
+  const writes = fake.requests.filter((r) => r.method !== 'GET' && r.path.startsWith('/rest/api/3/issue/PLAT-501/'));
+  expect(writes.at(-1)).toEqual({
+    method: 'PUT',
+    path: '/rest/api/3/issue/PLAT-501/assignee',
+    body: { accountId: null },
+  });
+  expect(fake.issues.get('PLAT-501')!.assignee).toBeNull();
 });
