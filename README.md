@@ -215,7 +215,9 @@ in one of five states: **Not Started** (grey), **In Progress** (yellow), **Block
    offers to create one: edit its name and project, then confirm. RFC and design links found in the PRD, the RFC page or
    the epic's description are offered; tick the ones to keep. **Create project**.
 2. **States**: each step finds its own state from the PRD's status, the RFC page's status, whether a design link exists,
-   the epic's status, its QA tickets (labelled `QA`, titled `[QA]` or `QA:`, or in a QA status), or the step it follows.
+   the epic's status, its QA tickets, or the step it follows. A ticket counts as QA only when it is labelled `QA` or
+   titled `[QA]` or `QA:` (both editable); a QA status such as In QA only tells that a QA ticket has started, so a dev
+   ticket passing through In QA never counts.
    Click a step to set its state by hand (**Not Needed** asks first); **Back to detected** hands it back to its detector.
 3. **Reads**: the project re-reads its sources when you open it, on ↻, and every 5 minutes while the tab is shown (that
    timer skips the PRD, a Claude run, once it has been read). The

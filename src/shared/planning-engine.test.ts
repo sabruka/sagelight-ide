@@ -159,13 +159,32 @@ describe('qa-tickets (Testing / QA)', () => {
     expect(at([ticket()])).toBe('blocked');
   });
 
-  it('counts labelled, prefixed and QA-status tickets', () => {
+  it('counts labelled and prefixed tickets only', () => {
     expect(at([ticket({ labels: ['qa'] })])).toBe('not-started');
     expect(at([ticket({ summary: '[QA] Checkout', category: 'indeterminate', status: 'In Progress' })])).toBe(
       'in-progress',
     );
     expect(at([ticket({ summary: 'QA: Checkout', status: 'Done', category: 'done' })])).toBe('completed');
-    expect(at([ticket({ status: 'In QA', category: 'indeterminate' })])).toBe('in-progress');
+  });
+
+  it('a dev ticket in a QA status is not a QA ticket, before or after it is done', () => {
+    expect(at([ticket({ status: 'In QA', category: 'indeterminate' })])).toBe('blocked');
+    expect(at([ticket({ status: 'Done', category: 'done' })])).toBe('blocked');
+  });
+
+  it('a QA status tells that a QA ticket has started', () => {
+    expect(at([ticket({ labels: ['QA'], status: 'Ready for QA', category: 'new' })])).toBe('in-progress');
+    expect(at([ticket({ labels: ['QA'], status: 'Backlog', category: 'new' })])).toBe('not-started');
+  });
+
+  it('follows edited match words', () => {
+    let p = project({ epicKey: 'GG-1' });
+    p = withReads(p, {
+      epic: { status: 'ok', at: T1, value: epic({ children: [ticket({ summary: 'Test: checkout' })] }) },
+    });
+    expect(states(p).qa).toBe('blocked');
+    p = applyEdit(p, { type: 'set-words', nodeId: 'qa', key: 'prefixes', words: ['Test:'] }, T2);
+    expect(states(p).qa).toBe('not-started');
   });
 
   it('is Completed only when every QA ticket is done', () => {
