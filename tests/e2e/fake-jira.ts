@@ -13,6 +13,18 @@ export interface FakeIssue {
   flagged: boolean;
   development: string | null;
   updated: string;
+  /** Planning: the epic it belongs to, its labels, its type and its description (ADF). */
+  parent?: string;
+  labels?: string[];
+  issuetype?: string;
+  description?: unknown;
+}
+
+/** A Confluence page, by id, for Planning's RFC reads. */
+export interface FakePage {
+  title: string;
+  /** The body in storage format. */
+  storage: string;
 }
 
 export interface FakeJira {
@@ -22,6 +34,7 @@ export interface FakeJira {
   /** While set, every route answers this status. */
   failWith: number | null;
   transitions: Map<string, { id: string; name: string; to: string }[]>;
+  pages: Map<string, FakePage>;
   close(): Promise<void>;
 }
 
@@ -73,6 +86,10 @@ function rawIssue(issue: FakeIssue) {
           }
         : null,
       updated: issue.updated,
+      labels: issue.labels ?? [],
+      issuetype: { name: issue.issuetype ?? 'Task' },
+      description: issue.description ?? null,
+      parent: issue.parent ? { key: issue.parent } : null,
     },
   };
 }
@@ -96,7 +113,8 @@ export async function startFakeJira(): Promise<FakeJira> {
   const issues = new Map<string, FakeIssue>();
   const transitions = new Map<string, { id: string; name: string; to: string }[]>();
   const requests: FakeJira['requests'] = [];
-  const fake: FakeJira = { url: '', issues, requests, failWith: null, transitions, close: async () => {} };
+  const pages = new Map<string, FakePage>();
+  const fake: FakeJira = { url: '', issues, requests, failWith: null, transitions, pages, close: async () => {} };
 
   const send = (res: ServerResponse, status: number, body?: unknown) => {
     res.writeHead(status, { 'content-type': 'application/json' });
@@ -104,6 +122,18 @@ export async function startFakeJira(): Promise<FakeJira> {
   };
 
   const searchIssues = (jql: string): FakeIssue[] => {
+    // Planning: an epic's children, epics by text, and the probe of a project before a create.
+    const parent = /^parent\s*=\s*([A-Z][A-Z0-9_]*-\d+)/i.exec(jql);
+    if (parent) return [...issues.values()].filter((issue) => issue.parent === parent[1]?.toUpperCase());
+    const epics = /^issuetype\s*=\s*Epic\s+AND\s+text\s*~\s*"([^"]*)"/i.exec(jql);
+    if (epics) {
+      const words = (epics[1] ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+      return [...issues.values()].filter(
+        (issue) => issue.issuetype === 'Epic' && words.some((word) => issue.summary.toLowerCase().includes(word)),
+      );
+    }
+    const project = /^project\s*=\s*"([^"]*)"/i.exec(jql);
+    if (project) return [...issues.values()].filter((issue) => issue.key.startsWith(`${project[1]}-`)).slice(0, 1);
     const keys = /key\s+in\s*\(([^)]*)\)/i.exec(jql);
     if (keys) {
       const wanted = [...(keys[1] ?? '').matchAll(/[A-Za-z][A-Za-z0-9_]*-\d+/g)].map((match) => match[0].toUpperCase());
@@ -139,6 +169,46 @@ export async function startFakeJira(): Promise<FakeJira> {
       if (method === 'POST' && path === '/rest/api/3/search/jql') {
         const jql = String((body as { jql?: unknown } | null)?.jql ?? '');
         return send(res, 200, { issues: searchIssues(jql).map(rawIssue) });
+      }
+      if (method === 'POST' && path === '/rest/api/3/issue') {
+        const fields = (body as { fields?: Record<string, unknown> } | null)?.fields ?? {};
+        const projectKey = String((fields['project'] as { key?: unknown } | undefined)?.key ?? '');
+        if (!/^[A-Z][A-Z0-9_]*$/.test(projectKey)) {
+          return send(res, 400, {
+            errors: { project: `The value '${projectKey}' does not exist for the field 'project'.` },
+          });
+        }
+        const numbers = [...issues.keys()]
+          .filter((key) => key.startsWith(`${projectKey}-`))
+          .map((key) => Number(key.split('-')[1]));
+        const key = `${projectKey}-${Math.max(900, ...numbers) + 1}`;
+        issues.set(key, {
+          key,
+          summary: String(fields['summary'] ?? ''),
+          status: 'To Do',
+          category: 'new',
+          assignee: null,
+          sprint: null,
+          flagged: false,
+          development: null,
+          updated: '2026-12-10T09:00:00.000Z',
+          issuetype: String((fields['issuetype'] as { name?: unknown } | undefined)?.name ?? 'Task'),
+        });
+        return send(res, 201, { id: '10001', key });
+      }
+      const single = /^\/rest\/api\/3\/issue\/([^/]+)$/.exec(path);
+      if (method === 'GET' && single) {
+        const issue = issues.get(decodeURIComponent(single[1] ?? '').toUpperCase());
+        if (!issue)
+          return send(res, 404, { errorMessages: ['Issue does not exist or you do not have permission to see it.'] });
+        return send(res, 200, rawIssue(issue));
+      }
+      const page = /^\/wiki\/api\/v2\/pages\/([^/]+)$/.exec(path);
+      if (method === 'GET' && page) {
+        const id = decodeURIComponent(page[1] ?? '');
+        const found = pages.get(id);
+        if (!found) return send(res, 404, { errors: [{ title: 'Page not found' }] });
+        return send(res, 200, { id, title: found.title, body: { storage: { value: found.storage } } });
       }
       const issuePath = /^\/rest\/api\/3\/issue\/([^/]+)\/(transitions|assignee|comment)$/.exec(path);
       if (issuePath) {
