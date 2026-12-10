@@ -13,7 +13,8 @@ when a ticket the owner worked on has been left with nobody.
 2. **Move to In QA and Assign** gains **Unassigned**: moves the ticket and clears its assignee. "Move to In QA
    without assigning" stays and still leaves the assignee alone.
 3. Every unassigned ticket carries a "nobody holds it" signal, from the API read and from the Claude reads, so it is
-   never treated as the owner's (never lit green). A ticket the owner worked on that nobody holds and is not finished
+   never treated as the owner's: Jira alone never lights it green, though an open Claude session on it still does
+   (owner's call, 2026-12-09). A ticket the owner worked on that nobody holds and is not finished
    is lit yellow and shows an **Assigned to: Unassigned** badge, styled like the other "Assigned to:" badges.
 
 ## Non-goals
