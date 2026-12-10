@@ -295,6 +295,15 @@ describe('the flow editor', () => {
     expect(() => applyEdit(p, { type: 'set-after', nodeId: 'design', after: 'design' }, T1)).toThrow(PlanEditError);
   });
 
+  it("a new detector forgets the old one's detection", () => {
+    let p = project({ epicKey: 'GG-1', links: { prd: DOC, rfc: null, design: [] } });
+    p = withReads(p, { prd: { status: 'ok', at: T1, value: prd('Approved') } });
+    expect(p.status['prd']).toMatchObject({ state: 'completed', detected: 'completed' });
+    // The epic is not read yet, so the QA detector cannot tell.
+    p = applyEdit(p, { type: 'set-detector', nodeId: 'prd', detector: 'qa-tickets' }, T2);
+    expect(p.status['prd']).toMatchObject({ state: 'not-started', detected: null, since: T2, why: 'Not read yet.' });
+  });
+
   it('edits match words, trimmed and distinct, and detection follows them', () => {
     let p = project({ links: { prd: DOC, rfc: null, design: [] } });
     p = withReads(p, { prd: { status: 'ok', at: T1, value: prd('Greenlit') } });
