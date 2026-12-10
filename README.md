@@ -31,7 +31,9 @@ Needs [nvm](https://github.com/nvm-sh/nvm) (the repo pins Node 24 in `.nvmrc`), 
 make run
 ```
 
-`make run` installs dependencies on first use, then starts Sagelight in development mode.
+`make run` installs dependencies on first use, then starts Sagelight in development mode. On macOS, after you quit it, its Dock
+tile starts it again the same way (`make run` in the folder you last ran it from; output in
+`node_modules/.sagelight-dev/dock-launch.log`), instead of Electron's welcome page.
 
 ## The "> " prompt bar
 
@@ -141,6 +143,7 @@ item (`PLAT-482`), in the folder Start picked.
   (`--settings`); your own Claude settings are untouched.
 - A chime plays when a Space turns **Done** (Glass) or **Needs you** (Ping), whichever tab you're on. Several at once
   make one chime. Turn it off in Settings → Workspace.
+- In a terminal, **Shift+Enter** starts a new line in Claude's prompt instead of sending it.
 - Claude is the Space's first tab. **+ Terminal** opens your shell in the same folder beside it. The × on a tab ends it.
 - Terminals run while Sagelight does; quitting ends them. Sagelight remembers each Space's folder and Claude session,
   so after a restart the Space shows **Ended** and **Resume** runs `claude --resume <session>` there.

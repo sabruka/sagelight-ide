@@ -3,6 +3,7 @@ import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import { sagelight } from '../../api';
+import { isShiftEnter, NEW_LINE } from './keys';
 
 /** Every theme's code font is not monospaced; a terminal's must be. */
 const FONT = "ui-monospace, 'SF Mono', Menlo, Consolas, monospace";
@@ -48,6 +49,12 @@ export function TerminalPane({ terminalId, title, alive }: { terminalId: string;
       attached = true;
     });
     const input = terminal.onData((data) => sagelight.workspace.write(terminalId, data));
+    terminal.attachCustomKeyEventHandler((event) => {
+      if (!isShiftEnter(event)) return true;
+      if (event.type === 'keydown') sagelight.workspace.write(terminalId, NEW_LINE);
+      event.preventDefault();
+      return false;
+    });
 
     const resize = () => {
       if (!element.isConnected || element.clientWidth === 0) return;

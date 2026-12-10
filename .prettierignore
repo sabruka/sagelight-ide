@@ -6,3 +6,5 @@ package-lock.json
 .audit/
 # Prose, not code.
 *.md
+# Agent worktrees: their own checkouts, checked there.
+.claude/
