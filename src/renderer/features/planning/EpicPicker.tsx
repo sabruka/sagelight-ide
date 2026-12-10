@@ -54,9 +54,9 @@ export function EpicPicker({ matches: found, proposal, onPick }: EpicPickerProps
   };
 
   return (
-    <div className="grid gap-2">
+    <div className="grid grid-cols-1 gap-2">
       {matches.length > 0 ? (
-        <ul aria-label="Epics found" className="grid gap-1">
+        <ul aria-label="Epics found" className="grid grid-cols-1 gap-1">
           {matches.map((epic) => (
             <li key={epic.key} className="flex items-center gap-2">
               <Button onClick={() => onPick(epic)} aria-label={`Use ${epic.key}`}>
@@ -82,7 +82,7 @@ export function EpicPicker({ matches: found, proposal, onPick }: EpicPickerProps
           Search
         </Button>
       </form>
-      <div className="grid gap-1 rounded-md bg-canvas/60 p-2 ring-1 ring-line-soft">
+      <div className="grid grid-cols-1 gap-1 rounded-md bg-canvas/60 p-2 ring-1 ring-line-soft">
         <span className="text-micro text-fg-faint">Or create one</span>
         <div className="flex items-center gap-2">
           <input

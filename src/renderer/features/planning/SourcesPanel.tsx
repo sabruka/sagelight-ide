@@ -9,7 +9,7 @@ import { readLine } from './plan-ui';
 
 function Block({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="grid gap-1.5">
+    <div className="grid grid-cols-1 gap-1.5">
       <h3 className="text-micro font-semibold tracking-wider text-fg-faint uppercase">{title}</h3>
       {children}
     </div>
@@ -31,7 +31,7 @@ export function SourcesPanel({ view, onEdit }: SourcesPanelProps) {
   const epic = project.reads.epic.status === 'ok' ? project.reads.epic.value : null;
 
   return (
-    <section aria-label="Sources" className="grid gap-4 p-4">
+    <section aria-label="Sources" className="grid grid-cols-1 gap-4 p-4">
       <Block title="Project">
         <TextField
           key={project.title}
@@ -46,7 +46,7 @@ export function SourcesPanel({ view, onEdit }: SourcesPanelProps) {
 
       <Block title="Epic">
         {project.epicKey && !changingEpic ? (
-          <div className="grid gap-0.5">
+          <div className="grid grid-cols-1 gap-0.5">
             <div className="flex items-center gap-2">
               <span className="font-mono text-meta text-fg-strong">{project.epicKey}</span>
               <span className="min-w-0 flex-1 truncate text-meta text-fg">{epic?.summary}</span>
@@ -119,7 +119,7 @@ export function SourcesPanel({ view, onEdit }: SourcesPanelProps) {
       </Block>
 
       <Block title="Design">
-        <ul className="grid gap-0.5">
+        <ul className="grid grid-cols-1 gap-0.5">
           {project.links.design.map((url) => (
             <li key={url} className="flex items-center gap-1">
               {/* Shown, never opened: Planning only notes that a design exists. */}
@@ -150,9 +150,9 @@ export function SourcesPanel({ view, onEdit }: SourcesPanelProps) {
 
       {suggestions.length > 0 && (
         <Block title="Suggested links">
-          <ul aria-label="Suggested links" className="grid gap-1">
+          <ul aria-label="Suggested links" className="grid grid-cols-1 gap-1">
             {suggestions.map((suggestion) => (
-              <li key={suggestion.url} className="grid gap-0.5">
+              <li key={suggestion.url} className="grid grid-cols-1 gap-0.5">
                 <span className="truncate font-mono text-micro text-fg" title={suggestion.url}>
                   <span className="font-sans text-fg-strong">{LINK_KIND_LABEL[suggestion.kind]}</span> {suggestion.url}
                 </span>

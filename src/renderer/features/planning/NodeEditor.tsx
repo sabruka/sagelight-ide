@@ -18,7 +18,7 @@ import { formatWords, parseWords, shortDate, STATE_STYLE } from './plan-ui';
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid gap-1">
+    <div className="grid grid-cols-1 gap-1">
       <span className="text-micro text-fg-faint">{label}</span>
       {children}
     </div>
@@ -48,7 +48,7 @@ export function NodeEditor({ project, nodeId, onEdit, onClose }: NodeEditorProps
   const info = DETECTOR_INFO[node.detector];
 
   return (
-    <section aria-label="Edit node" className="grid gap-3 p-4">
+    <section aria-label="Edit node" className="grid grid-cols-1 gap-3 p-4">
       <div className="flex items-center gap-2">
         <h2 className="font-display text-ui font-semibold text-fg-strong">Edit node</h2>
         <Button
@@ -153,7 +153,7 @@ export function NodeEditor({ project, nodeId, onEdit, onClose }: NodeEditorProps
       })}
 
       <Row label="Arrows">
-        <ul aria-label="Arrows" className="grid gap-0.5">
+        <ul aria-label="Arrows" className="grid grid-cols-1 gap-0.5">
           {incoming.map((edge) => (
             <li key={`in-${edge.from}`} className="flex items-center gap-2 text-meta text-fg">
               <span className="min-w-0 flex-1 truncate">
