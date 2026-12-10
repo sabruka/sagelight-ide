@@ -276,6 +276,36 @@ describe('PlanningService projects', () => {
     expect(sources.calls.sort()).toEqual([`epic GG-1`, `prd ${DOC}`, `rfc ${PAGE}`].sort());
   });
 
+  it('a free refresh (the timer) skips the PRD once read, keeping its last read; it still reads an unread PRD', async () => {
+    const sources = fakeSources({ prd: () => prdFacts({ status: 'Approved' }) });
+    const { planning } = service(sources);
+    planning.create({ title: 'Checkout', epicKey: 'GG-1', links: { prd: DOC, rfc: null, design: [] } });
+
+    await planning.refresh('id-1', 'free');
+    expect(sources.calls.filter((c) => c.startsWith('prd'))).toHaveLength(1);
+
+    const view = await planning.refresh('id-1', 'free');
+    expect(sources.calls.filter((c) => c.startsWith('prd'))).toHaveLength(1);
+    expect(sources.calls.filter((c) => c.startsWith('epic'))).toHaveLength(2);
+    expect(view.project.status['prd']?.state).toBe('completed');
+
+    await planning.refresh('id-1');
+    expect(sources.calls.filter((c) => c.startsWith('prd'))).toHaveLength(2);
+  });
+
+  it('a full refresh asked for during a free one runs after it, so ↻ still reads the PRD', async () => {
+    const sources = fakeSources({ prd: () => prdFacts({ status: 'Approved' }) });
+    const { planning } = service(sources);
+    planning.create({ title: 'Checkout', epicKey: null, links: { prd: DOC, rfc: null, design: [] } });
+    await planning.refresh('id-1');
+
+    const free = planning.refresh('id-1', 'free');
+    const full = planning.refresh('id-1');
+    expect(planning.refresh('id-1', 'free')).toBe(full);
+    await Promise.all([free, full]);
+    expect(sources.calls.filter((c) => c.startsWith('prd'))).toHaveLength(2);
+  });
+
   it('a failed read keeps the last state and says why', async () => {
     let fail = false;
     const sources = fakeSources({

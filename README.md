@@ -217,7 +217,8 @@ in one of five states: **Not Started** (grey), **In Progress** (yellow), **Block
 2. **States**: each step finds its own state from the PRD's status, the RFC page's status, whether a design link exists,
    the epic's status, its QA tickets (labelled `QA`, titled `[QA]` or `QA:`, or in a QA status), or the step it follows.
    Click a step to set its state by hand (**Not Needed** asks first); **Back to detected** hands it back to its detector.
-3. **Reads**: the project re-reads its sources when you open it, on ↻, and every 5 minutes while the tab is shown. The
+3. **Reads**: the project re-reads its sources when you open it, on ↻, and every 5 minutes while the tab is shown (that
+   timer skips the PRD, a Claude run, once it has been read). The
    epic and its child tickets (`parent = KEY`) come from the Jira API, with Claude as fallback when the API is
    unavailable; the RFC from Confluence's API on the same site and token; the PRD from Claude through your Google Drive
    connector (the `prd-reader` agent, allowed to read that one file). Design links are never opened.

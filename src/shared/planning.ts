@@ -255,6 +255,9 @@ export interface PlanProjectSummary {
   fileName: string;
 }
 
+/** `all` reads every source; `free` (the 5-minute timer) skips the PRD, a Claude run, once it has been read. */
+export type PlanRefresh = 'all' | 'free';
+
 export interface PlanProjectView {
   project: PlanProject;
   /** `<EPIC>_<snake_case_title>.json` in the planning folder. */

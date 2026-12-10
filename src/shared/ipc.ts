@@ -37,6 +37,7 @@ import type {
   PlanEdit,
   PlanProjectSummary,
   PlanProjectView,
+  PlanRefresh,
 } from './planning';
 import type { FlowStep, MoveTarget } from './statuses';
 
@@ -185,8 +186,8 @@ export interface PlanningApi {
   folder(): Promise<string>;
   /** One project as last saved; reads nothing. */
   open(id: string): Promise<PlanProjectView>;
-  /** Reads the project's PRD, RFC and epic again, and works its states out. */
-  refresh(id: string): Promise<PlanProjectView>;
+  /** Reads the project's PRD, RFC and epic again (`free`: not the PRD once read), and works its states out. */
+  refresh(id: string, kind?: PlanRefresh): Promise<PlanProjectView>;
   /**
    * Starting a project from one link (an epic key or link, a PRD, an RFC or a design link): the epic it is or its PRD
    * links, else epics found by the title, a new epic to offer, and the links the documents point at.

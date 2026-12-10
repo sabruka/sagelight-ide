@@ -9,6 +9,7 @@ import {
   type PlanLinks,
   type PlanProjectSummary,
   type PlanProjectView,
+  type PlanRefresh,
   type PlanSuggestion,
   type PrdFacts,
   type Read,
@@ -41,7 +42,7 @@ const projectOfKey = (key: string): string => key.slice(0, key.lastIndexOf('-'))
  * a file in the store; every change works its node states out again before it is saved.
  */
 export class PlanningService {
-  private readonly refreshing = new Map<string, Promise<PlanProjectView>>();
+  private readonly refreshing = new Map<string, { kind: PlanRefresh; run: Promise<PlanProjectView> }>();
 
   constructor(private readonly deps: PlanningServiceDeps) {}
 
@@ -85,22 +86,31 @@ export class PlanningService {
     return { project, fileName: this.deps.store.save(project) };
   }
 
-  /** Reads every linked source again, then works the states out. One at a time per project. */
-  refresh(id: string): Promise<PlanProjectView> {
+  /**
+   * Reads every linked source again, then works the states out. One at a time per project. `free` (the timer) skips the
+   * PRD, a Claude run, once it has been read: opening the project and ↻ read it.
+   */
+  refresh(id: string, kind: PlanRefresh = 'all'): Promise<PlanProjectView> {
     const running = this.refreshing.get(id);
-    if (running) return running;
-    const run = this.readAll(id).finally(() => this.refreshing.delete(id));
-    this.refreshing.set(id, run);
+    if (running && (running.kind === 'all' || kind === 'free')) return running.run;
+    const start = running
+      ? running.run.catch(() => undefined).then(() => this.readAll(id, kind))
+      : this.readAll(id, kind);
+    const run = start.finally(() => {
+      if (this.refreshing.get(id)?.run === run) this.refreshing.delete(id);
+    });
+    this.refreshing.set(id, { kind, run });
     return run;
   }
 
-  private async readAll(id: string): Promise<PlanProjectView> {
+  private async readAll(id: string, kind: PlanRefresh): Promise<PlanProjectView> {
     const { project } = this.open(id);
     const { links, epicKey } = project;
     const signal = AbortSignal.timeout(READ_TIMEOUT_MS);
     const { sources } = this.deps;
+    const readPrd = links.prd !== null && (kind === 'all' || project.reads.prd.status === 'unread');
     const [prd, rfc, epic] = await Promise.all([
-      links.prd ? this.settle(sources.readPrd(links.prd, signal)) : null,
+      readPrd && links.prd ? this.settle(sources.readPrd(links.prd, signal)) : null,
       links.rfc ? this.settle(sources.readRfc(links.rfc, signal)) : null,
       epicKey ? this.settle(sources.readEpic(epicKey, signal)) : null,
     ]);
