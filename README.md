@@ -203,6 +203,30 @@ QA** and **Close Ticket as Done** work as before, with Claude as the fallback.
 Dev, Ready); both count as not started. Names saved under the old To Do row are sorted into the two automatically, and
 In Development counts as In Progress.
 
+## Planning
+
+The **Planning** tab tracks a feature from pitch to maintenance. Each project is a board of steps (Feature Pitch, Plan /
+PRD, Design, Technical Design / RFC, Development, Testing / QA, Release, Maintenance) joined by arrows, and each step is
+in one of five states: **Not Started** (grey), **In Progress** (yellow), **Blocked** (red), **Completed** (green) or
+**Not Needed** (faded grey-green). Each step shows the date it entered its state.
+
+1. **New project**: paste a Jira epic (key or link), a PRD (Google Doc), an RFC (Confluence page) or a design link, and
+   **Look up**. Sagelight uses the epic the link is, else the epic the PRD links, else epics Jira finds by the title, else
+   offers to create one: edit its name and project, then confirm. RFC and design links found in the PRD, the RFC page or
+   the epic's description are offered; tick the ones to keep. **Create project**.
+2. **States**: each step finds its own state from the PRD's status, the RFC page's status, whether a design link exists,
+   the epic's status, its QA tickets (labelled `QA`, titled `[QA]` or `QA:`, or in a QA status), or the step it follows.
+   Click a step to set its state by hand (**Not Needed** asks first); **Back to detected** hands it back to its detector.
+3. **Reads**: the project re-reads its sources when you open it, on ↻, and every 5 minutes while the tab is shown. The
+   epic and its child tickets (`parent = KEY`) come from the Jira API, with Claude as fallback when the API is
+   unavailable; the RFC from Confluence's API on the same site and token; the PRD from Claude through your Google Drive
+   connector (the `prd-reader` agent, allowed to read that one file). Design links are never opened.
+4. **Editing the flow**: hold a step for a second, then drag it. **Add node** adds a step; **Edit node** (in a step's menu)
+   renames it, changes its detector and match words, adds and deletes its arrows, or deletes it. Drag from a step's right
+   handle to another to draw an arrow; an arrow that would make a loop is refused. Click an arrow to delete it.
+5. **Files**: each project is `<EPIC>_<snake_case_title>.json` in **Settings → Planning** (`~/Documents/Sagelight
+   Planning` by default); attaching an epic renames the file. **Delete project** removes the file after a confirm.
+
 ## Workspace Maintenance
 
 The **Workspace Maintenance** tab, next to Intake, shows what Claude leaves on disk, and clears the old parts:

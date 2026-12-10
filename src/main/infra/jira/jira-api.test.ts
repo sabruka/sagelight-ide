@@ -330,4 +330,50 @@ describe('JiraApi', () => {
       message: 'Jira answered in an unexpected shape',
     });
   });
+  it('reads one issue with only the fields asked for', async () => {
+    const { api, calls } = setup(() => json({ key: 'GG-1', fields: { summary: 'Checkout' } }));
+    await expect(api.issue('GG-1', ['summary', 'status'], sig())).resolves.toEqual({
+      key: 'GG-1',
+      fields: { summary: 'Checkout' },
+    });
+    expect(calls[0]?.url).toBe('https://acme.atlassian.net/rest/api/3/issue/GG-1?fields=summary,status');
+  });
+
+  it('reads one page of a search, no more', async () => {
+    const { api, calls } = setup(() =>
+      json({ issues: [{ key: 'A-1' }, { key: 'A-2' }, { key: 'A-3' }], nextPageToken: 'more' }),
+    );
+    const issues = await api.searchFirst('issuetype = Epic', ['summary'], 2, sig());
+    expect(issues.map((i) => i.key)).toEqual(['A-1', 'A-2']);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.body).toEqual({ jql: 'issuetype = Epic', fields: ['summary'], maxResults: 2 });
+  });
+
+  it('creates an issue and answers its key', async () => {
+    const { api, calls } = setup(() => json({ id: '10', key: 'GG-77', self: 'x' }, 201));
+    const fields = { project: { key: 'GG' }, issuetype: { name: 'Epic' }, summary: 'Checkout' };
+    await expect(api.createIssue(fields, sig())).resolves.toBe('GG-77');
+    expect(calls[0]).toMatchObject({
+      method: 'POST',
+      url: 'https://acme.atlassian.net/rest/api/3/issue',
+      body: { fields },
+    });
+  });
+
+  it('reads a Confluence page in storage format, through the Confluence gateway for a scoped token', async () => {
+    const { api, calls } = setup((req) => {
+      if (req.url === 'https://acme.atlassian.net/_edge/tenant_info') return json({ cloudId: 'c-1' });
+      if (req.url.startsWith('https://acme.atlassian.net/')) return json({}, 401);
+      return json({ id: '123', title: 'RFC', body: { storage: { value: '<p>Status: Draft</p>' } } });
+    });
+    await expect(api.confluencePage('123', sig())).resolves.toEqual({
+      id: '123',
+      title: 'RFC',
+      storage: '<p>Status: Draft</p>',
+    });
+    expect(calls[0]?.url).toBe('https://acme.atlassian.net/wiki/api/v2/pages/123?body-format=storage');
+    expect(calls.at(-1)?.url).toBe(
+      'https://api.atlassian.com/ex/confluence/c-1/wiki/api/v2/pages/123?body-format=storage',
+    );
+  });
 });

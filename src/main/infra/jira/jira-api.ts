@@ -43,6 +43,12 @@ export interface JiraRawIssue {
   key: string;
   fields: Record<string, unknown>;
 }
+/** A Confluence page with its body in storage format (XHTML). */
+export interface ConfluencePage {
+  id: string;
+  title: string;
+  storage: string;
+}
 export interface JiraTransition {
   id: string;
   name: string;
@@ -63,7 +69,10 @@ export const JIRA_TIMEOUT_MS = 15_000;
 const PAGE_SIZE = 100;
 const MAX_PAGES = 20;
 const API = '/rest/api/3';
-const GATEWAY = 'https://api.atlassian.com/ex/jira';
+const WIKI = '/wiki/api/v2';
+/** Scoped tokens reach each product through its own gateway path. */
+const GATEWAY = 'https://api.atlassian.com/ex';
+type Product = 'jira' | 'confluence';
 
 type TokenKind = 'unknown' | 'site' | 'scoped';
 
@@ -102,6 +111,13 @@ const transitionsSchema = z.object({
   ),
 });
 const tenantSchema = z.object({ cloudId: z.string() });
+const issueSchema = z.object({ key: z.string(), fields: z.record(z.string(), z.unknown()).default({}) });
+const createdSchema = z.object({ key: z.string() });
+const pageSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  body: z.object({ storage: z.object({ value: z.string() }).optional() }).optional(),
+});
 const errorBodySchema = z.object({
   errorMessages: z.array(z.string()).optional(),
   errors: z.record(z.string(), z.string()).optional(),
@@ -198,6 +214,31 @@ export class JiraApi {
     return out;
   }
 
+  /** The first `max` issues the JQL finds, in its order: one page, no more. */
+  async searchFirst(jql: string, fields: readonly string[], max: number, signal: AbortSignal): Promise<JiraRawIssue[]> {
+    const body = { jql, fields, maxResults: Math.min(Math.max(1, max), PAGE_SIZE) };
+    const res = await this.request('POST', `${API}/search/jql`, signal, searchSchema, body);
+    return res.issues.slice(0, max);
+  }
+
+  async issue(key: string, fields: readonly string[], signal: AbortSignal): Promise<JiraRawIssue> {
+    const query = fields.length > 0 ? `?fields=${fields.map(encodeURIComponent).join(',')}` : '';
+    return this.request('GET', `${API}/issue/${encodeURIComponent(key)}${query}`, signal, issueSchema);
+  }
+
+  /** Creates an issue with these fields (project, issuetype, summary…). Resolves with its key. */
+  async createIssue(fields: Record<string, unknown>, signal: AbortSignal): Promise<string> {
+    const res = await this.request('POST', `${API}/issue`, signal, createdSchema, { fields });
+    return res.key;
+  }
+
+  /** A Confluence page on the same site, with its body in storage format. */
+  async confluencePage(id: string, signal: AbortSignal): Promise<ConfluencePage> {
+    const path = `${WIKI}/pages/${encodeURIComponent(id)}?body-format=storage`;
+    const page = await this.request('GET', path, signal, pageSchema, undefined, 'confluence');
+    return { id: page.id, title: page.title, storage: page.body?.storage?.value ?? '' };
+  }
+
   async transitions(key: string, signal: AbortSignal): Promise<JiraTransition[]> {
     const res = await this.request(
       'GET',
@@ -264,6 +305,7 @@ export class JiraApi {
     signal: AbortSignal,
     schema: z.ZodType<T> | null,
     body?: unknown,
+    product: Product = 'jira',
   ): Promise<T> {
     const creds = this.requireCredentials();
     const state = this.stateFor(creds);
@@ -293,13 +335,13 @@ export class JiraApi {
       if (baseUrl) {
         res = await send(`${baseUrl}${path}`, true, method, body);
       } else if (state.kind === 'scoped' && state.cloudId) {
-        res = await send(`${GATEWAY}/${state.cloudId}${path}`, true, method, body);
+        res = await send(`${GATEWAY}/${product}/${state.cloudId}${path}`, true, method, body);
       } else {
         res = await send(`${creds.site}${path}`, true, method, body);
         if (res.status === 401 && state.kind === 'unknown') {
           const cloudId = await this.tenantCloudId(creds.site, send, signal);
           if (cloudId) {
-            const retry = await send(`${GATEWAY}/${cloudId}${path}`, true, method, body);
+            const retry = await send(`${GATEWAY}/${product}/${cloudId}${path}`, true, method, body);
             if (retry.status !== 401) {
               state.kind = 'scoped';
               state.cloudId = cloudId;

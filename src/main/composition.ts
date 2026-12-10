@@ -90,6 +90,13 @@ import { JsonSpaceStore, Workspace } from './infra/workspace/workspace';
 import { registerWorkspaceIpc } from './ipc/workspace';
 import { registerLaunchesIpc } from './ipc/launches';
 import { desktop } from './platform/desktop';
+import { PlanningService } from './domain/planning-service';
+import { JsonProjectStore } from './infra/planning/json-project-store';
+import { ApiPlanningReader } from './infra/planning/api-planning-reader';
+import { RoutedPlanningSources } from './infra/planning/planning-sources';
+import { ClaudePlanningJira } from './infra/claude/claude-planning-jira';
+import { ClaudePrdReader } from './infra/claude/claude-prd-reader';
+import { registerPlanningIpc } from './ipc/planning';
 import { findOnPath } from './platform/search-path';
 
 export interface Composition {
@@ -416,6 +423,24 @@ export function compose(): Composition {
       windows: () => launches.openWindows(),
       entries: () => withIdeStatuses(intake.snapshot(), settings.get().statusTranslations).entries,
       close: (app, handle) => launches.closeWindow(app, handle),
+    }),
+  });
+
+  // ======================================================================== planning
+  // Epics through the Jira API (Claude when it is unavailable), RFCs through Confluence's API, PRDs through Claude and
+  // the owner's Google Drive connector. Projects are files in Settings → Planning's folder.
+  const planningApi = new ApiPlanningReader(jiraApi);
+  registerPlanningIpc({
+    planning: new PlanningService({
+      store: new JsonProjectStore(() => settings.get().planningFolder),
+      sources: new RoutedPlanningSources({
+        api: planningApi,
+        claude: new ClaudePlanningJira(claude, () => settings.get().jira.site),
+        prd: new ClaudePrdReader(claude),
+        fallbacks: jiraFallbacks,
+      }),
+      clock,
+      newId: () => randomUUID(),
     }),
   });
 

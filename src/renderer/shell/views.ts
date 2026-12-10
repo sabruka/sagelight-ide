@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react';
 import { IntakeView } from '../features/intake/IntakeView';
 import { MaintenanceView } from '../features/maintenance/MaintenanceView';
+import { PlanningView } from '../features/planning/PlanningView';
 import { SettingsView } from '../features/settings/SettingsView';
 import { WorkspaceView } from '../features/workspace/WorkspaceView';
 import type { ViewId, ViewProps } from './navigation';
@@ -14,6 +15,7 @@ interface ViewEntry {
 export const VIEWS: Record<ViewId, ViewEntry> = {
   intake: { label: 'Intake', Component: IntakeView },
   workspace: { label: 'Workspace', Component: WorkspaceView },
+  planning: { label: 'Planning', Component: PlanningView },
   maintenance: { label: 'Workspace Maintenance', Component: MaintenanceView },
   settings: { label: 'Settings', Component: SettingsView },
 };
