@@ -1,7 +1,7 @@
 import { ipcMain } from 'electron';
 import { z } from 'zod';
 import { SOURCE_IDS, type ItemId } from '@shared/domain';
-import { IPC } from '@shared/ipc';
+import { IPC, type AddedReference } from '@shared/ipc';
 import type { IntakeService } from '../domain/intake-service';
 import { itemIdSchema } from '../domain/schemas';
 import { desktop } from '../platform/desktop';
@@ -12,10 +12,13 @@ export interface IntakeIpcDeps {
     setPinned(itemId: ItemId, pinned: boolean): void;
     /** The Slack message that last asked for this PR's review, or null. */
     reviewRequestLink(itemId: ItemId): string | null;
+    /** "Add a Ticket/PR": reads the PR or ticket through its API, adds it and pins it. */
+    addReference(reference: string): Promise<AddedReference>;
   };
 }
 
 const setPinnedSchema = z.object({ itemId: itemIdSchema, pinned: z.boolean() });
+const addReferenceSchema = z.object({ reference: z.string().trim().min(1).max(2000) });
 
 export function registerIntakeIpc({ intake }: IntakeIpcDeps): void {
   ipcMain.handle(IPC.intake.getSnapshot, () => intake.snapshot());
@@ -45,4 +48,7 @@ export function registerIntakeIpc({ intake }: IntakeIpcDeps): void {
     const { itemId, pinned } = setPinnedSchema.parse(raw);
     intake.setPinned(itemId, pinned);
   });
+  ipcMain.handle(IPC.intake.addReference, (_event, raw: unknown) =>
+    intake.addReference(addReferenceSchema.parse(raw).reference),
+  );
 }

@@ -1,6 +1,7 @@
 import { ITEM_KINDS, SLACK_SHOWN } from '@shared/domain';
 import { Segmented } from '../../ui/Segmented';
 import { ToggleChip } from '../../ui/ToggleChip';
+import { AddReference } from './AddReference';
 import { HORIZON_LABEL, KIND_PRESENTATION } from './presentation';
 import type { IntakeFilters } from './selectors';
 
@@ -39,6 +40,7 @@ export function FilterBar({ filters, hiddenCount, onChange }: FilterBarProps) {
         options={HORIZON_OPTIONS}
         onChange={(horizon) => onChange({ ...filters, horizon })}
       />
+      <AddReference />
       <ToggleChip
         pressed={filters.hidden}
         icon="eye-off"

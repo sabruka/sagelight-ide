@@ -63,6 +63,19 @@ export interface IntakeApi {
   removeAdded(itemId: ItemId): Promise<void>;
   /** Pins the row to Pinned, or unpins it, whatever Intake would do on its own. */
   setPinned(input: { itemId: ItemId; pinned: boolean }): Promise<void>;
+  /**
+   * "Add a Ticket/PR": reads a GitHub PR link (through `gh`) or a Jira key or link (through the Jira API), never Claude,
+   * then adds the row and pins it. Rejects with why: not a PR or ticket, merged or closed, not found, no Jira API.
+   */
+  addReference(input: { reference: string }): Promise<AddedReference>;
+}
+
+/** The row "Add a Ticket/PR" added and pinned. */
+export interface AddedReference {
+  itemId: ItemId;
+  title: string;
+  /** True when the owner had added it already. */
+  already: boolean;
 }
 
 export interface AssistantAnswer {
@@ -296,6 +309,7 @@ export const IPC = {
     openExternal: 'intake:openExternal',
     openReviewRequest: 'intake:openReviewRequest',
     removeAdded: 'intake:removeAdded',
+    addReference: 'intake:addReference',
     setPinned: 'intake:setPinned',
   },
   feedback: {

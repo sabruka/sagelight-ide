@@ -45,6 +45,15 @@ menu. **Stop** ends a question that runs long; one question runs at a time.
 
 ![The prompt bar's answer](docs/screenshots/intake-prompt-answer.png)
 
+## Add a Ticket/PR
+
+**Add a Ticket/PR**, right of the filters, takes a GitHub PR link or a Jira key (`PLAT-123`, any case, or a ticket
+link) and adds that row to **Pinned**, pinned, without a Claude run: the PR is read through `gh`, the ticket through the
+Jira API, so adding a ticket requires Jira API setup (Settings → Jira). Your own PR comes in as yours, anyone else's as
+a review. A merged or closed PR, an issue link, or a key Jira does not know is refused with the reason under the field.
+Like rows Claude adds, it stays until **Remove from Intake**. Rows with a green dot (open PRs, tickets you have under
+way) still lead Pinned, as they lead every group.
+
 ## Slack certainty and Pinned
 
 **Slack is off for now.** Its review requests ranked above all other work, and the fixes below did not fix it in

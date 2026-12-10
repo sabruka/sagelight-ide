@@ -159,6 +159,17 @@ export class JiraRows implements ApiRows, KnownItemRefresher {
     return items;
   }
 
+  /**
+   * "Add a Ticket/PR": one ticket by key, read through the API alone (never Claude), as its Intake row. Rejects when
+   * the API is not set up, or when Jira has no such ticket the owner can see.
+   */
+  async lookup(key: string, signal: AbortSignal): Promise<IntakeItem> {
+    if (!this.deps.api.configured()) throw new Error('Adding a Jira ticket requires Jira API setup (Settings → Jira).');
+    const issue = (await this.read([key], signal)).get(key);
+    if (!issue) throw new Error(`Jira has no ${key}, or you cannot see it.`);
+    return apiItem(issue, { ready: false, summary: null });
+  }
+
   async refresh(items: readonly IntakeItem[], signal: AbortSignal): Promise<ReadonlyMap<ItemId, IntakeItem | null>> {
     const handled = items.filter((item) => this.handles(item));
     const issues = await this.read(

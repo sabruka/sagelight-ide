@@ -31,6 +31,7 @@ import { ClaudePrioritizer } from './infra/claude/claude-prioritizer';
 import { ClaudeSlackSource } from './infra/claude/claude-slack-source';
 import { ClaudeReviewRequestScan } from './infra/claude/claude-review-requests';
 import { reviewRequestLink, withReviewRequests } from './domain/review-requests';
+import { ReferenceAdder } from './domain/reference-adder';
 import { chimeFor } from './domain/chime';
 import { ReviewRequestWatcher } from './domain/review-request-watcher';
 import { SqliteReviewRequestLog } from './infra/sqlite/sqlite-review-request-log';
@@ -190,9 +191,10 @@ export function compose(): Composition {
     addedKeys: addedJiraKeys,
     workedKeys: workedJiraKeys,
   });
+  const github = new GhSource({ ignoredReviewers: () => settings.get().ignoredReviewers });
   const intake = new IntakeService({
     sources: [
-      { source: new GhSource({ ignoredReviewers: () => settings.get().ignoredReviewers }), cost: 'free' },
+      { source: github, cost: 'free' },
       {
         // Late-bound: `intake` exists by the time a fetch asks for a row.
         source: new ClaudeJiraSource(claude, addedJiraKeys, workedJiraKeys, {
@@ -260,6 +262,15 @@ export function compose(): Composition {
   if (process.env.SAGELIGHT_CLAUDE !== 'off') reviewWatcher.start();
   disposers.push(() => reviewWatcher.dispose());
   const itemLookup: ItemLookup = intake;
+  const referenceAdder = new ReferenceAdder({
+    pullRequest: (ref, signal) => github.lookup(ref, signal),
+    ticket: (key, signal) => jiraRows.lookup(key, signal),
+    intake,
+    pin: (item) => {
+      pins.set(item.id, true, clock.now().toISOString() as IsoDate);
+      broadcast(IPC.intake.snapshot, withRequests(intake.snapshot()));
+    },
+  });
   registerIntakeIpc({
     intake: {
       snapshot: () => withRequests(intake.snapshot()),
@@ -273,6 +284,7 @@ export function compose(): Composition {
         broadcast(IPC.intake.snapshot, withRequests(intake.snapshot()));
       },
       reviewRequestLink: (id) => reviewRequestLink(intake.get(id), reviewRequests.latest()),
+      addReference: (reference) => referenceAdder.add(reference),
     },
   });
 

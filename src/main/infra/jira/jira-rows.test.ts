@@ -401,3 +401,32 @@ describe('JiraRows.refresh', () => {
     expect(rows.available()).toBe(true);
   });
 });
+
+describe('JiraRows.lookup', () => {
+  const signal = new AbortController().signal;
+
+  it('reads one ticket through the API as its row, even one held by someone else or settled', async () => {
+    const { rows, reads } = makeRows({ 'GG-1': { ...base, ...other, status: 'Done', statusCategory: 'done' } });
+    const item = await rows.lookup('GG-1', signal);
+    expect(item).toMatchObject({ id: itemId('jira', 'GG-1'), title: 'Fix it', summary: 'From the description' });
+    expect(meta(item)).toMatchObject({ assignedTo: 'Ana' });
+    expect(reads).toEqual([['GG-1']]);
+  });
+
+  it('refuses without the API set up, reading nothing', async () => {
+    const { rows, reads } = makeRows({ 'GG-1': base }, { configured: false });
+    await expect(rows.lookup('GG-1', signal)).rejects.toThrow(
+      'Adding a Jira ticket requires Jira API setup (Settings → Jira).',
+    );
+    expect(reads).toEqual([]);
+  });
+
+  it('says so when Jira has no such ticket', async () => {
+    await expect(makeRows({}).rows.lookup('GG-9', signal)).rejects.toThrow('Jira has no GG-9, or you cannot see it.');
+  });
+
+  it('passes an API failure through', async () => {
+    const { rows } = makeRows({}, { error: new JiraRejected('Jira refused: 403', 403) });
+    await expect(rows.lookup('GG-1', signal)).rejects.toThrow('Jira refused: 403');
+  });
+});

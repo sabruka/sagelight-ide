@@ -280,6 +280,26 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
           update(itemId, { pin: { pinned, at: new Date().toISOString() as IsoDate } });
           publish();
         }),
+      // Nothing stands behind the fake, so any PR link or Jira key adds the same pretend ticket.
+      addReference: async ({ reference }) => {
+        await wait(LATENCY_MS * 4);
+        if (!/github\.com\/.+\/pull\/\d+|^[a-z][a-z0-9_]*-\d+$/i.test(reference.trim())) {
+          throw new Error('Paste a GitHub PR link or a Jira ticket key, such as PLAT-123.');
+        }
+        const addition = assistantAddition(clock());
+        const already = rows.get(addition.id)?.addedAt != null;
+        if (!rows.has(addition.id)) order = [addition.id, ...order];
+        rows.set(addition.id, {
+          item: addition,
+          ranking: { score: 70, horizon: 'short', rationale: 'You added it.' },
+          visibility: { state: 'active' },
+          changedSincePark: false,
+          addedAt: iso(clock()),
+          pin: { pinned: true, at: iso(clock()) },
+        });
+        publish();
+        return { itemId: addition.id, title: addition.title, already };
+      },
     },
     feedback: {
       bump: ({ itemId, direction, reason, toEdge }) =>

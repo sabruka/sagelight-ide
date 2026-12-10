@@ -12,4 +12,5 @@ export const intake: IntakeApi = {
   openReviewRequest: (itemId) => ipcRenderer.invoke(IPC.intake.openReviewRequest, itemId),
   removeAdded: (itemId) => ipcRenderer.invoke(IPC.intake.removeAdded, itemId),
   setPinned: (input) => ipcRenderer.invoke(IPC.intake.setPinned, input),
+  addReference: (input) => ipcRenderer.invoke(IPC.intake.addReference, input),
 };
