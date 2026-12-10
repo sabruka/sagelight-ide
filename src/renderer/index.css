@@ -269,3 +269,9 @@ pre,
   stroke: var(--accent-400);
   stroke-width: 1.5;
 }
+.plan-board .react-flow__attribution {
+  background: transparent;
+}
+.plan-board .react-flow__attribution a {
+  color: var(--fg-faint);
+}

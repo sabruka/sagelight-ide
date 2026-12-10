@@ -6,6 +6,7 @@ import {
   Position,
   ReactFlow,
   ReactFlowProvider,
+  useNodesInitialized,
   useNodesState,
   useReactFlow,
   type Connection,
@@ -57,6 +58,8 @@ const toFlow = (project: PlanProject, editing: string | null): PlanFlowNode[] =>
     // Our own press-and-hold moves nodes; the pane never pans from one.
     className: 'nopan',
   }));
+
+const FIT = { padding: '48px' as const };
 
 const edgeId = (edge: PlanEdge) => `${edge.from}->${edge.to}`;
 
@@ -225,6 +228,16 @@ function BoardInner({ project, editing, onEdit, onEditNode, onSelectEdge }: Boar
 
   useEffect(() => setNodes(toFlow(project, editing)), [project, editing, setNodes]);
 
+  // Fit the whole flow once its nodes have their sizes.
+  const measured = useNodesInitialized();
+  const { fitView } = useReactFlow();
+  const fitted = useRef(false);
+  useEffect(() => {
+    if (!measured || fitted.current) return;
+    fitted.current = true;
+    void fitView(FIT);
+  }, [measured, fitView]);
+
   useEffect(() => {
     if (!menu) return;
     const onPointerDown = (event: PointerEvent) => {
@@ -290,10 +303,9 @@ function BoardInner({ project, editing, onEdit, onEditNode, onSelectEdge }: Boar
             onEdgeClick={(_event, edge) => onSelectEdge({ from: edge.source, to: edge.target })}
             onPaneClick={() => onSelectEdge(null)}
             fitView
-            fitViewOptions={{ padding: 0.15 }}
+            fitViewOptions={FIT}
             minZoom={0.3}
             maxZoom={1.6}
-            proOptions={{ hideAttribution: true }}
           >
             <Background gap={24} size={1} color="var(--line)" />
           </ReactFlow>
