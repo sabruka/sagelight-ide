@@ -72,10 +72,16 @@ export class ApiTicketActions implements TicketActions {
     this.deps.fallbacks.succeeded();
   }
 
-  /** No read comes first: the assignment is the first write, so any failure, Jira unavailable included, is rethrown. */
+  /**
+   * The ticket's transitions are read first, only to learn whether Jira answers: `myself` is cached, so it would not
+   * reach Jira on every call. Jira unavailable there hands the assignment to Claude; the assignment is the first write,
+   * so any failure of it is rethrown.
+   */
   async assignTicket(ticket: Ticket, assignee: SprintPerson | null, signal: AbortSignal): Promise<void> {
     const { api, fallback } = this.deps;
     if (!this.handles(ticket)) return fallback.assignTicket(ticket, assignee, signal);
+    const answered = await this.beforeWrite(() => api.transitions(ticket.key, signal), signal);
+    if (answered === UNAVAILABLE) return fallback.assignTicket(ticket, assignee, signal);
     await api.assign(ticket.key, assignee?.accountId ?? null, signal);
     this.deps.fallbacks.succeeded();
   }
