@@ -455,7 +455,7 @@ export function IntakeRow(props: IntakeRowProps) {
           mode="assign"
           busy={busy}
           load={() => actions.sprintPeople(entry)}
-          onPick={(person) => actions.assignTicket(entry, person ?? null)}
+          onPick={(person) => actions.assignTicket(entry, person)}
           onCancel={actions.closePanel}
         />
       )}

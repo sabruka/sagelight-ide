@@ -14,6 +14,8 @@ const LAUNCHED = 'Block roster changes on archived classes';
 const HANDED_BACK = 'Trim the export columns';
 const NEVER = 'Rename the billing tab';
 const LET_GO = 'Cache the roster lookup';
+const READY = 'Add a CSV header row';
+const NOBODYS = 'Log the slow roster query';
 
 let scratch: string;
 let dbFile: string;
@@ -35,6 +37,9 @@ test.beforeAll(async () => {
     held('PLAT-3', HANDED_BACK, { status: 'In Progress', assignment: 'unassigned' }),
     // The owner unassigned themselves: Jira says nobody holds it, but it was never ready to pick up.
     held('PLAT-5', LET_GO, { status: 'In Progress', assignment: 'assigned', noAssignee: true }),
+    // Never worked on: one ready to pick up, and one Jira says nobody holds that was never ready.
+    held('PLAT-6', READY, { status: 'To Do', assignment: 'unassigned' }),
+    held('PLAT-7', NOBODYS, { status: 'In Progress', assignment: 'assigned', noAssignee: true }),
   ]);
   const db = openDb();
   const workedOn = db.prepare('INSERT INTO worked_on (item_id, since) VALUES (?, ?)');
@@ -90,6 +95,10 @@ test('a ticket you worked on that someone else, or nobody, holds now lights yell
   await expect(green(LET_GO)).toHaveCount(0);
   await expect(yellow(NEVER)).toHaveCount(0);
   await expect(green(NEVER)).toHaveCount(0);
+  for (const title of [READY, NOBODYS]) {
+    await expect(yellow(title)).toHaveCount(0);
+    await expect(green(title)).toHaveCount(0);
+  }
 });
 
 test('your started ticket is remembered, so it turns yellow once it moves to someone else', async () => {
@@ -109,11 +118,15 @@ test('yellow rows rank with green ones, above a better-ranked dark row', async (
   const rows = page.getByRole('list', { name: 'Intake items' }).getByRole('listitem');
   await expect
     .poll(() => rows.evaluateAll((list) => list.map((row) => row.getAttribute('aria-label'))))
-    .toEqual([MINE, LAUNCHED, HANDED_BACK, LET_GO, NEVER]);
+    .toEqual([MINE, LAUNCHED, HANDED_BACK, LET_GO, NEVER, READY, NOBODYS]);
 });
 
 test('a ticket you worked on that nobody holds says so; one never worked on, ready to pick up or not, does not', async () => {
   await expect(page.getByRole('listitem', { name: LET_GO })).toContainText('Assigned to: Unassigned');
   await expect(page.getByRole('listitem', { name: MINE })).not.toContainText('Assigned to:');
   await expect(page.getByRole('listitem', { name: NEVER })).toContainText('Assigned to: Ben Leblanc');
+  for (const title of [READY, NOBODYS]) {
+    await expect(page.getByRole('listitem', { name: title })).toBeVisible();
+    await expect(page.getByRole('listitem', { name: title })).not.toContainText('Assigned to:');
+  }
 });
