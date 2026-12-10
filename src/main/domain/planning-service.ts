@@ -53,6 +53,10 @@ export class PlanningService {
     return this.deps.store.list();
   }
 
+  folder(): string {
+    return this.deps.store.folder();
+  }
+
   open(id: string): PlanProjectView {
     const view = this.deps.store.load(id);
     if (!view) throw new PlanningError('That project is no longer in the planning folder.');
