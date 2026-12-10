@@ -96,16 +96,12 @@ function facts<T>(read: Read<T>, what: string): { value: T } | Detection {
 
 const isFacts = <T>(result: { value: T } | Detection): result is { value: T } => 'value' in result;
 
-/** A QA ticket: labelled, summary-prefixed, or in a QA status. */
+/** A QA ticket: labelled or summary-prefixed. A status alone never makes one (a dev ticket passes through In QA). */
 function isQaTicket(ticket: EpicTicket, words: Record<string, string[]>): boolean {
   const labels = words['labels'] ?? [];
   const prefixes = (words['prefixes'] ?? []).map((p) => p.trim().toLowerCase()).filter(Boolean);
   const summary = ticket.summary.trim().toLowerCase();
-  return (
-    ticket.labels.some((label) => isOneOf(label, labels)) ||
-    prefixes.some((prefix) => summary.startsWith(prefix)) ||
-    isOneOf(ticket.status, words['statuses'] ?? [])
-  );
+  return ticket.labels.some((label) => isOneOf(label, labels)) || prefixes.some((prefix) => summary.startsWith(prefix));
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;

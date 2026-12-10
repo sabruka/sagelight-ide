@@ -89,11 +89,11 @@ export const DETECTOR_INFO: Readonly<Record<Detector, DetectorInfo>> = {
   'qa-tickets': {
     label: 'QA tickets',
     description:
-      "Reads the epic's QA tickets: labelled, prefixed, or in a QA status. None: Blocked. All done: Completed. Any started: In Progress. No epic: Not Started.",
+      "Reads the epic's QA tickets: those labelled or with a summary prefix. None: Blocked. All done: Completed. Any started (In Progress, or in a QA status): In Progress. No epic: Not Started.",
     words: [
       { key: 'labels', label: 'QA labels' },
       { key: 'prefixes', label: 'QA summary prefixes' },
-      { key: 'statuses', label: 'QA statuses' },
+      { key: 'statuses', label: 'QA statuses (started)' },
     ],
   },
   'epic-released': {
