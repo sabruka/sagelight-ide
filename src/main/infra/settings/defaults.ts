@@ -26,6 +26,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   ignoredReviewers: ['wott-pr-approver'],
   rowControls: { bump: true, park: true, pin: true, snooze: true },
   workspaceChime: true,
+  planningFolder: '~/Documents/Sagelight Planning',
   pet: null,
   jira: { site: null, email: null },
   hasApiKey: false,

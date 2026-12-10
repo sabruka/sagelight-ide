@@ -20,6 +20,7 @@ import type {
 } from '@shared/domain';
 import type { SagelightApi, Unsubscribe } from '@shared/ipc';
 import { mergeAvailability, offersClose } from '../features/intake/merge';
+import { createFakePlanning } from './fake-planning';
 import {
   assistantAddition,
   refreshedEntries,
@@ -502,5 +503,6 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
       checkPrerequisites: () => reply(seedPrerequisites()),
       pickFolder: () => reply(`${HOME}/git/picked-folder`),
     },
+    planning: createFakePlanning(clock),
   };
 }

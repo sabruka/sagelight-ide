@@ -27,13 +27,13 @@ const DEVELOPMENT_TYPE = 'com.atlassian.jira.plugins.jira-development-integratio
 const MULTICHECKBOX_TYPE = 'com.atlassian.jira.plugin.system.customfieldtypes:multicheckboxes';
 const MISSING_KEY = /key '([A-Z][A-Z0-9_]*-\d+)'/g;
 
-interface CustomFields {
+export interface CustomFields {
   sprint: string | null;
   development: string | null;
   flagged: string | null;
 }
 
-function customFields(fields: readonly JiraField[]): CustomFields {
+export function customFields(fields: readonly JiraField[]): CustomFields {
   const byType = (type: string): string | null => fields.find((f) => f.custom === type)?.id ?? null;
   const flagged = (f: JiraField): boolean => f.name.toLowerCase() === 'flagged';
   return {

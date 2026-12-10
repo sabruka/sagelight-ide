@@ -44,6 +44,17 @@ const SHOTS = {
     await row.getByRole('button', { name: 'Start' }).click();
     await row.getByRole('group', { name: 'Confirm the folder' }).waitFor();
   },
+  // Planning: a project started from an invented epic, its design link accepted, read once.
+  planning: async (page) => {
+    await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Planning' }).click();
+    await page.getByRole('textbox', { name: 'Start link' }).fill('PLAT-482');
+    await page.getByRole('button', { name: 'Look up' }).click();
+    await page.getByRole('checkbox').first().check();
+    await page.getByRole('button', { name: 'Create project' }).click();
+    await page.getByRole('button', { name: 'Development, In Progress' }).waitFor();
+    await page.getByRole('button', { name: 'Release, Not Started' }).click();
+    await page.getByRole('menu', { name: 'Release state' }).waitFor();
+  },
   // The "> " bar: the fake answers, and adds WEB-412 to Pinned.
   'intake-prompt-answer': async (page) => {
     await page.keyboard.press('/');

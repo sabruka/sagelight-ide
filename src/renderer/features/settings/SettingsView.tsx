@@ -132,7 +132,8 @@ type SectionId =
   | 'slack'
   | 'on-call'
   | 'start'
-  | 'workspace';
+  | 'workspace'
+  | 'planning';
 
 /** What Sagelight does with each status: the line under its name in Status translations. */
 const STATUS_ROLE: Record<IdeStatus, string> = {
@@ -488,6 +489,33 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
             checked={settings.workspaceChime}
             onChange={(workspaceChime) => void update('workspace', { workspaceChime })}
           />
+        </Field>
+      </Section>
+
+      <Section title="Planning" {...sectionProps('planning')}>
+        <Field
+          label="Projects folder"
+          description="Each Planning project is a JSON file here, named after its epic and title. ~ is your home folder."
+        >
+          <div className="flex items-center gap-2">
+            <TextField
+              key={settings.planningFolder}
+              label="Planning folder"
+              value={settings.planningFolder}
+              onCommit={(planningFolder) => void update('planning', { planningFolder })}
+              className="flex-1 font-mono"
+            />
+            <Button
+              icon="folder"
+              aria-label="Choose planning folder"
+              title="Choose folder"
+              onClick={() =>
+                void pickFolder('planning')().then(
+                  (planningFolder) => planningFolder && void update('planning', { planningFolder }),
+                )
+              }
+            />
+          </div>
         </Field>
       </Section>
     </>

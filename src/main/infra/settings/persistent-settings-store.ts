@@ -183,6 +183,7 @@ const fields = {
   jira,
   rowControls: z.object({ bump: z.boolean(), park: z.boolean(), pin: z.boolean(), snooze: z.boolean() }).strict(),
   workspaceChime: z.boolean(),
+  planningFolder: z.string().trim().min(1, 'Name the folder Planning keeps its projects in.').max(1000),
   /** A pet's id: the `<VPET>` of its frame files, which has no `_`. */
   pet: z
     .string()
@@ -222,6 +223,7 @@ const storedSchema = z.object({
   jira: fields.jira.catch({ site: null, email: null }),
   rowControls: fields.rowControls.catch({ ...DEFAULT_SETTINGS.rowControls }),
   workspaceChime: fields.workspaceChime.catch(DEFAULT_SETTINGS.workspaceChime),
+  planningFolder: fields.planningFolder.catch(DEFAULT_SETTINGS.planningFolder),
   pet: fields.pet.catch(DEFAULT_SETTINGS.pet),
 });
 

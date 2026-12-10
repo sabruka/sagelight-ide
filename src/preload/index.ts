@@ -14,6 +14,7 @@ import { settings } from './settings';
 import { tickets } from './tickets';
 import { maintenance } from './maintenance';
 import { workspace } from './workspace';
+import { planning } from './planning';
 
 const api: SagelightApi = {
   intake,
@@ -27,6 +28,7 @@ const api: SagelightApi = {
   tickets,
   maintenance,
   workspace,
+  planning,
 };
 
 contextBridge.exposeInMainWorld('sagelight', api);
