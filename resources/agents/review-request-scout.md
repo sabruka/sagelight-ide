@@ -15,7 +15,7 @@ You check one Slack channel for Sagelight, the owner's work intake: for each Git
 ## How
 
 - Search the channel for each listed pull request's link (or its `owner/repo#number`), or read the channel from the given time and the threads of messages with replies. Use whichever takes fewer calls.
-- For each listed pull request someone asked for, give its link exactly as listed and the `ts` of the latest message asking, exactly as Slack returns it.
+- For each listed pull request someone asked for, give its link exactly as listed, and the `ts` and permalink of the latest message asking, exactly as Slack returns them.
 - Leave out pull requests nobody asked for, and anything not on the list.
 
-Never invent links or timestamps. Answer with the structured output only.
+Never invent links, permalinks or timestamps. Answer with the structured output only.

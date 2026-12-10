@@ -154,6 +154,8 @@ const fields = {
   onCall: z.object({ channels: names, teams: names }),
   ignoredReviewers: names,
   jira,
+  rowControls: z.object({ bump: z.boolean(), park: z.boolean(), pin: z.boolean(), snooze: z.boolean() }).strict(),
+  workspaceChime: z.boolean(),
   /** A pet's id: the `<VPET>` of its frame files, which has no `_`. */
   pet: z
     .string()
@@ -191,6 +193,8 @@ const storedSchema = z.object({
   onCall: fields.onCall.catch({ channels: [...DEFAULT_SETTINGS.onCall.channels], teams: [] }),
   ignoredReviewers: fields.ignoredReviewers.catch([...DEFAULT_SETTINGS.ignoredReviewers]),
   jira: fields.jira.catch({ site: null, email: null }),
+  rowControls: fields.rowControls.catch({ ...DEFAULT_SETTINGS.rowControls }),
+  workspaceChime: fields.workspaceChime.catch(DEFAULT_SETTINGS.workspaceChime),
   pet: fields.pet.catch(DEFAULT_SETTINGS.pet),
 });
 

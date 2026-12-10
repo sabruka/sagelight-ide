@@ -62,6 +62,8 @@ export interface Highlight {
   tone: Tone;
   /** A neutral fact drawn as a grey badge, like DRAFT, instead of plain text. */
   badge?: true;
+  /** Clicking the badge opens this: the Slack message that asked for the PR's review. */
+  opens?: 'review-request';
 }
 
 /** How long Review requested shows after the review channel asked for a PR's review. */
@@ -172,7 +174,8 @@ export function metadataHighlights(
   }
   const requestedAt = isPr ? text(metadata.reviewRequestedAt) : null;
   if (requestedAt && now.getTime() - Date.parse(requestedAt) < REVIEW_REQUEST_SHOWN_MS) {
-    highlights.push({ key: 'review-requested', text: 'Review requested', tone: 'info' });
+    const opens = text(metadata.reviewRequestUrl) ? { opens: 'review-request' as const } : {};
+    highlights.push({ key: 'review-requested', text: 'Review requested', tone: 'info', ...opens });
   }
   const channel = text(metadata.channel);
   if (channel) highlights.push({ key: 'channel', text: channel, tone: 'neutral' });

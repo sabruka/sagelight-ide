@@ -132,3 +132,43 @@ test('Shift-P unpins the selected row, even one the owner added, and Unpin takes
   await added.click();
   await expect(added.getByRole('button', { name: 'Pin' })).toHaveAttribute('aria-pressed', 'false');
 });
+
+test('Settings hides the row buttons switched off; their shortcuts still work, and switching them on brings them back', async () => {
+  const switchFor = (label: string) => page.getByRole('switch', { name: `Show ${label}` });
+  await tab('Settings').click();
+  for (const label of ['Move up / down', 'Pause', 'Pin', 'Schedule']) {
+    await expect(switchFor(label)).toHaveAttribute('aria-checked', 'true');
+  }
+  await switchFor('Move up / down').click();
+  await switchFor('Pin').click();
+  await switchFor('Schedule').click();
+  await expect(switchFor('Schedule')).toHaveAttribute('aria-checked', 'false');
+  await tab('Intake').click();
+
+  const ticket = page.getByRole('listitem', { name: TICKET });
+  await ticket.click();
+  await expect(ticket.getByRole('button', { name: 'Park' })).toBeVisible();
+  for (const name of ['Bump up', 'Bump down', 'Pin', 'Snooze']) {
+    await expect(ticket.getByRole('button', { name, exact: true })).toHaveCount(0);
+  }
+  await page.keyboard.press('Shift+P');
+  await expect.poll(pinnedRows).toEqual([TICKET]);
+  // s opens the snooze menu, its button showing only while the menu is open.
+  await page.keyboard.press('s');
+  await expect(page.getByRole('menu', { name: 'Snooze until' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(ticket.getByRole('button', { name: 'Snooze' })).toHaveCount(0);
+  await page.keyboard.press('Shift+P');
+  await expect.poll(pinnedRows).toEqual([]);
+
+  await tab('Settings').click();
+  await switchFor('Move up / down').click();
+  await switchFor('Pin').click();
+  await switchFor('Schedule').click();
+  await expect(switchFor('Schedule')).toHaveAttribute('aria-checked', 'true');
+  await tab('Intake').click();
+  await ticket.click();
+  for (const name of ['Bump up', 'Bump down', 'Pin', 'Snooze']) {
+    await expect(ticket.getByRole('button', { name, exact: true })).toBeVisible();
+  }
+});

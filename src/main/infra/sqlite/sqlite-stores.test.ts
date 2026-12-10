@@ -60,7 +60,7 @@ describe('database', () => {
 
     const reopened = db();
 
-    expect(reopened.pragma('user_version', { simple: true })).toBe(5);
+    expect(reopened.pragma('user_version', { simple: true })).toBe(6);
     expect(new SqliteIntakeRepository(reopened).loadLatestRefresh()?.items).toHaveLength(2);
   });
 });
@@ -236,20 +236,22 @@ describe('SqliteReviewRequestLog', () => {
   const web = 'https://github.com/acme/web/pull/7';
   const api = 'https://github.com/acme/api/pull/9';
 
-  it('keeps the latest request per PR, across reopening', () => {
+  const link = (n: number) => `https://invented.slack.com/archives/C0INVENTED/p176500000000000${n}`;
+
+  it("keeps the latest request per PR, with that request's message link, across reopening", () => {
     new SqliteReviewRequestLog(db()).record([
-      { url: web, at: iso('2026-12-07T09:00:00Z') },
-      { url: api, at: iso('2026-12-06T09:00:00Z') },
+      { url: web, at: iso('2026-12-07T09:00:00Z'), messageUrl: link(1) },
+      { url: api, at: iso('2026-12-06T09:00:00Z'), messageUrl: link(2) },
     ]);
     new SqliteReviewRequestLog(db()).record([
-      { url: web, at: iso('2026-12-05T09:00:00Z') },
-      { url: api, at: iso('2026-12-07T12:00:00Z') },
+      { url: web, at: iso('2026-12-05T09:00:00Z'), messageUrl: link(3) },
+      { url: api, at: iso('2026-12-07T12:00:00Z'), messageUrl: null },
     ]);
 
     expect(new SqliteReviewRequestLog(db()).latest()).toEqual(
       new Map([
-        [web, '2026-12-07T09:00:00.000Z'],
-        [api, '2026-12-07T12:00:00.000Z'],
+        [web, { at: '2026-12-07T09:00:00.000Z', messageUrl: link(1) }],
+        [api, { at: '2026-12-07T12:00:00.000Z', messageUrl: null }],
       ]),
     );
   });

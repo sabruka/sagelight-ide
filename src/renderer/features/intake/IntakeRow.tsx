@@ -9,6 +9,7 @@ import type {
   ItemId,
   LaunchPlan,
   LaunchPurpose,
+  RowControls,
   TerminalApp,
 } from '@shared/domain';
 import { Badge } from '../../ui/Badge';
@@ -18,7 +19,13 @@ import { Icon } from '../../ui/Icon';
 import { InlineError } from '../../ui/InlineError';
 import { formatRelative } from '../../ui/time';
 import { isPinned, PINNED_CERTAINTY } from './focus';
-import { moreActions, primaryPresentation, type MoreAction, type PrimaryAction } from './item-launch';
+import {
+  moreActions,
+  primaryPresentation,
+  type MoreAction,
+  type ParentResume,
+  type PrimaryAction,
+} from './item-launch';
 import { titleWithShortcut } from './keymap';
 import { unansweredComments, type PullRequestAction } from './merge';
 import { approversLabel, isReadyToPickUp, metadataHighlights, readApprovers, readUnanswered } from './metadata';
@@ -82,6 +89,8 @@ export interface RowActions {
   restore: (entry: IntakeEntry) => void;
   /** Runs the row's primary action. */
   primary: (entry: IntakeEntry, action: PrimaryAction) => void;
+  /** A nested PR's Resume: switches to the Claude session open on its parent ticket. */
+  resumeParent: (entry: IntakeEntry, resume: ParentResume) => void;
   /** The owner's answer to "Open Claude in …?". */
   confirmLaunch: (entry: IntakeEntry, plan: LaunchPlan, choice: LaunchChoice) => void;
   /** Merges or closes the row's PR, or the ticket's linked `pr`, once the owner has confirmed. */
@@ -104,6 +113,8 @@ export interface RowActions {
   /** Start or QA in the named worker app instead of the one in Settings. */
   launchWith: (entry: IntakeEntry, purpose: LaunchPurpose, app: TerminalApp) => void;
   openLink: (entry: IntakeEntry) => void;
+  /** Opens the Slack message that asked for the PR's review. */
+  openReviewRequest: (entry: IntakeEntry) => void;
   /** Reads this one item again at its source, without refreshing the rest. */
   refreshItem: (entry: IntakeEntry) => void;
   dismissNotice: () => void;
@@ -135,6 +146,10 @@ interface IntakeRowProps {
   steppedAway: boolean;
   /** Merge, Mark Ready for Review, Resume, QA or Start; null when the row has none. */
   primary: PrimaryAction | null;
+  /** A PR nested under a ticket whose primary is Resume: that Resume, shown left of the PR's own primary. */
+  resume: ParentResume | null;
+  /** Settings → Intake row buttons: which of Bump, Park, Pin and Snooze show. Their shortcuts work either way. */
+  controls: RowControls;
   actions: RowActions;
 }
 
@@ -156,6 +171,8 @@ export function IntakeRow(props: IntakeRowProps) {
     working,
     steppedAway,
     primary,
+    resume,
+    controls,
     actions,
   } = props;
   const { item, ranking, visibility, changedSincePark } = entry;
@@ -267,7 +284,20 @@ export function IntakeRow(props: IntakeRowProps) {
           {isReadyToPickUp(item.metadata) && <Badge tone="good">Ready to pick up</Badge>}
           <CertaintyBadge item={item} />
           {highlights.map((highlight) =>
-            highlight.tone === 'neutral' && !highlight.badge ? (
+            highlight.opens === 'review-request' ? (
+              <button
+                key={highlight.key}
+                type="button"
+                title="Open the Slack message that asked for this review"
+                className="cursor-pointer rounded outline-none hover:brightness-125 focus-visible:ring-1 focus-visible:ring-accent-500"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  actions.openReviewRequest(entry);
+                }}
+              >
+                <Badge tone={highlight.tone}>{highlight.text}</Badge>
+              </button>
+            ) : highlight.tone === 'neutral' && !highlight.badge ? (
               <span key={highlight.key} className="text-micro whitespace-nowrap text-fg-muted">
                 {highlight.text}
               </span>
@@ -309,49 +339,72 @@ export function IntakeRow(props: IntakeRowProps) {
             </Button>
           ) : (
             <>
-              <Button
-                variant="ghost"
-                icon="arrow-up"
-                aria-label="Bump up"
-                title={titleWithShortcut('bump-up')}
-                disabled={busy}
-                onClick={() => toggle({ kind: 'bump', direction: 'up' })}
-              />
-              <Button
-                variant="ghost"
-                icon="arrow-down"
-                aria-label="Bump down"
-                title={titleWithShortcut('bump-down')}
-                disabled={busy}
-                onClick={() => toggle({ kind: 'bump', direction: 'down' })}
-              />
-              <Button
-                variant="ghost"
-                icon="pause"
-                aria-label="Park"
-                title={`${titleWithShortcut('park')}: hide until it changes`}
-                disabled={busy}
-                onClick={() => toggle({ kind: 'park' })}
-              />
-              <Button
-                variant="ghost"
-                icon="pin"
-                aria-label={pinned ? 'Unpin' : 'Pin'}
-                aria-pressed={pinned}
-                title={`${titleWithShortcut('pin')}: ${pinned ? 'take it out of Pinned' : 'keep it under Pinned'}`}
-                className={pinned ? 'text-accent-400' : ''}
-                disabled={busy}
-                onClick={() => actions.setPinned(entry, !pinned)}
-              />
-              <SnoozeMenu
-                open={panel?.kind === 'snooze'}
-                disabled={busy}
-                now={now}
-                onToggle={() => toggle({ kind: 'snooze' })}
-                onClose={actions.closePanel}
-                onSnooze={(until) => actions.snooze(entry, until)}
-              />
+              {controls.bump && (
+                <>
+                  <Button
+                    variant="ghost"
+                    icon="arrow-up"
+                    aria-label="Bump up"
+                    title={titleWithShortcut('bump-up')}
+                    disabled={busy}
+                    onClick={() => toggle({ kind: 'bump', direction: 'up' })}
+                  />
+                  <Button
+                    variant="ghost"
+                    icon="arrow-down"
+                    aria-label="Bump down"
+                    title={titleWithShortcut('bump-down')}
+                    disabled={busy}
+                    onClick={() => toggle({ kind: 'bump', direction: 'down' })}
+                  />
+                </>
+              )}
+              {controls.park && (
+                <Button
+                  variant="ghost"
+                  icon="pause"
+                  aria-label="Park"
+                  title={`${titleWithShortcut('park')}: hide until it changes`}
+                  disabled={busy}
+                  onClick={() => toggle({ kind: 'park' })}
+                />
+              )}
+              {controls.pin && (
+                <Button
+                  variant="ghost"
+                  icon="pin"
+                  aria-label={pinned ? 'Unpin' : 'Pin'}
+                  aria-pressed={pinned}
+                  title={`${titleWithShortcut('pin')}: ${pinned ? 'take it out of Pinned' : 'keep it under Pinned'}`}
+                  className={pinned ? 'text-accent-400' : ''}
+                  disabled={busy}
+                  onClick={() => actions.setPinned(entry, !pinned)}
+                />
+              )}
+              {/* The s shortcut opens the menu from its button, so a hidden one shows while its menu is open. */}
+              {(controls.snooze || panel?.kind === 'snooze') && (
+                <SnoozeMenu
+                  open={panel?.kind === 'snooze'}
+                  disabled={busy}
+                  now={now}
+                  onToggle={() => toggle({ kind: 'snooze' })}
+                  onClose={actions.closePanel}
+                  onSnooze={(until) => actions.snooze(entry, until)}
+                />
+              )}
             </>
+          )}
+          {resume && (
+            <Button
+              aria-label={`Resume ${resume.ticket.externalId}`}
+              title={`Switch to the Claude session open on ${resume.ticket.externalId}`}
+              disabled={busy}
+              onClick={() => actions.resumeParent(entry, resume)}
+              className="ml-1"
+            >
+              Resume
+              <Icon name="play" size={13} />
+            </Button>
           )}
           {primary && (
             <PrimaryButton

@@ -16,7 +16,8 @@ export type DesktopCall =
   | { type: 'openExternal'; url: string }
   | { type: 'openPath'; path: string }
   | { type: 'pickFolder'; title: string; startAt?: string }
-  | { type: 'terminalApp'; file: string; args: readonly string[] };
+  | { type: 'terminalApp'; file: string; args: readonly string[] }
+  | { type: 'chime'; kind: 'done' | 'waiting' };
 
 function record(call: DesktopCall): void {
   appendFileSync(join(app.getPath('userData'), 'desktop-calls.jsonl'), `${JSON.stringify(call)}\n`);
@@ -34,6 +35,14 @@ export const desktop = {
   async openExternal(url: string): Promise<void> {
     if (isBackground()) return record({ type: 'openExternal', url });
     await shell.openExternal(url);
+  },
+
+  /** A short system sound: Glass when Claude finishes, Ping when it needs the owner. Never fails. */
+  chime(kind: 'done' | 'waiting'): void {
+    if (isBackground()) return record({ type: 'chime', kind });
+    if (process.platform !== 'darwin') return shell.beep();
+    const sound = `/System/Library/Sounds/${kind === 'done' ? 'Glass' : 'Ping'}.aiff`;
+    execFile('afplay', [sound], () => undefined);
   },
 
   async openPath(path: string): Promise<void> {

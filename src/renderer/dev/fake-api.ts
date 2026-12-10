@@ -265,6 +265,8 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
       refreshItem: (id) => act(() => void row(id)),
       onSnapshot: snapshots.on,
       openExternal: (id) => act(() => console.info('[fake api] would open', row(id).item.url)),
+      openReviewRequest: (id) =>
+        act(() => console.info('[fake api] would open', row(id).item.metadata.reviewRequestUrl)),
       // The fake has no sources behind it, so a removed item always leaves.
       removeAdded: (id) =>
         act(() => {

@@ -94,6 +94,17 @@ export function primaryAction(
   return { kind: 'launch', purpose };
 }
 
+/** A PR nested under a ticket whose Claude session is open: the ticket, and what Resume switches to there. */
+export interface ParentResume {
+  ticket: IntakeItem;
+  purpose: LaunchPurpose;
+}
+
+/** The parent ticket's Resume, for a PR nested under it; null unless that ticket's primary is Resume. */
+export function parentResume(parent: IntakeItem | null, parentPrimary: PrimaryAction | null): ParentResume | null {
+  return parent && parentPrimary?.kind === 'resume' ? { ticket: parent, purpose: parentPrimary.purpose } : null;
+}
+
 /** What the + next to the primary offers. */
 export type MoreAction =
   | { type: 'merge'; method: MergeMethod }

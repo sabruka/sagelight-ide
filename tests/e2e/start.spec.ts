@@ -282,6 +282,40 @@ test('Resume replaces Start while Herdr has a Space for the ticket running Claud
   await expect(primary).toHaveText('Start');
 });
 
+test('a PR nested under a ticket with a Claude session open gets Resume, without a +, left of its own primary', async () => {
+  const pr = row('PLAT-510: order history page');
+  await pr.click({ position: { x: 12, y: 10 } });
+  await expect(pr.getByRole('button', { name: 'Resume PLAT-510' })).toHaveCount(0);
+
+  writeFileSync(
+    herdrLs,
+    JSON.stringify({
+      spaces: [{ id: 'sp-510', name: 'PLAT-510', tabs: [{ terminals: [{ terminal: 't5', app: 'claude-code' }] }] }],
+    }),
+  );
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  const resume = pr.getByRole('button', { name: 'Resume PLAT-510' });
+  await expect(resume).toHaveText('Resume');
+  // Left of the PR's own primary, and outside it: the + belongs to the PR's primary alone.
+  const primary = pr.getByRole('group', { name: 'Primary action' });
+  await expect(primary.getByRole('button', { name: 'Resume PLAT-510' })).toHaveCount(0);
+  const [resumeBox, primaryBox] = [await resume.boundingBox(), await primary.boundingBox()];
+  expect(resumeBox!.x + resumeBox!.width).toBeLessThanOrEqual(primaryBox!.x);
+
+  const before = terminalAppCalls().length;
+  await resume.click();
+  await expect(pr.getByRole('status')).toHaveText('Switched to PLAT-510 in Herdr.');
+  expect(terminalAppCalls().slice(before)).toEqual([
+    { type: 'terminalApp', file: 'herdr-app', args: ['do', 'space.select', '{"id":"sp-510"}'] },
+    { type: 'terminalApp', file: 'herdr-app', args: ['do', 'agent.focus', '{"terminal":"t5"}'] },
+    { type: 'terminalApp', file: 'open', args: ['-b', 'dev.herdr.app'] },
+  ]);
+
+  writeFileSync(herdrLs, JSON.stringify({ spaces: [] }));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(resume).toHaveCount(0);
+});
+
 test('with iTerm picked in Settings, QA on a ticket In QA opens an iTerm tab that runs the QA prompt', async () => {
   const nav = page.getByRole('navigation', { name: 'Primary' });
   await nav.getByRole('button', { name: 'Settings' }).click();

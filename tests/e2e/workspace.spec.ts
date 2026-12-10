@@ -153,6 +153,42 @@ test('the Workspace tab glows green when Claude finishes out of sight, until the
   await tab('Workspace').click();
 });
 
+test('Workspace chimes when Claude finishes or needs you, and stays quiet once Settings turns the chime off', async () => {
+  const chimes = () =>
+    existsSync(join(userData, 'desktop-calls.jsonl'))
+      ? readFileSync(join(userData, 'desktop-calls.jsonl'), 'utf8')
+          .split('\n')
+          .filter(Boolean)
+          .map((line) => JSON.parse(line) as { type: string; kind?: string })
+          .filter((call) => call.type === 'chime')
+          .map((call) => call.kind)
+      : [];
+  const before = chimes().length;
+  await terminal('Claude').click();
+  await page.keyboard.type('ask me');
+  await page.keyboard.press('Enter');
+  await expect(space('PLAT-482')).toContainText('Needs you');
+  await expect.poll(() => chimes().slice(before)).toEqual(['waiting']);
+  await page.keyboard.type('yes');
+  await page.keyboard.press('Enter');
+  await expect(space('PLAT-482')).toContainText('Done');
+  await expect.poll(() => chimes().slice(before)).toEqual(['waiting', 'done']);
+
+  await tab('Settings').click();
+  await page.getByRole('switch', { name: 'Chime when Claude finishes or needs you' }).click();
+  await expect(page.getByRole('switch', { name: 'Chime when Claude finishes or needs you' })).toHaveAttribute(
+    'aria-checked',
+    'false',
+  );
+  await tab('Workspace').click();
+  await terminal('Claude').click();
+  await page.keyboard.type('quiet please');
+  await page.keyboard.press('Enter');
+  await expect(terminal('Claude')).toContainText('you said quiet please');
+  await expect(space('PLAT-482')).toContainText('Done');
+  expect(chimes().slice(before)).toEqual(['waiting', 'done']);
+});
+
 test('+ Terminal opens a shell in the Space folder beside Claude', async () => {
   await page.getByRole('button', { name: '+ Terminal' }).click();
   await expect(page.getByRole('tab', { name: 'Terminal 1' })).toHaveAttribute('aria-selected', 'true');
