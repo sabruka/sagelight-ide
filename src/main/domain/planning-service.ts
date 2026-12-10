@@ -34,7 +34,7 @@ export interface PlanningServiceDeps {
 
 /** A PRD read is a Claude run that opens a Google Doc; an epic read may be one too. */
 const READ_TIMEOUT_MS = 180_000;
-/** A free refresh reads the PRD again only once its last good read is this old. */
+/** A free refresh reads the PRD again only once its last read, good or failed, is this old. */
 const PRD_FRESH_MS = 30 * 60_000;
 /** Lookup reads kept for the project created next. */
 const DISCOVERED = 10;
@@ -133,7 +133,7 @@ export class PlanningService {
 
   /**
    * Reads the linked sources again, then works the states out. `all` (↻) reads every source. `free` (opening, the
-   * timer, a new link or epic) reads the PRD, a Claude run, only when it is unread or its last good read is 30 minutes
+   * timer, a new link or epic) reads the PRD, a Claude run, only when it is unread or its last read (good or failed) is 30 minutes
    * old; right after a project is created it skips what the lookup read. One at a time per project: a refresh asked
    * for while one runs gets that run, unless the links or epic changed since it started (or ↻ asks during a free one);
    * then one more runs after it, and every such ask gets that later run.
@@ -193,7 +193,7 @@ export class PlanningService {
     this.seeded.delete(id);
     const free = kind === 'free';
     const prdStale =
-      last.prd.status !== 'ok' || this.deps.clock.now().getTime() - Date.parse(last.prd.at) >= PRD_FRESH_MS;
+      last.prd.status === 'unread' || this.deps.clock.now().getTime() - Date.parse(last.prd.at) >= PRD_FRESH_MS;
     // A seed counts only while it is still the read: a new link or epic leaves the read unread.
     const keepPrd = free && !!seeded?.prd && last.prd.status === 'ok';
     const keepEpic = free && !!seeded?.epic && last.epic.status === 'ok';

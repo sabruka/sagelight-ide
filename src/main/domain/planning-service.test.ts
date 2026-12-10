@@ -325,6 +325,26 @@ describe('PlanningService projects', () => {
     expect(count(sources, 'prd')).toBe(3);
   });
 
+  it('a failed PRD read waits 30 minutes before a free refresh tries again, so a disconnected Drive costs one run', async () => {
+    const sources = fakeSources({
+      prd: () => {
+        throw new Error('Google Drive is not connected');
+      },
+    });
+    const { planning, clock } = service(sources, memoryStore(), { at: 0 });
+    planning.create({ title: 'Checkout', epicKey: null, links: { prd: DOC, rfc: null, design: [] } });
+
+    await planning.refresh('id-1', 'free');
+    clock.at = 20;
+    await planning.refresh('id-1', 'free');
+    expect(count(sources, 'prd')).toBe(1);
+    clock.at = 31;
+    await planning.refresh('id-1', 'free');
+    expect(count(sources, 'prd')).toBe(2);
+    await planning.refresh('id-1', 'all');
+    expect(count(sources, 'prd')).toBe(3);
+  });
+
   it('opening and accepting three suggestions read the PRD at most once', async () => {
     const sources = fakeSources({
       prd: () => prdFacts({ rfcLinks: [PAGE], designLinks: [FIGMA, `${FIGMA}2`] }),
