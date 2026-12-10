@@ -48,6 +48,8 @@ export interface IntakeApi {
   onSnapshot(listener: (snapshot: IntakeSnapshot) => void): Unsubscribe;
   /** Opens the item's URL in the default browser. */
   openExternal(itemId: ItemId): Promise<void>;
+  /** Opens the Slack message that last asked for this PR's review. Rejects when there is none. */
+  openReviewRequest(itemId: ItemId): Promise<void>;
   /** Forgets an item the owner added: its row goes unless a source still returns it. */
   removeAdded(itemId: ItemId): Promise<void>;
   /** Pins the row to Pinned, or unpins it, whatever Intake would do on its own. */
@@ -249,6 +251,7 @@ export const IPC = {
     refreshItem: 'intake:refreshItem',
     snapshot: 'intake:snapshot', // main -> renderer event
     openExternal: 'intake:openExternal',
+    openReviewRequest: 'intake:openReviewRequest',
     removeAdded: 'intake:removeAdded',
     setPinned: 'intake:setPinned',
   },

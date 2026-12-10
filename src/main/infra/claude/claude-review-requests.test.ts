@@ -8,7 +8,7 @@ const api = 'https://github.com/invented/api/pull/7';
 
 function scan(answer: unknown, reviewChannel = 'invented-reviews') {
   const runner = fakeRunner(answer);
-  const recorded: Array<{ url: string; at: string }> = [];
+  const recorded: Array<{ url: string; at: string; messageUrl: string | null }> = [];
   const job = new ClaudeReviewRequestScan(deps(runner, fakeCatalog(), { reviewChannel }), {
     record: (requests) => void recorded.push(...requests),
   });
@@ -36,25 +36,49 @@ describe('ClaudeReviewRequestScan', () => {
   it('records each given PR asked for, its link cut to the number, and drops PRs it was not asked about', async () => {
     const { job, recorded } = scan({
       requests: [
-        { prUrl: `${web}/files`, ts: '1765000000.000100' },
-        { prUrl: 'https://github.com/invented/other/pull/3', ts: '1765000001.000100' },
-        { prUrl: 'https://example.com/invented/web/pull/12', ts: '1765000002.000100' },
+        { prUrl: `${web}/files`, ts: '1765000000.000100', permalink: null },
+        { prUrl: 'https://github.com/invented/other/pull/3', ts: '1765000001.000100', permalink: null },
+        { prUrl: 'https://example.com/invented/web/pull/12', ts: '1765000002.000100', permalink: null },
       ],
     });
 
     await job.run(signal, [web, api]);
 
-    expect(recorded).toEqual([{ url: web, at: new Date(1765000000000).toISOString() }]);
+    expect(recorded).toEqual([{ url: web, at: new Date(1765000000000).toISOString(), messageUrl: null }]);
   });
 
   it('matches the given PRs whatever the case of the link', async () => {
     const { job, recorded } = scan({
-      requests: [{ prUrl: web.toUpperCase().replace('HTTPS', 'https'), ts: '1765000000.000100' }],
+      requests: [{ prUrl: web.toUpperCase().replace('HTTPS', 'https'), ts: '1765000000.000100', permalink: null }],
     });
 
     await job.run(signal, [web]);
 
-    expect(recorded).toEqual([{ url: web, at: new Date(1765000000000).toISOString() }]);
+    expect(recorded).toEqual([{ url: web, at: new Date(1765000000000).toISOString(), messageUrl: null }]);
+  });
+
+  it("keeps the asking message's permalink only when it is a Slack message link for that ts", () => {
+    const slack = 'https://invented.slack.com/archives/C0INVENTED';
+    const reply = `${slack}/p1765000000000100?thread_ts=1764999000.000100&cid=C0INVENTED`;
+    const check = async (permalink: string | null) => {
+      const { job, recorded } = scan({ requests: [{ prUrl: web, ts: '1765000000.000100', permalink }] });
+      await job.run(signal, [web]);
+      return recorded[0]?.messageUrl;
+    };
+
+    return Promise.all([
+      expect(check(`${slack}/p1765000000000100`)).resolves.toBe(`${slack}/p1765000000000100`),
+      expect(check(reply)).resolves.toBe(reply),
+      expect(check(`${slack}/p1765000999000100`)).resolves.toBeNull(),
+      expect(check('https://invented.example.com/archives/C0INVENTED/p1765000000000100')).resolves.toBeNull(),
+      expect(check(null)).resolves.toBeNull(),
+    ]);
+  });
+
+  it('asks for the permalink of the latest message asking', async () => {
+    const { job, runner } = scan({ requests: [] });
+    await job.run(signal, [web]);
+    expect(runner.queries[0]?.prompt).toContain('the ts and permalink of the latest message asking');
   });
 
   it('reads nothing when the owner names no review channel, or Intake holds no PRs', async () => {

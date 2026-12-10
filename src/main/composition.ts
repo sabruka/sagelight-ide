@@ -30,7 +30,8 @@ import { ClaudeJiraSource } from './infra/claude/claude-jira-source';
 import { ClaudePrioritizer } from './infra/claude/claude-prioritizer';
 import { ClaudeSlackSource } from './infra/claude/claude-slack-source';
 import { ClaudeReviewRequestScan } from './infra/claude/claude-review-requests';
-import { withReviewRequests } from './domain/review-requests';
+import { reviewRequestLink, withReviewRequests } from './domain/review-requests';
+import { chimeFor } from './domain/chime';
 import { ReviewRequestWatcher } from './domain/review-request-watcher';
 import { SqliteReviewRequestLog } from './infra/sqlite/sqlite-review-request-log';
 import { SqlitePinStore } from './infra/sqlite/sqlite-pin-store';
@@ -68,7 +69,14 @@ import { AssistantDesk } from './ipc/assistant-desk';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { SLACK_SHOWN, type IntakeItem, type IntakeSnapshot, type IsoDate, type LaunchToken } from '@shared/domain';
+import {
+  SLACK_SHOWN,
+  type IntakeItem,
+  type IntakeSnapshot,
+  type IsoDate,
+  type LaunchToken,
+  type WorkspaceSnapshot,
+} from '@shared/domain';
 import { ClaudeLaunchAdvisor } from './infra/claude/claude-launch-advisor';
 import { JsonLaunchRecords } from './infra/launch/launch-records';
 import { LaunchService } from './infra/launch/launch-service';
@@ -256,6 +264,7 @@ export function compose(): Composition {
         pins.set(id, pinned, clock.now().toISOString() as IsoDate);
         broadcast(IPC.intake.snapshot, withRequests(intake.snapshot()));
       },
+      reviewRequestLink: (id) => reviewRequestLink(intake.get(id), reviewRequests.latest()),
     },
   });
 
@@ -338,6 +347,8 @@ export function compose(): Composition {
   const claudeBinary = findOnPath('claude', process.env.PATH, process.platform) ?? 'claude';
   const workspaceDir = join(userData, 'workspace');
   mkdirSync(join(workspaceDir, 'events'), { recursive: true });
+  // What the Workspace looked like at the last change, so only a Space that just finished or needs you chimes.
+  let lastWorkspace: WorkspaceSnapshot | null = null;
   const workspace = new Workspace({
     spawn: nodePtySpawn,
     store: new JsonSpaceStore(join(workspaceDir, 'spaces.json')),
@@ -346,9 +357,15 @@ export function compose(): Composition {
     env: () => terminalEnv(),
     shell: process.env.SHELL || '/bin/zsh',
     claudeBinary,
-    changed: (snapshot) => broadcast(IPC.workspace.changed, snapshot),
+    changed: (snapshot) => {
+      broadcast(IPC.workspace.changed, snapshot);
+      const chime = chimeFor(lastWorkspace, snapshot);
+      lastWorkspace = snapshot;
+      if (chime !== null && settings.get().workspaceChime) desktop.chime(chime);
+    },
     output: (terminalId, data) => broadcast(IPC.workspace.data, { terminalId, data }),
   });
+  lastWorkspace = workspace.snapshot();
   const hookEvents = new HookEventTail(join(workspaceDir, 'events'), (terminalId, payload) =>
     workspace.hookEvent(terminalId, payload),
   );

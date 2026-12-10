@@ -75,6 +75,9 @@ const MIGRATIONS: readonly string[] = [
     since TEXT NOT NULL
   );
   `,
+  `
+  ALTER TABLE review_requests ADD COLUMN message_url TEXT;
+  `,
 ];
 
 /** Opens (creating if needed) the app database and brings its schema up to date. Safe to call on every start. */

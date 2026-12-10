@@ -1,6 +1,13 @@
 import { IDE_STATUSES, IDE_STATUS_LABEL, type IdeStatus } from '@shared/statuses';
 import { useRef, useState } from 'react';
-import { JIRA_SITE, TERMINAL_APPS, type AppSettings, type Prerequisite, type SettingsPatch } from '@shared/domain';
+import {
+  JIRA_SITE,
+  TERMINAL_APPS,
+  type AppSettings,
+  type Prerequisite,
+  type RowControls,
+  type SettingsPatch,
+} from '@shared/domain';
 import { sagelight } from '../../api';
 import { currentTheme } from '../../theme/current-theme';
 import { currentPet } from '../pet/current-pet';
@@ -10,6 +17,7 @@ import { InlineError } from '../../ui/InlineError';
 import { PageHeader } from '../../ui/PageHeader';
 import { errorMessage, useRemote } from '../../ui/remote';
 import { Segmented } from '../../ui/Segmented';
+import { Switch } from '../../ui/Switch';
 import { TERMINAL_APP_LABEL } from '../intake/item-launch';
 import { claudeUsageNote } from './cost';
 import { Appearance } from './Appearance';
@@ -113,7 +121,18 @@ function Prerequisites() {
   );
 }
 
-type SectionId = 'claude' | 'refresh' | 'priorities' | 'statuses' | 'jira' | 'github' | 'slack' | 'on-call' | 'start';
+type SectionId =
+  | 'claude'
+  | 'refresh'
+  | 'row-controls'
+  | 'priorities'
+  | 'statuses'
+  | 'jira'
+  | 'github'
+  | 'slack'
+  | 'on-call'
+  | 'start'
+  | 'workspace';
 
 /** What Sagelight does with each status: the line under its name in Status translations. */
 const STATUS_ROLE: Record<IdeStatus, string> = {
@@ -125,6 +144,14 @@ const STATUS_ROLE: Record<IdeStatus, string> = {
   'wont-do': 'Finished, like Done.',
   icebox: 'Parked: the Jira scout leaves it out of Intake.',
 };
+
+/** Settings → Intake row buttons, in the order the row shows them. */
+const ROW_CONTROLS: readonly { id: keyof RowControls; label: string; description: string }[] = [
+  { id: 'bump', label: 'Move up / down', description: 'Bump up and Bump down. u and d still work when hidden.' },
+  { id: 'park', label: 'Pause', description: 'Park: hide until it changes. p still works when hidden.' },
+  { id: 'pin', label: 'Pin', description: 'Keep it under Pinned. Shift+P still works when hidden.' },
+  { id: 'snooze', label: 'Schedule', description: 'Snooze until a time you pick. s still works when hidden.' },
+];
 
 const TERMINAL_APP_OPTIONS = TERMINAL_APPS.map((value) => ({ value, label: TERMINAL_APP_LABEL[value] }));
 
@@ -231,6 +258,20 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
             {claudeUsageNote(settings.hasApiKey, autoRefresh.claude)}
           </span>
         </Field>
+      </Section>
+
+      <Section title="Intake row buttons" {...sectionProps('row-controls')}>
+        {ROW_CONTROLS.map(({ id, label, description }) => (
+          <Field key={id} label={label} description={description}>
+            <Switch
+              label={`Show ${label}`}
+              checked={settings.rowControls[id]}
+              onChange={(shown) =>
+                void update('row-controls', (current) => ({ rowControls: { ...current.rowControls, [id]: shown } }))
+              }
+            />
+          </Field>
+        ))}
       </Section>
 
       <Section title="Priorities" {...sectionProps('priorities')}>
@@ -431,6 +472,19 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
             map={settings.workspaceMap}
             onSave={(workspaceMap) => update('start', { workspaceMap })}
             pickFolder={pickFolder('start')}
+          />
+        </Field>
+      </Section>
+
+      <Section title="Workspace" {...sectionProps('workspace')}>
+        <Field
+          label="Chime"
+          description="Plays a sound when a Space's Claude finishes (Glass) or needs you (Ping), whichever tab you are on."
+        >
+          <Switch
+            label="Chime when Claude finishes or needs you"
+            checked={settings.workspaceChime}
+            onChange={(workspaceChime) => void update('workspace', { workspaceChime })}
           />
         </Field>
       </Section>

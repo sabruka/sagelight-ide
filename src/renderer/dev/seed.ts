@@ -619,6 +619,8 @@ export const seedSettings = (scenario: FakeScenario): AppSettings => ({
       ? { channels: ['ask-grownups-growth-squad'], teams: [] }
       : { channels: ['ask-storefront'], teams: ['storefront'] },
   ignoredReviewers: ['wott-pr-approver'],
+  rowControls: { bump: true, park: true, pin: true, snooze: true },
+  workspaceChime: true,
   pet: null,
   jira: { site: null, email: null },
   hasApiKey: false,

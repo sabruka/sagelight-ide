@@ -11,6 +11,7 @@ import {
   type TerminalApp,
   type LaunchResult,
   type ResumeResult,
+  type RowControls,
   type SourceId,
 } from '@shared/domain';
 import { sagelight } from '../../api';
@@ -39,7 +40,7 @@ import {
 import { FocusBar } from './FocusBar';
 import { IntakeHeader } from './IntakeHeader';
 import { IntakeRow, type RowActions, type RowNotice, type RowPanel } from './IntakeRow';
-import { primaryAction, TERMINAL_APP_LABEL, type PrimaryAction } from './item-launch';
+import { parentResume, primaryAction, TERMINAL_APP_LABEL, type ParentResume, type PrimaryAction } from './item-launch';
 import { gatherGroups, nestingOf, relatedSets, setEdge } from './related';
 import { KeyHints } from './KeyHints';
 import { PromptBar } from './PromptBar';
@@ -48,7 +49,7 @@ import { GROUP_PRESENTATION } from './presentation';
 import { countHidden, DEFAULT_FILTERS, isHidden, selectVisibleEntries, type IntakeFilters } from './selectors';
 import { toIsoDate } from './snooze';
 import { useCollapsedGroups, useFocus } from './useListSetting';
-import { useSlackThreshold } from './useSlackThreshold';
+import { useIntakeSettings } from './useIntakeSettings';
 import { useIntakeSnapshot } from './useIntakeSnapshot';
 import { useOpenSessions } from './useOpenSessions';
 
@@ -71,7 +72,7 @@ export function IntakeView({ navigate }: ViewProps) {
   const { state, retry } = useIntakeSnapshot();
   const focus = useFocus();
   const collapsed = useCollapsedGroups();
-  const threshold = useSlackThreshold();
+  const settings = useIntakeSettings();
   if (state.status === 'error') {
     return (
       <>
@@ -83,7 +84,7 @@ export function IntakeView({ navigate }: ViewProps) {
     );
   }
   // Wait for the focus and the collapsed groups too, so Intake never opens in one layout and then jumps.
-  if (state.status === 'loading' || focus.value === null || collapsed.value === null || threshold === null) {
+  if (state.status === 'loading' || focus.value === null || collapsed.value === null || settings === null) {
     return (
       <>
         <PageHeader title="Intake" />
@@ -96,7 +97,8 @@ export function IntakeView({ navigate }: ViewProps) {
       snapshot={state.value}
       focus={{ ...focus, value: focus.value }}
       collapsed={{ ...collapsed, value: collapsed.value }}
-      slack={{ show: SLACK_SHOWN, threshold }}
+      slack={{ show: SLACK_SHOWN, threshold: settings.slackThreshold }}
+      rowControls={settings.rowControls}
       navigate={navigate}
     />
   );
@@ -111,9 +113,11 @@ interface IntakeProps extends ViewProps {
   collapsed: Loaded<ReturnType<typeof useCollapsedGroups>>;
   /** Settings → Slack: Slack messages at or under this certainty stay out of the list. */
   slack: SlackView;
+  /** Settings → Intake row buttons: which buttons each row shows. */
+  rowControls: RowControls;
 }
 
-function Intake({ snapshot, focus, collapsed, slack, navigate }: IntakeProps) {
+function Intake({ snapshot, focus, collapsed, slack, rowControls, navigate }: IntakeProps) {
   const now = useNow();
   const [filters, setFilters] = useState<IntakeFilters>(DEFAULT_FILTERS);
   const [selectedId, setSelectedId] = useState<ItemId | null>(null);
@@ -137,6 +141,13 @@ function Intake({ snapshot, focus, collapsed, slack, navigate }: IntakeProps) {
   // Sets count only the rows the filters show; their keys count only for Jira projects Intake knows.
   const sets = relatedSets(visible, projectsOf(items));
   const nesting = nestingOf(visible, projectsOf(items));
+  const visibleById = new Map(visible.map((entry) => [entry.item.id, entry]));
+  /** A PR nested under a ticket that leads with Resume gets that Resume too. */
+  const resumeOf = (entry: IntakeEntry): ParentResume | null => {
+    const nest = nesting.get(entry.item.id);
+    const parent = nest && 'parent' in nest ? visibleById.get(nest.parent) : undefined;
+    return parent ? parentResume(parent.item, primaryOf(parent)) : null;
+  };
   // Green-dot rows lead each group; then a set gathers under its highest member, so one pinned or green member pulls
   // the whole set up.
   const working = (entry: IntakeEntry) => workingOn(entry, sessions);
@@ -304,6 +315,14 @@ function Intake({ snapshot, focus, collapsed, slack, navigate }: IntakeProps) {
         });
       }
     },
+    resumeParent: (entry, { ticket, purpose }) =>
+      void run(entry, async () => {
+        try {
+          return resumed(await sagelight.launches.resume({ itemId: ticket.id, purpose }));
+        } finally {
+          recheck();
+        }
+      }),
     confirmLaunch: (entry, plan, choice) => {
       if (choice === 'no') {
         setOpen(null);
@@ -391,6 +410,11 @@ function Intake({ snapshot, focus, collapsed, slack, navigate }: IntakeProps) {
     openLink: (entry) =>
       void run(entry, async () => {
         await sagelight.intake.openExternal(entry.item.id);
+        return null;
+      }),
+    openReviewRequest: (entry) =>
+      void run(entry, async () => {
+        await sagelight.intake.openReviewRequest(entry.item.id);
         return null;
       }),
     refreshItem: (entry) => void refreshItem(entry),
@@ -511,6 +535,8 @@ function Intake({ snapshot, focus, collapsed, slack, navigate }: IntakeProps) {
                       working={working(entry)}
                       steppedAway={steppedAway(entry, sessions)}
                       primary={primaryOf(entry)}
+                      resume={resumeOf(entry)}
+                      controls={rowControls}
                       actions={actions}
                     />
                   );

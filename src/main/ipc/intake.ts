@@ -10,6 +10,8 @@ export interface IntakeIpcDeps {
   intake: Pick<IntakeService, 'snapshot' | 'refresh' | 'refreshSource' | 'refreshItem' | 'get' | 'removeAdded'> & {
     /** Saves the owner's pin or unpin and sends the snapshot out again. */
     setPinned(itemId: ItemId, pinned: boolean): void;
+    /** The Slack message that last asked for this PR's review, or null. */
+    reviewRequestLink(itemId: ItemId): string | null;
   };
 }
 
@@ -30,6 +32,11 @@ export function registerIntakeIpc({ intake }: IntakeIpcDeps): void {
     const { protocol } = new URL(item.url);
     if (protocol !== 'https:' && protocol !== 'http:') throw new Error(`Refusing to open a ${protocol} link`);
     await desktop.openExternal(item.url);
+  });
+  ipcMain.handle(IPC.intake.openReviewRequest, async (_event, rawItemId: unknown) => {
+    const link = intake.reviewRequestLink(itemIdSchema.parse(rawItemId));
+    if (link === null) throw new Error(`No review request to open for ${String(rawItemId)}`);
+    await desktop.openExternal(link);
   });
   ipcMain.handle(IPC.intake.removeAdded, (_event, rawItemId: unknown) =>
     intake.removeAdded(itemIdSchema.parse(rawItemId)),

@@ -125,6 +125,12 @@ comes back to the front. In Herdr, a session is a Space with the name Sagelight 
 running Claude Code. In iTerm, it is the tab Sagelight opened, while it still runs `claude`. In the Workspace, it is the
 Space Start opened, even after its Claude ends: Resume there reopens the conversation.
 
+A PR nested under a ticket whose primary is **Resume** shows that **Resume** too, with no **+**, left of its own primary
+button: it switches to the ticket's session.
+
+**Row buttons.** **Settings → Intake row buttons** shows or hides each row's **Move up / down** (Bump), **Pause** (Park),
+**Pin** and **Schedule** (Snooze) buttons. A hidden button's shortcut (u, d, p, Shift+P, s) still works.
+
 ### Workspace
 
 With **Workspace** as the worker app, Start opens Claude in a Space of its own on the **Workspace** tab, named for the
@@ -133,6 +139,8 @@ item (`PLAT-482`), in the folder Start picked.
 - The left column lists every Space with what its Claude is doing: **Working**, **Needs you** (Claude asked for
   something), **Done**, **Idle**, or **Ended**. Sagelight learns it from Claude Code hooks it passes to that session only
   (`--settings`); your own Claude settings are untouched.
+- A chime plays when a Space turns **Done** (Glass) or **Needs you** (Ping), whichever tab you're on. Several at once
+  make one chime. Turn it off in Settings → Workspace.
 - Claude is the Space's first tab. **+ Terminal** opens your shell in the same folder beside it. The × on a tab ends it.
 - Terminals run while Sagelight does; quitting ends them. Sagelight remembers each Space's folder and Claude session,
   so after a restart the Space shows **Ended** and **Resume** runs `claude --resume <session>` there.
@@ -154,7 +162,8 @@ instead: after you confirm, Sagelight runs `gh pr ready` and copies the same rev
 
 The same **Review channel** is read on each Claude refresh: a PR someone asked to have reviewed there in the last 48
 hours (you included, answered or not) shows **Review requested** beside **Needs approval**. The badge goes 48 hours after
-the latest request.
+the latest request. Click it to open that request's Slack message; a request recorded before this, or one Slack gave no
+link for, shows the badge without the link.
 
 Sagelight also tells you when an approved PR has comments still waiting on its author. It reads the PR's unresolved
 review threads, reviews with something to say (more than "LGTM") and conversation comments; one counts until the author

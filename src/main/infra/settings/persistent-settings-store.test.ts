@@ -170,6 +170,37 @@ describe('PersistentSettingsStore', () => {
     expect(() => settingsPatchSchema.parse({ pet: 'flicker_default' })).toThrow();
   });
 
+  it('shows every row button until the owner hides one, and keeps the choice', () => {
+    const kv = mapStore();
+    expect(new PersistentSettingsStore(kv, cipher()).get().rowControls).toEqual({
+      bump: true,
+      park: true,
+      pin: true,
+      snooze: true,
+    });
+
+    const hidden = { bump: false, park: true, pin: false, snooze: true };
+    new PersistentSettingsStore(kv, cipher()).update(settingsPatchSchema.parse({ rowControls: hidden }));
+    expect(new PersistentSettingsStore(kv, cipher()).get().rowControls).toEqual(hidden);
+
+    expect(() => settingsPatchSchema.parse({ rowControls: { bump: false } })).toThrow();
+  });
+
+  it('shows every row button when the stored choice is corrupt', () => {
+    const kv = mapStore({ settings: { ...DEFAULT_SETTINGS, rowControls: { bump: 'no' } } });
+    expect(new PersistentSettingsStore(kv, cipher()).get().rowControls).toEqual(DEFAULT_SETTINGS.rowControls);
+  });
+
+  it('chimes for the Workspace until the owner turns it off, and keeps the choice, or the default when corrupt', () => {
+    const kv = mapStore();
+    expect(new PersistentSettingsStore(kv, cipher()).get().workspaceChime).toBe(true);
+    new PersistentSettingsStore(kv, cipher()).update(settingsPatchSchema.parse({ workspaceChime: false }));
+    expect(new PersistentSettingsStore(kv, cipher()).get().workspaceChime).toBe(false);
+
+    const corrupt = mapStore({ settings: { ...DEFAULT_SETTINGS, workspaceChime: 'loud' } });
+    expect(new PersistentSettingsStore(corrupt, cipher()).get().workspaceChime).toBe(true);
+  });
+
   it('shows Slack messages above 50% certainty until the owner says otherwise', () => {
     expect(new PersistentSettingsStore(mapStore(), cipher()).get().slackCertaintyThreshold).toBe(50);
   });
@@ -258,6 +289,8 @@ describe('PersistentSettingsStore', () => {
       qaPrompt: DEFAULT_SETTINGS.qaPrompt,
       repoFolders: ['~/git', '~/src', '~/git_personal'],
       pet: null,
+      rowControls: { bump: true, park: true, pin: true, snooze: true },
+      workspaceChime: true,
       priorities: { before: [], after: [] },
       statusTranslations: DEFAULT_SETTINGS.statusTranslations,
     };

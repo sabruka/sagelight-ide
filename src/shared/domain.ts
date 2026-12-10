@@ -245,6 +245,18 @@ export interface Priorities {
   after: readonly string[];
 }
 
+/** Which of an Intake row's own buttons show. A hidden button's keyboard shortcut still works. */
+export interface RowControls {
+  /** Bump up and Bump down (u, d). */
+  bump: boolean;
+  /** Park (p). */
+  park: boolean;
+  /** Pin (P). */
+  pin: boolean;
+  /** Snooze (s). */
+  snooze: boolean;
+}
+
 export interface AppSettings {
   models: { fetch: string; rank: string };
   /** Where Start opens Claude. */
@@ -290,6 +302,10 @@ export interface AppSettings {
    * Matched ignoring case and a `[bot]` suffix.
    */
   ignoredReviewers: readonly string[];
+  /** Settings → Intake row buttons: which buttons each row shows. */
+  rowControls: RowControls;
+  /** Settings → Workspace: a chime when a Space's Claude finishes or waits on the owner. */
+  workspaceChime: boolean;
   /** The VPet in the top bar, by its id (`flicker`); null shows none. */
   pet: string | null;
   /** The one Jira Cloud site and the account email the REST API is called as; null until set. */

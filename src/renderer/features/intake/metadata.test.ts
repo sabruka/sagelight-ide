@@ -52,6 +52,17 @@ describe('metadataHighlights', () => {
     expect(texts({ status: 'In Review', reviewRequestedAt: hoursAgo(1) })).toEqual(['In Review:neutral']);
   });
 
+  it('makes Review requested open the asking Slack message when there is a link to it', () => {
+    const recent = new Date(now.getTime() - 3_600_000).toISOString();
+    const requested = (metadata: Parameters<typeof metadataHighlights>[0]) =>
+      metadataHighlights(metadata, now).find((h) => h.key === 'review-requested');
+    const link = 'https://invented.slack.com/archives/C0INVENTED/p1765098000000100';
+    expect(requested({ approvals: 0, reviewRequestedAt: recent, reviewRequestUrl: link })?.opens).toBe(
+      'review-request',
+    );
+    expect(requested({ approvals: 0, reviewRequestedAt: recent })?.opens).toBeUndefined();
+  });
+
   it('draws DRAFT as a grey badge, not plain text', () => {
     const draft = metadataHighlights({ approvals: 1, reviewDecision: 'approved', draft: true }, now);
     expect(draft).toEqual([{ key: 'draft', text: 'DRAFT', tone: 'neutral', badge: true }]);

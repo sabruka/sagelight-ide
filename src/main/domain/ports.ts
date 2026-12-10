@@ -302,9 +302,16 @@ export interface PinStore {
   all(): ReadonlyMap<ItemId, OwnerPin>;
 }
 
+/** One ask in the review channel: the PR's GitHub link, when, and the Slack message's own link when Slack gave one. */
+export interface ReviewRequest {
+  url: string;
+  at: IsoDate;
+  messageUrl: string | null;
+}
+
 /** When the review channel last asked for review of each PR, by its GitHub link (`https://github.com/o/r/pull/7`). */
 export interface ReviewRequestLog {
-  /** Keeps the latest time per PR. */
-  record(requests: readonly { url: string; at: IsoDate }[]): void;
-  latest(): ReadonlyMap<string, IsoDate>;
+  /** Keeps the latest ask per PR, with that ask's message link. */
+  record(requests: readonly ReviewRequest[]): void;
+  latest(): ReadonlyMap<string, Omit<ReviewRequest, 'url'>>;
 }

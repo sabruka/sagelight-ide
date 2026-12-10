@@ -9,6 +9,7 @@ export const intake: IntakeApi = {
   refreshItem: (itemId) => ipcRenderer.invoke(IPC.intake.refreshItem, itemId),
   onSnapshot: (listener) => subscribe(IPC.intake.snapshot, listener),
   openExternal: (itemId) => ipcRenderer.invoke(IPC.intake.openExternal, itemId),
+  openReviewRequest: (itemId) => ipcRenderer.invoke(IPC.intake.openReviewRequest, itemId),
   removeAdded: (itemId) => ipcRenderer.invoke(IPC.intake.removeAdded, itemId),
   setPinned: (input) => ipcRenderer.invoke(IPC.intake.setPinned, input),
 };

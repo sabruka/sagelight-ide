@@ -6,6 +6,7 @@ import {
   mergeablePullRequest,
   moreActions,
   offersStart,
+  parentResume,
   primaryAction,
   primaryPresentation,
   type PrimaryAction,
@@ -123,6 +124,15 @@ describe('primaryAction', () => {
     const mine = pr('web#1', { draft: true, role: 'author' });
     expect(primaryAction(mine, [], none)).toEqual({ kind: 'mark-ready', pr: mine });
     expect(primaryAction(pr('web#2', { draft: true, role: 'review-requested' }), [], none)).toBeNull();
+  });
+});
+
+describe('parentResume', () => {
+  it("gives a nested PR its ticket's Resume, and nothing when the ticket leads with anything else", () => {
+    expect(parentResume(ticket, { kind: 'resume', purpose: 'qa' })).toEqual({ ticket, purpose: 'qa' });
+    expect(parentResume(ticket, { kind: 'launch', purpose: 'pick-up' })).toBeNull();
+    expect(parentResume(ticket, null)).toBeNull();
+    expect(parentResume(null, { kind: 'resume', purpose: 'qa' })).toBeNull();
   });
 });
 
