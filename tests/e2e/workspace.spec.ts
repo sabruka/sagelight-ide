@@ -198,6 +198,17 @@ test('+ Terminal opens a shell in the Space folder beside Claude', async () => {
   await expect(terminal('Terminal 1')).toContainText('sum-42');
   await expect(terminal('Terminal 1')).toContainText(platform);
 
+  // Shift+Enter sends ESC then Enter, Claude Code's new line; cat -v shows the ESC as ^[. A plain Enter sends none.
+  await page.keyboard.type('cat -v');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('plain');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('shifted');
+  await page.keyboard.press('Shift+Enter');
+  await expect(terminal('Terminal 1')).toContainText('shifted^[');
+  await expect(terminal('Terminal 1')).not.toContainText('plain^[');
+  await page.keyboard.press('Control+C');
+
   // Back on Claude, its output is still there.
   await page.getByRole('tab', { name: 'Claude' }).click();
   await expect(terminal('Claude')).toContainText('you said hello there');
