@@ -32,7 +32,8 @@ export class PlanEditError extends Error {
 /** `text` cut to `max` characters, an ellipsis marking the cut. */
 export const clip = (text: string, max: number): string => (text.length <= max ? text : `${text.slice(0, max - 1)}…`);
 
-const clipStatus = (status: string | null): string | null => (status === null ? null : clip(status, PLAN_LIMITS.status));
+const clipStatus = (status: string | null): string | null =>
+  status === null ? null : clip(status, PLAN_LIMITS.status);
 
 /** A PRD read as a project file keeps it: its status cut to length, empty or over-long links dropped. */
 export const cleanPrd = (facts: PrdFacts): PrdFacts => ({

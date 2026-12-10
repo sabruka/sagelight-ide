@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { IsoDate } from '@shared/domain';
+import { wouldCycle } from '@shared/planning-engine';
 import { DETECTORS, EPIC_KEY, LINK_KINDS, PLAN_LIMITS, PLAN_STATES, type PlanProject } from '@shared/planning';
 
 const isoDate = z.string().min(1).max(40) as unknown as z.ZodType<IsoDate>;
@@ -32,52 +33,64 @@ const epicFacts = z.object({
   category,
   flagged: z.boolean(),
   links: z.array(url),
-  children: z.array(
-    z.object({ key: z.string(), summary: z.string(), status, category, labels: z.array(z.string()) }),
-  ),
+  children: z.array(z.object({ key: z.string(), summary: z.string(), status, category, labels: z.array(z.string()) })),
 });
 
 const nodeId = z.string().min(1).max(64);
 const state = z.enum(PLAN_STATES);
 
 /** A project file as Sagelight writes it. A file that fails this is not shown, and never overwritten. */
-export const projectSchema = z.object({
-  version: z.literal(1),
-  id: z.string().min(1).max(100),
-  title: z.string().min(1).max(200),
-  epicKey: z.string().regex(EPIC_KEY).nullable(),
-  links: z.object({ prd: url.nullable(), rfc: url.nullable(), design: z.array(url).max(50) }),
-  nodes: z
-    .array(
+export const projectSchema = z
+  .object({
+    version: z.literal(1),
+    id: z.string().min(1).max(100),
+    title: z.string().min(1).max(200),
+    epicKey: z.string().regex(EPIC_KEY).nullable(),
+    links: z.object({ prd: url.nullable(), rfc: url.nullable(), design: z.array(url).max(50) }),
+    nodes: z
+      .array(
+        z.object({
+          id: nodeId,
+          label: z.string().min(1).max(60),
+          x: z.number().finite(),
+          y: z.number().finite(),
+          detector: z.enum(DETECTORS),
+          words: z.record(z.string(), words),
+          after: nodeId.nullable().optional(),
+          link: z.enum(LINK_KINDS).optional(),
+          initial: state.optional(),
+        }),
+      )
+      .max(100),
+    edges: z.array(z.object({ from: nodeId, to: nodeId })).max(500),
+    status: z.record(
+      nodeId,
       z.object({
-        id: nodeId,
-        label: z.string().min(1).max(60),
-        x: z.number().finite(),
-        y: z.number().finite(),
-        detector: z.enum(DETECTORS),
-        words: z.record(z.string(), words),
-        after: nodeId.nullable().optional(),
-        link: z.enum(LINK_KINDS).optional(),
-        initial: state.optional(),
+        state,
+        since: isoDate,
+        detected: state.nullable(),
+        manual: state.nullable(),
+        why: z.string().max(PLAN_LIMITS.why),
       }),
-    )
-    .max(100),
-  edges: z.array(z.object({ from: nodeId, to: nodeId })).max(500),
-  status: z.record(
-    nodeId,
-    z.object({
-      state,
-      since: isoDate,
-      detected: state.nullable(),
-      manual: state.nullable(),
-      why: z.string().max(PLAN_LIMITS.why),
-    }),
-  ),
-  reads: z.object({ prd: read(prdFacts), rfc: read(rfcFacts), epic: read(epicFacts) }),
-  dismissed: z.array(url).max(500),
-  createdAt: isoDate,
-  updatedAt: isoDate,
-}) satisfies z.ZodType<PlanProject>;
+    ),
+    reads: z.object({ prd: read(prdFacts), rfc: read(rfcFacts), epic: read(epicFacts) }),
+    dismissed: z.array(url).max(500),
+    createdAt: isoDate,
+    updatedAt: isoDate,
+  })
+  // A hand-edited file may name a node that is not there, or close a loop: the flow must stay a DAG.
+  .superRefine((project, ctx) => {
+    const ids = new Set(project.nodes.map((node) => node.id));
+    const kept: { from: string; to: string }[] = [];
+    project.edges.forEach((edge, index) => {
+      if (!ids.has(edge.from) || !ids.has(edge.to)) {
+        ctx.addIssue({ code: 'custom', path: ['edges', index], message: 'The arrow names a node that is not there' });
+      } else if (wouldCycle(kept, edge.from, edge.to)) {
+        ctx.addIssue({ code: 'custom', path: ['edges', index], message: 'The arrow makes a loop' });
+      }
+      kept.push(edge);
+    });
+  }) satisfies z.ZodType<PlanProject>;
 
 /** Enough of a file to list it. */
 export const summarySchema = z.object({
