@@ -31,6 +31,7 @@ function setup(actions: Partial<TicketActions>) {
       closeWontDo: async () => undefined,
       sprintPeople: async () => [],
       assignTicket: async () => undefined,
+      stepTicket: async () => undefined,
       ...actions,
     },
     closed: (id) => void calls.push(['closed', id]),
@@ -44,6 +45,27 @@ function setup(actions: Partial<TicketActions>) {
 
 describe('the tickets IPC', () => {
   beforeEach(() => handlers.clear());
+
+  it('steps a ticket one step forward or back, then re-reads it, and refuses a step two away or off the flow', async () => {
+    const steps: unknown[] = [];
+    const t = setup({ stepTicket: async (ticket, to) => void steps.push([ticket.key, to]) });
+
+    await t.call(IPC.tickets.stepTicket, { itemId: todo.id, to: 'selected' });
+    await t.call(IPC.tickets.stepTicket, { itemId: item.id, to: 'in-progress' });
+    await expect(t.call(IPC.tickets.stepTicket, { itemId: todo.id, to: 'in-progress' })).rejects.toThrow(
+      'GG-2 is To Do, one step too far to move to In Development.',
+    );
+    await expect(t.call(IPC.tickets.stepTicket, { itemId: todo.id, to: 'wont-do' })).rejects.toThrow();
+
+    expect(steps).toEqual([
+      ['GG-2', 'selected'],
+      ['GG-1', 'in-progress'],
+    ]);
+    expect(t.calls).toEqual([
+      ['moved', todo.id],
+      ['moved', item.id],
+    ]);
+  });
 
   it('re-reads the row when a move fails part-way, and passes the original error on unchanged', async () => {
     const partial = new Error('Moved GG-1 to In QA, but could not assign it to Ana Ortiz: Jira answered 400');

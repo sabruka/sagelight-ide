@@ -100,6 +100,7 @@ const MOVING_WORDS =
 
 const IDE_CATEGORY: Readonly<Record<IdeStatus, StatusCategory>> = {
   'to-do': 'to-do',
+  selected: 'to-do',
   icebox: 'to-do',
   'in-progress': 'in-progress',
   'in-review': 'in-progress',

@@ -21,6 +21,8 @@ const TICKET = 'Show the order total on the receipt';
 const row = () => page.getByRole('listitem', { name: new RegExp(TICKET) });
 const REVIEWING = 'Fix the login timeout on the parent portal';
 const reviewing = () => page.getByRole('listitem', { name: new RegExp(REVIEWING) });
+const WAITING = 'Retire the old CSV export';
+const waiting = () => page.getByRole('listitem', { name: new RegExp(WAITING) });
 
 test.beforeAll(async () => {
   fake = await startFakeJira();
@@ -47,6 +49,21 @@ test.beforeAll(async () => {
     updated: '2026-12-08T09:00:00.000Z',
   });
   fake.transitions.set('PLAT-501', [{ id: '51', name: 'Send to QA', to: 'In QA' }]);
+  fake.issues.set('PLAT-502', {
+    key: 'PLAT-502',
+    summary: WAITING,
+    status: 'Backlog',
+    category: 'new',
+    assignee: { accountId: 'acct-owner', displayName: 'Owner Invented' },
+    sprint: { name: 'Sprint 1', state: 'active' },
+    flagged: false,
+    development: null,
+    updated: '2026-12-08T09:00:00.000Z',
+  });
+  fake.transitions.set('PLAT-502', [
+    { id: '61', name: 'Select', to: 'Selected for Development' },
+    { id: '62', name: 'Unselect', to: 'Backlog' },
+  ]);
   scratch = mkdtempSync(join(tmpdir(), 'sagelight-jira-api-e2e-'));
   const userData = join(scratch, 'profile');
   mkdirSync(userData);
@@ -62,9 +79,16 @@ test.beforeAll(async () => {
     statusCategory: 'in-progress',
     assignment: 'assigned',
   });
+  const third = item('jira', 'PLAT-502', WAITING, 'PLAT', {
+    key: 'PLAT-502',
+    status: 'Backlog',
+    statusCategory: 'to-do',
+    assignment: 'assigned',
+  });
   seedIntake(join(userData, 'sagelight.db'), [
     { ...ticket, url: 'https://acme.atlassian.net/browse/PLAT-500' },
     { ...second, url: 'https://acme.atlassian.net/browse/PLAT-501' },
+    { ...third, url: 'https://acme.atlassian.net/browse/PLAT-502' },
   ]);
   const fixture = join(scratch, 'gh.json');
   writeFileSync(fixture, JSON.stringify({ data: { viewer: { login: 'owner-invented' } } }));
@@ -149,6 +173,37 @@ test('Move to In QA and Assign goes through the API', async () => {
     { method: 'PUT', path: '/rest/api/3/issue/PLAT-501/assignee', body: { accountId: 'acct-ana' } },
   ]);
   await expect(reviewing().getByText('In QA', { exact: true })).toBeVisible();
+});
+
+test('the + steps a Backlog ticket to Selected for Development and back through the API, offering only what applies', async () => {
+  const menu = async () => {
+    await waiting().click({ position: { x: 12, y: 10 } });
+    await waiting().getByRole('button', { name: 'More actions' }).click();
+    return page.getByRole('menu').getByRole('menuitem');
+  };
+  let items = await menu();
+  await expect(items.filter({ hasText: /^Move/ })).toHaveText([/^Move to Selected for Development/]);
+  await items.filter({ hasText: 'Move to Selected for Development' }).click();
+
+  await expect(waiting().getByRole('status')).toHaveText('Moved PLAT-502 to Selected for Development.');
+  const steps = () =>
+    fake.requests.filter((r) => r.method === 'POST' && r.path === '/rest/api/3/issue/PLAT-502/transitions');
+  expect(steps()).toEqual([
+    { method: 'POST', path: '/rest/api/3/issue/PLAT-502/transitions', body: { transition: { id: '61' } } },
+  ]);
+  await expect(waiting().getByText('Selected for Development', { exact: true })).toBeVisible();
+
+  items = await menu();
+  await expect(items.filter({ hasText: /^Move/ })).toHaveText([/^Move to In Development/, /^Move back to Backlog/]);
+  await expect(items.filter({ hasText: /^Move/ }).first()).not.toHaveAttribute('aria-disabled');
+  await items.filter({ hasText: 'Move back to Backlog' }).click();
+
+  await expect(waiting().getByRole('status')).toHaveText('Moved PLAT-502 to Backlog.');
+  expect(steps().at(-1)).toEqual({
+    method: 'POST',
+    path: '/rest/api/3/issue/PLAT-502/transitions',
+    body: { transition: { id: '62' } },
+  });
 });
 
 test('Assign To… Unassigned clears the assignee through the API, after one read', async () => {

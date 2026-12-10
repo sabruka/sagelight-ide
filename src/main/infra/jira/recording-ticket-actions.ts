@@ -1,6 +1,6 @@
 import { appendFileSync } from 'node:fs';
 import type { SprintPerson } from '@shared/domain';
-import type { MoveTarget } from '@shared/statuses';
+import type { FlowStep, MoveTarget } from '@shared/statuses';
 import type { TicketActions } from '../../domain/ports';
 import type { Ticket } from '../../domain/tickets';
 
@@ -35,6 +35,10 @@ export class RecordingTicketActions implements TicketActions {
       ...(assignee !== undefined ? { assignee: assignee?.accountId ?? null } : {}),
     };
     appendFileSync(this.path, `${JSON.stringify(write)}\n`);
+  }
+
+  async stepTicket({ key, site }: Ticket, to: FlowStep, _signal?: AbortSignal): Promise<void> {
+    appendFileSync(this.path, `${JSON.stringify({ type: 'stepTicket', key, site, to })}\n`);
   }
 
   async assignTicket({ key, site }: Ticket, assignee: SprintPerson | null, _signal?: AbortSignal): Promise<void> {

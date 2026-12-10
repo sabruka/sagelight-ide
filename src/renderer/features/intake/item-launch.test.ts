@@ -174,30 +174,70 @@ describe('moreActions', () => {
     );
   });
 
-  it('offers Move Ticket to In Review on a ticket In Progress, and Move to In QA (plain, and and Assign) on one In Review, first', () => {
+  const back = (to: string, api = false) => ({
+    type: 'step-ticket',
+    to,
+    back: true,
+    ...(api ? {} : { needsApi: true }),
+  });
+  const forward = (to: string, api = false) => ({
+    type: 'step-ticket',
+    to,
+    back: false,
+    ...(api ? {} : { needsApi: true }),
+  });
+  const tail = [{ type: 'assign-ticket' }, { type: 'close-wont-do' }];
+
+  it('offers Move Ticket to In Review on a ticket In Progress, and Move to In QA (plain, and and Assign) on one In Review, first, then the step back', () => {
     const started = testItem('jira', 'PLAT-7', { status: ' In Progress ' });
     expect(moreActions(started, null, null)).toEqual([
       { type: 'move-ticket', to: 'in-review' },
-      { type: 'assign-ticket' },
-      { type: 'close-wont-do' },
+      back('selected'),
+      ...tail,
     ]);
     const reviewing = testItem('jira', 'PLAT-8', { status: 'In Review' });
     expect(moreActions(reviewing, null, null)).toEqual([
       { type: 'move-ticket', to: 'in-qa' },
       { type: 'move-ticket', to: 'in-qa', assign: true },
-      { type: 'assign-ticket' },
-      { type: 'close-wont-do' },
+      back('in-progress'),
+      ...tail,
     ]);
     const inQa = testItem('jira', 'PLAT-10', { status: 'In QA' });
-    expect(moreActions(inQa, null, null)).toEqual([
-      { type: 'move-ticket', to: 'done' },
-      { type: 'assign-ticket' },
-      { type: 'close-wont-do' },
+    expect(moreActions(inQa, null, null)).toEqual([{ type: 'move-ticket', to: 'done' }, back('in-review'), ...tail]);
+  });
+
+  it('offers the steps out of Backlog and Selected for Development, and only back from Done', () => {
+    expect(moreActions(testItem('jira', 'PLAT-1', { status: 'Backlog' }), null, null)).toEqual([
+      forward('selected'),
+      ...tail,
     ]);
-    for (const status of ['To Do', 'Done']) {
-      const other = testItem('jira', 'PLAT-9', { status });
-      expect(moreActions(other, null, null)).toEqual([{ type: 'assign-ticket' }, { type: 'close-wont-do' }]);
+    expect(moreActions(testItem('jira', 'PLAT-2', { status: 'Selected for Development' }), null, null)).toEqual([
+      forward('in-progress'),
+      back('to-do'),
+      ...tail,
+    ]);
+    expect(moreActions(testItem('jira', 'PLAT-3', { status: 'Done' }), null, null)).toEqual([back('in-qa'), ...tail]);
+  });
+
+  it("offers no step on a ticket off the flow: Won't Do, Icebox, or a status Sagelight does not know", () => {
+    for (const status of ["Won't Do", 'Icebox', 'Blocked']) {
+      expect(moreActions(testItem('jira', 'PLAT-9', { status }), null, null)).toEqual(tail);
     }
+  });
+
+  it('enables the steps only when the Jira API is set up for the ticket’s own site', () => {
+    const selected = testItem('jira', 'PLAT-2', { status: 'Selected for Development' });
+    const site = new URL(selected.url).host;
+    expect(moreActions(selected, null, null, site)).toEqual([
+      forward('in-progress', true),
+      back('to-do', true),
+      ...tail,
+    ]);
+    expect(moreActions(selected, null, null, 'elsewhere.atlassian.net')).toEqual([
+      forward('in-progress'),
+      back('to-do'),
+      ...tail,
+    ]);
   });
 
   it('reads the status main translated, over the name', () => {

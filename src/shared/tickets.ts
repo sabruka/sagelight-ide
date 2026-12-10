@@ -4,13 +4,13 @@
 import type { IntakeItem } from './domain';
 import { ideStatusOf, type IdeStatus } from './statuses';
 
-const NOT_STARTED: readonly (IdeStatus | null)[] = ['to-do', 'icebox'];
+const NOT_STARTED: readonly (IdeStatus | null)[] = ['to-do', 'selected', 'icebox'];
 const FINISHED: readonly (IdeStatus | null)[] = ['done', 'wont-do'];
 
 const hasStatus = ({ metadata }: IntakeItem): boolean =>
   typeof metadata.status === 'string' && metadata.status.trim() !== '';
 
-/** Work has started: any status but To Do or Icebox and their translations (In Progress, In Review, In QA, Blocked). */
+/** Work has started: any status but Backlog, Selected for Development or Icebox and their translations (In Progress, In Review, In QA, Blocked). */
 export const ticketStarted = (item: IntakeItem): boolean => hasStatus(item) && !NOT_STARTED.includes(ideStatusOf(item));
 
 /** The work is over: Done or Won't Do, or one of their translations. */

@@ -1,6 +1,6 @@
 import { BrowserWindow, ipcMain } from 'electron';
 import { z } from 'zod';
-import type { JiraConnection, Prerequisite } from '@shared/domain';
+import type { AppSettings, JiraConnection, Prerequisite } from '@shared/domain';
 import { IPC } from '@shared/ipc';
 import type { SettingsStore } from '../domain/ports';
 import { settingsPatchSchema } from '../infra/settings/persistent-settings-store';
@@ -10,16 +10,27 @@ export interface SettingsIpcDeps {
   settings: SettingsStore;
   checkPrerequisites: () => Promise<readonly Prerequisite[]>;
   testJira: () => Promise<JiraConnection>;
+  /** e2e only (SAGELIGHT_FAKE_JIRA_API): the fake stands in for the token, so the renderer sees one saved. */
+  jiraTokenStandIn?: boolean;
 }
 
-export function registerSettingsIpc({ settings, checkPrerequisites, testJira }: SettingsIpcDeps): void {
-  ipcMain.handle(IPC.settings.get, () => settings.get());
-  ipcMain.handle(IPC.settings.update, (_event, patch: unknown) => settings.update(settingsPatchSchema.parse(patch)));
+export function registerSettingsIpc({
+  settings,
+  checkPrerequisites,
+  testJira,
+  jiraTokenStandIn = false,
+}: SettingsIpcDeps): void {
+  const shown = (current: AppSettings): AppSettings =>
+    jiraTokenStandIn ? { ...current, hasJiraToken: true } : current;
+  ipcMain.handle(IPC.settings.get, () => shown(settings.get()));
+  ipcMain.handle(IPC.settings.update, (_event, patch: unknown) =>
+    shown(settings.update(settingsPatchSchema.parse(patch))),
+  );
   ipcMain.handle(IPC.settings.setApiKey, (_event, key: unknown) =>
-    settings.setApiKey(z.string().nullable().parse(key)),
+    shown(settings.setApiKey(z.string().nullable().parse(key))),
   );
   ipcMain.handle(IPC.settings.setJiraToken, (_event, token: unknown) =>
-    settings.setJiraToken(z.string().nullable().parse(token)),
+    shown(settings.setJiraToken(z.string().nullable().parse(token))),
   );
   ipcMain.handle(IPC.settings.testJira, () => testJira());
   ipcMain.handle(IPC.settings.checkPrerequisites, () => checkPrerequisites());
