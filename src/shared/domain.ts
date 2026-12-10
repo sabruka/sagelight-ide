@@ -306,6 +306,8 @@ export interface AppSettings {
   rowControls: RowControls;
   /** Settings → Workspace: a chime when a Space's Claude finishes or waits on the owner. */
   workspaceChime: boolean;
+  /** Where Planning keeps one JSON file per project (`~` allowed). */
+  planningFolder: string;
   /** The VPet in the top bar, by its id (`flicker`); null shows none. */
   pet: string | null;
   /** The one Jira Cloud site and the account email the REST API is called as; null until set. */

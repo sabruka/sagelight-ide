@@ -201,6 +201,17 @@ describe('PersistentSettingsStore', () => {
     expect(new PersistentSettingsStore(corrupt, cipher()).get().workspaceChime).toBe(true);
   });
 
+  it('keeps Planning projects in ~/Documents/Sagelight Planning until the owner picks another folder', () => {
+    const kv = mapStore();
+    expect(new PersistentSettingsStore(kv, cipher()).get().planningFolder).toBe('~/Documents/Sagelight Planning');
+    new PersistentSettingsStore(kv, cipher()).update(settingsPatchSchema.parse({ planningFolder: ' ~/plans ' }));
+    expect(new PersistentSettingsStore(kv, cipher()).get().planningFolder).toBe('~/plans');
+    expect(() => settingsPatchSchema.parse({ planningFolder: '  ' })).toThrow();
+
+    const corrupt = mapStore({ settings: { ...DEFAULT_SETTINGS, planningFolder: 7 } });
+    expect(new PersistentSettingsStore(corrupt, cipher()).get().planningFolder).toBe('~/Documents/Sagelight Planning');
+  });
+
   it('shows Slack messages above 50% certainty until the owner says otherwise', () => {
     expect(new PersistentSettingsStore(mapStore(), cipher()).get().slackCertaintyThreshold).toBe(50);
   });
@@ -291,6 +302,7 @@ describe('PersistentSettingsStore', () => {
       pet: null,
       rowControls: { bump: true, park: true, pin: true, snooze: true },
       workspaceChime: true,
+      planningFolder: '~/Documents/Sagelight Planning',
       priorities: { before: [], after: [] },
       statusTranslations: DEFAULT_SETTINGS.statusTranslations,
     };

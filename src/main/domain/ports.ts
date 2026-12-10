@@ -23,6 +23,15 @@ import type {
   SourceId,
   SourceStatus,
 } from '../../shared/domain';
+import type {
+  EpicFacts,
+  EpicMatch,
+  PlanProject,
+  PlanProjectSummary,
+  PlanProjectView,
+  PrdFacts,
+  RfcFacts,
+} from '../../shared/planning';
 import type { PullRequest } from './pull-requests';
 import type { Ticket } from './tickets';
 
@@ -314,4 +323,36 @@ export interface ReviewRequestLog {
   /** Keeps the latest ask per PR, with that ask's message link. */
   record(requests: readonly ReviewRequest[]): void;
   latest(): ReadonlyMap<string, Omit<ReviewRequest, 'url'>>;
+}
+
+// ---------- Planning ----------
+
+/** Planning projects, one JSON file each in the planning folder. */
+export interface PlanningStore {
+  /** The folder, `~` expanded. */
+  folder(): string;
+  /** Every readable project file, by title. A file that is not a project is skipped. */
+  list(): PlanProjectSummary[];
+  load(id: string): PlanProjectView | null;
+  /**
+   * Saves under `<EPIC>_<snake_case_title>.json` (numbered when another project holds that name), removing the old file
+   * when the name changed. Returns the file name.
+   */
+  save(project: PlanProject): string;
+  /** False when there was no such project. */
+  remove(id: string): boolean;
+}
+
+/** Where Planning reads a project's documents and epic, and writes a new epic. Each rejects with the source's error. */
+export interface PlanningSources {
+  /** The PRD (a Google Doc), read by Claude through the owner's Google Drive connector. */
+  readPrd(url: string, signal: AbortSignal): Promise<PrdFacts>;
+  /** The RFC (a Confluence page), read through the Atlassian REST API. */
+  readRfc(url: string, signal: AbortSignal): Promise<RfcFacts>;
+  /** The epic and its child tickets: the Jira API, Claude when the API is not available. */
+  readEpic(key: string, signal: AbortSignal): Promise<EpicFacts>;
+  /** Epics whose text matches, best first. */
+  searchEpics(text: string, signal: AbortSignal): Promise<EpicMatch[]>;
+  /** Creates an epic in the Jira project. */
+  createEpic(input: { summary: string; projectKey: string }, signal: AbortSignal): Promise<EpicMatch>;
 }
