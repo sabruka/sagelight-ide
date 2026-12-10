@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -51,6 +51,32 @@ describe('JsonProjectStore', () => {
         .map((p) => p.id)
         .sort(),
     ).toEqual(['p1', 'p2']);
+  });
+
+  it('keeps a project whose file was renamed in a different case', () => {
+    const store = new JsonProjectStore(() => folder);
+    const project = newProject({ id: 'p1', title: 'Checkout', epicKey: 'PLAT-1', links, now: AT });
+    expect(store.save(project)).toBe('PLAT-1_checkout.json');
+    renameSync(join(folder, 'PLAT-1_checkout.json'), join(folder, 'plat-1_checkout.json'));
+
+    const renamed = applyEdit(project, { type: 'rename-node', nodeId: 'pitch', label: 'Pitch' }, AT);
+    expect(store.save(renamed)).toBe('PLAT-1_checkout.json');
+
+    expect(readdirSync(folder)).toEqual(['PLAT-1_checkout.json']);
+    expect(store.load('p1')?.project.nodes[0]?.label).toBe('Pitch');
+  });
+
+  it('never overwrites a .json file at the name it wants, even one that does not parse', () => {
+    const store = new JsonProjectStore(() => folder);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'checkout.json'), '{half written');
+    writeFileSync(join(folder, 'Checkout_2.json'), '');
+
+    expect(store.save(newProject({ id: 'p1', title: 'Checkout', epicKey: null, links, now: AT }))).toBe(
+      'checkout_3.json',
+    );
+    expect(readFileSync(join(folder, 'checkout.json'), 'utf8')).toBe('{half written');
+    expect(readFileSync(join(folder, 'Checkout_2.json'), 'utf8')).toBe('');
   });
 
   it('skips files that are not projects, and refuses to load a broken one', () => {

@@ -57,11 +57,17 @@ export class JsonProjectStore implements PlanningStore {
     }
     const folder = this.folder();
     mkdirSync(folder, { recursive: true });
-    const files = this.files();
-    const current = files.find((file) => idOf(file.raw) === project.id)?.fileName ?? null;
-    const taken = new Set(files.filter((f) => f.fileName !== current).map((f) => f.fileName.toLowerCase()));
+    let current = this.find(project.id)?.fileName ?? null;
+    // Every .json name, parseable or not, so nothing is ever overwritten; names differing only in case are the same
+    // file on macOS.
+    const taken = new Set(this.names().filter((name) => name !== current).map((name) => name.toLowerCase()));
     const fileName = freeFileName(projectFileName(project.title, project.epicKey), taken);
     const target = join(folder, fileName);
+    if (current && current !== fileName && current.toLowerCase() === fileName.toLowerCase()) {
+      // Renamed in another case (in Finder, say): move it into place, so it is replaced, never deleted.
+      renameSync(join(folder, current), target);
+      current = fileName;
+    }
     const temp = join(folder, `.${fileName}.${process.pid}.tmp`);
     writeFileSync(temp, `${JSON.stringify(project, null, 2)}\n`, 'utf8');
     renameSync(temp, target);
@@ -80,16 +86,21 @@ export class JsonProjectStore implements PlanningStore {
     return this.files().find((file) => idOf(file.raw) === id) ?? null;
   }
 
-  /** Every `.json` file in the folder that parses as JSON; none when the folder is missing. */
-  private files(): Found[] {
-    const folder = this.folder();
-    let names: string[];
+  /** Every `.json` file name in the folder, in name order; none when the folder is missing. */
+  private names(): string[] {
     try {
-      names = readdirSync(folder).filter((name) => name.endsWith('.json') && !name.startsWith('.'));
+      return readdirSync(this.folder())
+        .filter((name) => name.endsWith('.json') && !name.startsWith('.'))
+        .sort();
     } catch {
       return [];
     }
-    return names.flatMap((fileName) => {
+  }
+
+  /** Every `.json` file in the folder that parses as JSON, in name order. */
+  private files(): Found[] {
+    const folder = this.folder();
+    return this.names().flatMap((fileName) => {
       try {
         return [{ fileName, raw: JSON.parse(readFileSync(join(folder, fileName), 'utf8')) as unknown }];
       } catch {
