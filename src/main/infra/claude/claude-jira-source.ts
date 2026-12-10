@@ -41,6 +41,7 @@ const issueSchema = z.object({
 /**
  * A ticket the owner added by hand, re-read on every refresh: whoever holds it now and whatever its status. Not "ready
  * to pick up" (that means unassigned in the open sprint's first column, which nobody checked), so no `assignment`.
+ * `assignedTo` is null both when the owner holds it and when nobody does; `unassigned` tells them apart.
  */
 const addedIssueSchema = issueSchema.omit({ assignment: true }).extend({
   assignedTo: z
@@ -50,6 +51,7 @@ const addedIssueSchema = issueSchema.omit({ assignment: true }).extend({
     .describe(
       "The assignee's display name when someone other than the owner (atlassianUserInfo) holds the issue; null when the owner holds it or it is unassigned",
     ),
+  unassigned: z.boolean().describe('True when the issue has no assignee'),
 });
 
 /** The query whose result decides sprint membership: an issue's own sprint field also lists closed sprints. */
@@ -99,7 +101,7 @@ const addedStep = (added: readonly string[], worked: readonly string[]) => {
   const jql = revisitJql(added, worked);
   return jql === null
     ? 'The owner added no tickets by hand and worked on none: give "addedIssues" as an empty list.'
-    : `Then fetch the tickets the owner added to Intake by hand, whoever holds them and whatever their status, Icebox and done ones included, and the unresolved ones they worked on, whoever holds them now: \`${jql}\`. List each in "addedIssues", with "assignedTo" naming the assignee when it is someone other than the owner. Leave out a key Jira cannot find.`;
+    : `Then fetch the tickets the owner added to Intake by hand, whoever holds them and whatever their status, Icebox and done ones included, and the unresolved ones they worked on, whoever holds them now: \`${jql}\`. List each in "addedIssues", with "assignedTo" naming the assignee when it is someone other than the owner, and "unassigned" true when nobody holds it. Leave out a key Jira cannot find.`;
 };
 
 /** The scout's two groups, the same in the full and the slim prompt. */
@@ -140,7 +142,6 @@ For each issue give its key, siteUrl, assignment and summary only: the key exact
 
 /** One ticket read again on its own: what a full run learns of it across its several searches. */
 const oneSchema = addedIssueSchema.extend({
-  unassigned: z.boolean().describe('True when nobody holds the issue'),
   inOpenSprint: z.boolean().describe('True when the JQL `key = <key> AND sprint in openSprints()` returns it'),
   flagged: z.boolean().describe("True when the issue's Flagged field is set"),
   merged: z.boolean().describe("True when the issue's Development field shows its pull requests merged (state MERGED)"),
@@ -187,7 +188,12 @@ function oneItem(output: OneIssue, context: Pick<FoundTicket, 'ready' | 'summary
   };
   const heldByOwner = assignedTo === null && !unassigned;
   const inSprint = inOpenSprint && (heldByOwner || issue.assignment === 'unassigned');
-  return jiraItem(issue, inSprint ? issue.sprint || OPEN_SPRINT : null, { flagged, merged, assignedTo });
+  return jiraItem(issue, inSprint ? issue.sprint || OPEN_SPRINT : null, {
+    flagged,
+    merged,
+    assignedTo,
+    noAssignee: unassigned,
+  });
 }
 
 /** At most READY_LIMIT tickets still ready to pick up, the first ones; every other ticket. */
@@ -205,7 +211,10 @@ function sprintOf(issue: JiraIssue, sprintKeys: ReadonlySet<string>): string | n
   return inSprint ? issue.sprint || OPEN_SPRINT : null;
 }
 
-/** A Jira issue as an Intake item. The intake assistant builds its added tickets with it too. */
+/**
+ * A Jira issue as an Intake item. The intake assistant builds its added tickets with it too. `noAssignee` says Jira
+ * reports no assignee; a ready ticket has none, so it defaults to whether the issue is ready to pick up.
+ */
 export function jiraItem(
   issue: JiraIssue,
   sprint: string | null,
@@ -213,7 +222,8 @@ export function jiraItem(
     flagged = false,
     assignedTo = null,
     merged = false,
-  }: { flagged?: boolean; assignedTo?: string | null; merged?: boolean } = {},
+    noAssignee = issue.assignment === 'unassigned',
+  }: { flagged?: boolean; assignedTo?: string | null; merged?: boolean; noAssignee?: boolean } = {},
 ): IntakeItem {
   const metadata: JiraMetadata = {
     key: issue.key,
@@ -226,6 +236,7 @@ export function jiraItem(
     due: issue.due,
     assignment: issue.assignment,
     assignedTo,
+    noAssignee,
   };
   const updatedAt = new Date(issue.updated).toISOString() as IsoDate;
   return {
@@ -317,12 +328,13 @@ export class ClaudeJiraSource implements ItemSource {
         (issue) =>
           added.has(issue.key) || (worked.has(issue.key) && !settled(issue.status, issue.statusCategory, translations)),
       )
-      .map(({ assignedTo, ...fields }: AddedIssue) => {
+      .map(({ assignedTo, unassigned, ...fields }: AddedIssue) => {
         const issue: JiraIssue = { ...fields, assignment: 'assigned' };
         return jiraItem(issue, sprintOf(issue, sprintKeys), {
           flagged: flaggedKeys.has(issue.key),
           merged: mergedKeys.has(issue.key),
           assignedTo,
+          noAssignee: unassigned,
         });
       });
     return [...new Map([...items, ...revisited].map((item) => [item.id, item])).values()];

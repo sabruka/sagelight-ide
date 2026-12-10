@@ -162,6 +162,26 @@ describe('who else holds it', () => {
   });
 });
 
+describe('nobody holds a ticket you worked on', () => {
+  const assignee = (metadata: Record<string, string | boolean | null>, workedOn: boolean) =>
+    metadataHighlights(metadata, now, { workedOn }).filter((highlight) => highlight.key === 'assignee');
+  const nobodys = { key: 'PLAT-1', status: 'In Progress', assignment: 'assigned', noAssignee: true };
+
+  it('puts a blue Assigned to: Unassigned on it while it is unfinished', () => {
+    expect(assignee(nobodys, true)).toEqual([{ key: 'assignee', text: 'Assigned to: Unassigned', tone: 'info' }]);
+    expect(assignee({ key: 'PLAT-2', status: 'In Progress', assignment: 'unassigned' }, true)).toEqual([
+      { key: 'assignee', text: 'Assigned to: Unassigned', tone: 'info' },
+    ]);
+  });
+
+  it('says nothing when you never worked on it, it is finished, or someone holds it', () => {
+    expect(assignee(nobodys, false)).toEqual([]);
+    expect(assignee({ key: 'PLAT-2', status: 'To Do', assignment: 'unassigned' }, false)).toEqual([]);
+    expect(assignee({ ...nobodys, status: 'Done' }, true)).toEqual([]);
+    expect(assignee({ ...nobodys, noAssignee: false }, true)).toEqual([]);
+  });
+});
+
 describe('isReadyToPickUp', () => {
   it('is true only for unassigned items', () => {
     expect(isReadyToPickUp({ assignment: 'unassigned' })).toBe(true);

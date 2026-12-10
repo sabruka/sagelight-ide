@@ -66,6 +66,11 @@ export type JiraMetadata = {
    * nobody does. Absent on tickets stored before Sagelight kept it.
    */
   assignedTo?: string | null;
+  /**
+   * Jira reports no assignee: nobody holds the ticket, ready to pick up or not. Absent on tickets stored before
+   * Sagelight kept it.
+   */
+  noAssignee: boolean;
 };
 
 export type SlackMetadata = {

@@ -317,6 +317,13 @@ describe('workingOn', () => {
     expect(workingOn(testEntry('jira', 'PLAT-1', { metadata: { status: 'In Progress' } }), {})).toBe(true);
   });
 
+  it('leaves dark a started ticket nobody holds when no session is open on it', () => {
+    const nobodys = testEntry('jira', 'PLAT-8', {
+      metadata: { status: 'In Progress', assignment: 'assigned', noAssignee: true },
+    });
+    expect(workingOn(nobodys, {})).toBe(false);
+  });
+
   it('leaves dark a started ticket someone else holds, even with a Claude session open on it', () => {
     const bens = testEntry('jira', 'PLAT-9', {
       metadata: { status: 'In QA', assignment: 'assigned', assignedTo: 'Ben' },
@@ -339,7 +346,7 @@ describe('workingOn', () => {
 });
 
 describe('steppedAway', () => {
-  const worked = (metadata: Record<string, string>, workedOn = true): IntakeEntry => ({
+  const worked = (metadata: Record<string, string | boolean>, workedOn = true): IntakeEntry => ({
     ...testEntry('jira', 'PLAT-7', { metadata }),
     ...(workedOn ? { workedOn } : {}),
   });
@@ -354,6 +361,13 @@ describe('steppedAway', () => {
     expect(steppedAway(worked({ status: 'Done', assignment: 'assigned', assignedTo: 'Ben' }), {})).toBe(false);
     expect(steppedAway(worked({ status: 'In Progress', assignment: 'assigned' }), {})).toBe(false);
     expect(steppedAway(worked({ status: 'Backlog', assignment: 'assigned' }), {})).toBe(false);
+  });
+
+  it('lights yellow a worked, unfinished ticket Jira says nobody holds; dark once finished or never worked', () => {
+    const nobodys = { status: 'In Progress', assignment: 'assigned', noAssignee: true };
+    expect(steppedAway(worked(nobodys), {})).toBe(true);
+    expect(steppedAway(worked({ ...nobodys, status: 'Done' }), {})).toBe(false);
+    expect(steppedAway(worked(nobodys, false), {})).toBe(false);
   });
 
   it('stays yellow while a Claude session is open on a ticket someone else holds', () => {

@@ -5,6 +5,7 @@ import { approvers, type IntakeItem, type MetadataValue } from '@shared/domain';
 import { calendarDaysBetween, formatDay, parseDate } from '../../ui/time';
 import type { Tone } from '../../ui/tone';
 import { IDE_STATUSES, type IdeStatus } from '@shared/statuses';
+import { heldByNobody, ticketFinished } from '@shared/tickets';
 
 type Metadata = IntakeItem['metadata'];
 
@@ -127,8 +128,15 @@ const STATUS_TONE: Record<StatusCategory, Pick<Highlight, 'tone' | 'badge'>> = {
   done: { tone: 'bad' },
 };
 
-/** The handful of facts a row shows inline, in display order. */
-export function metadataHighlights(metadata: Metadata, now: Date): Highlight[] {
+/**
+ * The handful of facts a row shows inline, in display order. `workedOn`: the owner worked on the ticket, so one nobody
+ * holds now says so, until it is finished.
+ */
+export function metadataHighlights(
+  metadata: Metadata,
+  now: Date,
+  { workedOn = false }: { workedOn?: boolean } = {},
+): Highlight[] {
   const highlights: Highlight[] = [];
   const status = text(metadata.status);
   // Jira metadata always carries `assignment`; nothing else does.
@@ -143,6 +151,9 @@ export function metadataHighlights(metadata: Metadata, now: Date): Highlight[] {
   }
   const assignedTo = isTicket ? text(metadata.assignedTo) : null;
   if (assignedTo) highlights.push({ key: 'assignee', text: `Assigned to: ${assignedTo}`, tone: 'info' });
+  else if (isTicket && workedOn && heldByNobody({ metadata }) && !ticketFinished({ metadata })) {
+    highlights.push({ key: 'assignee', text: 'Assigned to: Unassigned', tone: 'info' });
+  }
   // PR metadata always carries `approvals`; nothing else does.
   const isPr = typeof metadata.approvals === 'number';
   const author = isPr && metadata.role !== 'author' ? text(metadata.author) : null;

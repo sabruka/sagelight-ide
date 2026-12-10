@@ -58,7 +58,7 @@ const isIdeStatus = (value: unknown): value is IdeStatus => (IDE_STATUSES as rea
  * A ticket's status as Sagelight reads it: the `ideStatus` main joined onto it with the owner's translations, else its
  * status read with the default ones. Null for a status Sagelight has no meaning for, or none.
  */
-export function ideStatusOf(item: IntakeItem): IdeStatus | null {
+export function ideStatusOf(item: Pick<IntakeItem, 'metadata'>): IdeStatus | null {
   const { ideStatus, status } = item.metadata;
   if (isIdeStatus(ideStatus)) return ideStatus;
   if (ideStatus === null) return null;

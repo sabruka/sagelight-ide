@@ -51,6 +51,15 @@ describe('apiItem', () => {
     expect(meta(apiItem(base, row)).assignedTo).toBeNull();
   });
 
+  it('noAssignee exactly when Jira reports no assignee, ready or not', () => {
+    const nobody = meta(apiItem(base, row));
+    expect(nobody.noAssignee).toBe(true);
+    expect(nobody.assignment).toBe('assigned');
+    expect(meta(apiItem(base, { ready: true, summary: null })).noAssignee).toBe(true);
+    expect(meta(apiItem({ ...base, ...owner }, row)).noAssignee).toBe(false);
+    expect(meta(apiItem({ ...base, ...other }, row)).noAssignee).toBe(false);
+  });
+
   it("keeps the row's summary; the excerpt only when the row has none, '' when neither", () => {
     expect(apiItem(base, { ready: false, summary: 'Claude wrote this' }).summary).toBe('Claude wrote this');
     expect(apiItem(base, row).summary).toBe('From the description');
