@@ -94,20 +94,38 @@ function fakeSources(over: {
 let tick = 0;
 type MemoryStore = ReturnType<typeof memoryStore>;
 
+/** A clock that advances a minute each time it is read, unless a test sets `at` (minutes past 9:00) itself. */
 function service<S extends PlanningStore = MemoryStore>(
   sources: FakeSources,
   store: S = memoryStore() as PlanningStore as S,
+  clock: { at: number | null } = { at: null },
 ) {
   tick = 0;
   let id = 0;
   return {
     store,
+    clock,
     planning: new PlanningService({
       store,
       sources,
-      clock: { now: () => new Date(Date.UTC(2026, 11, 10, 9, tick++)) },
+      clock: { now: () => new Date(Date.UTC(2026, 11, 10, 9, clock.at ?? tick++)) },
       newId: () => `id-${++id}`,
     }),
+  };
+}
+
+const count = (sources: FakeSources, what: string): number => sources.calls.filter((c) => c.startsWith(what)).length;
+
+/** A read that waits until the test lets it go; once let go, later reads answer straight away. */
+function held<T>(): { read: () => Promise<T>; release: (value: T) => void } {
+  const waiting: ((value: T) => void)[] = [];
+  let answer: { value: T } | null = null;
+  return {
+    read: () => (answer ? Promise.resolve(answer.value) : new Promise<T>((resolve) => waiting.push(resolve))),
+    release: (value) => {
+      answer = { value };
+      waiting.splice(0).forEach((resolve) => resolve(value));
+    },
   };
 }
 
@@ -285,21 +303,96 @@ describe('PlanningService projects', () => {
     expect(sources.calls.sort()).toEqual([`epic GG-1`, `prd ${DOC}`, `rfc ${PAGE}`].sort());
   });
 
-  it('a free refresh (the timer) skips the PRD once read, keeping its last read; it still reads an unread PRD', async () => {
-    const sources = fakeSources({ prd: () => prdFacts({ status: 'Approved' }) });
-    const { planning } = service(sources);
+  it('a free refresh reads the PRD only when unread or last read 30 minutes ago; a full one always reads it', async () => {
+    const sources = fakeSources({ prd: () => prdFacts({ status: 'Approved' }), epic: () => epicFacts() });
+    const { planning, clock } = service(sources, memoryStore(), { at: 0 });
     planning.create({ title: 'Checkout', epicKey: 'GG-1', links: { prd: DOC, rfc: null, design: [] } });
 
     await planning.refresh('id-1', 'free');
-    expect(sources.calls.filter((c) => c.startsWith('prd'))).toHaveLength(1);
+    expect(count(sources, 'prd')).toBe(1);
 
+    clock.at = 29;
     const view = await planning.refresh('id-1', 'free');
-    expect(sources.calls.filter((c) => c.startsWith('prd'))).toHaveLength(1);
-    expect(sources.calls.filter((c) => c.startsWith('epic'))).toHaveLength(2);
+    expect(count(sources, 'prd')).toBe(1);
+    expect(count(sources, 'epic')).toBe(2);
     expect(view.project.status['prd']?.state).toBe('completed');
 
-    await planning.refresh('id-1');
-    expect(sources.calls.filter((c) => c.startsWith('prd'))).toHaveLength(2);
+    clock.at = 31;
+    await planning.refresh('id-1', 'free');
+    expect(count(sources, 'prd')).toBe(2);
+
+    await planning.refresh('id-1', 'all');
+    expect(count(sources, 'prd')).toBe(3);
+  });
+
+  it('opening and accepting three suggestions read the PRD at most once', async () => {
+    const sources = fakeSources({
+      prd: () => prdFacts({ rfcLinks: [PAGE], designLinks: [FIGMA, `${FIGMA}2`] }),
+      rfc: () => ({ title: 'RFC', status: 'Draft', links: [] }),
+      epic: () => epicFacts(),
+    });
+    const { planning, clock } = service(sources, memoryStore(), { at: 0 });
+    planning.create({ title: 'Checkout', epicKey: 'GG-1', links: { prd: DOC, rfc: null, design: [] } });
+
+    // As the board does it: open, then each accept is an edit and a refresh, none awaited.
+    const runs = [planning.refresh('id-1', 'free')];
+    const accepts = [
+      { prd: DOC, rfc: PAGE, design: [] },
+      { prd: DOC, rfc: PAGE, design: [FIGMA] },
+      { prd: DOC, rfc: PAGE, design: [FIGMA, `${FIGMA}2`] },
+    ];
+    for (const links of accepts) {
+      clock.at = (clock.at ?? 0) + 1;
+      planning.edit('id-1', { type: 'set-links', links });
+      runs.push(planning.refresh('id-1', 'free'));
+    }
+    await Promise.all(runs);
+    // And once more, after the dust settles: opening the tab again.
+    clock.at = 10;
+    await planning.refresh('id-1', 'free');
+
+    expect(count(sources, 'prd')).toBe(1);
+    expect(planning.open('id-1').project.reads.rfc.status).toBe('ok');
+  });
+
+  it('a project created from a lookup keeps what the lookup read: opening it reads neither again', async () => {
+    const sources = fakeSources({ prd: () => prdFacts({ epicKey: 'GG-1' }), epic: () => epicFacts() });
+    const { planning } = service(sources);
+    await planning.discover(DOC, '');
+    expect(sources.calls).toEqual([`prd ${DOC}`, 'epic GG-1']);
+
+    const created = planning.create({ title: 'Checkout', epicKey: 'GG-1', links: { prd: DOC, rfc: null, design: [] } });
+    expect(created.project.reads.prd).toMatchObject({ status: 'ok', value: { status: 'Draft' } });
+    expect(created.project.reads.epic).toMatchObject({ status: 'ok', value: { key: 'GG-1' } });
+    expect(created.project.status['prd']?.state).toBe('in-progress');
+    expect(created.project.status['dev']?.state).toBe('in-progress');
+
+    await planning.refresh('id-1', 'free');
+    expect(sources.calls).toEqual([`prd ${DOC}`, 'epic GG-1']);
+  });
+
+  it('a project created from a lookup still reads an epic attached before its first refresh', async () => {
+    const sources = fakeSources({ prd: () => prdFacts({ epicKey: 'GG-1' }), epic: (key) => epicFacts({ key }) });
+    const { planning } = service(sources);
+    await planning.discover(DOC, '');
+    planning.create({ title: 'Checkout', epicKey: 'GG-1', links: { prd: DOC, rfc: null, design: [] } });
+    planning.edit('id-1', { type: 'set-epic', epicKey: 'GG-7' });
+
+    const view = await planning.refresh('id-1', 'free');
+    expect(view.project.reads.epic).toMatchObject({ status: 'ok', value: { key: 'GG-7' } });
+  });
+
+  it('a lookup of another PRD or epic seeds nothing', async () => {
+    const sources = fakeSources({ prd: () => prdFacts({ epicKey: 'GG-1' }), epic: () => epicFacts() });
+    const { planning } = service(sources);
+    await planning.discover(DOC, '');
+
+    const created = planning.create({
+      title: 'Checkout',
+      epicKey: 'GG-2',
+      links: { prd: `${DOC}x`, rfc: null, design: [] },
+    });
+    expect(created.project.reads).toMatchObject({ prd: { status: 'unread' }, epic: { status: 'unread' } });
   });
 
   it('a full refresh asked for during a free one runs after it, so ↻ still reads the PRD', async () => {
@@ -377,6 +470,45 @@ describe('PlanningService projects', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it('a refresh asked for while one runs, after the links changed, runs once more and returns that run', async () => {
+    const prd = held<PrdFacts>();
+    const sources = fakeSources({ rfc: () => ({ title: 'RFC', status: 'Approved', links: [] }) });
+    sources.readPrd = () => prd.read();
+    const { planning } = service(sources);
+    planning.create({ title: 'Checkout', epicKey: null, links: { prd: DOC, rfc: null, design: [] } });
+
+    const first = planning.refresh('id-1', 'free');
+    expect(planning.refresh('id-1', 'free')).toBe(first);
+    planning.edit('id-1', { type: 'set-links', links: { prd: DOC, rfc: PAGE, design: [] } });
+    const second = planning.refresh('id-1', 'free');
+    expect(second).not.toBe(first);
+    expect(planning.refresh('id-1', 'free')).toBe(second);
+    expect(planning.refresh('id-1', 'all')).toBe(second);
+    prd.release(prdFacts({ status: 'Approved' }));
+
+    expect((await first).project.reads.rfc.status).toBe('unread');
+    const view = await second;
+    expect(view.project.reads.rfc.status).toBe('ok');
+    expect(view.project.status['rfc']?.state).toBe('completed');
+    expect(count(sources, 'rfc')).toBe(1);
+  });
+
+  it('a refresh asked for while one runs, after the epic changed, reads the new epic', async () => {
+    const prd = held<PrdFacts>();
+    const sources = fakeSources({ epic: (key) => epicFacts({ key }) });
+    sources.readPrd = () => prd.read();
+    const { planning } = service(sources);
+    planning.create({ title: 'Checkout', epicKey: null, links: { prd: DOC, rfc: null, design: [] } });
+
+    const first = planning.refresh('id-1', 'free');
+    planning.edit('id-1', { type: 'set-epic', epicKey: 'GG-7' });
+    const second = planning.refresh('id-1', 'free');
+    prd.release(prdFacts());
+
+    await first;
+    expect((await second).project.reads.epic).toMatchObject({ status: 'ok', value: { key: 'GG-7' } });
   });
 
   it('creates an epic through the sources', async () => {

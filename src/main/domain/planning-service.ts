@@ -8,6 +8,7 @@ import {
   type PlanDiscovery,
   type PlanEdit,
   type PlanLinks,
+  type PlanProject,
   type PlanProjectSummary,
   type PlanProjectView,
   type PlanRefresh,
@@ -33,17 +34,57 @@ export interface PlanningServiceDeps {
 
 /** A PRD read is a Claude run that opens a Google Doc; an epic read may be one too. */
 const READ_TIMEOUT_MS = 180_000;
+/** A free refresh reads the PRD again only once its last good read is this old. */
+const PRD_FRESH_MS = 30 * 60_000;
+/** Lookup reads kept for the project created next. */
+const DISCOVERED = 10;
 const JIRA_PROJECT = /^[A-Z][A-Z0-9_]*$/;
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 const projectOfKey = (key: string): string => key.slice(0, key.lastIndexOf('-'));
+
+/** What a refresh reads from: a refresh asked for after these changed must read again. */
+interface ReadFrom {
+  links: PlanLinks;
+  epicKey: string | null;
+}
+
+const sameReadFrom = (a: ReadFrom, b: ReadFrom): boolean =>
+  a.epicKey === b.epicKey &&
+  a.links.prd === b.links.prd &&
+  a.links.rfc === b.links.rfc &&
+  a.links.design.length === b.links.design.length &&
+  a.links.design.every((url, i) => url === b.links.design[i]);
+
+interface Running {
+  kind: PlanRefresh;
+  from: ReadFrom;
+  run: Promise<PlanProjectView>;
+  /** The one refresh queued behind it, when the links or epic changed while it ran. */
+  next: { kind: PlanRefresh; run: Promise<PlanProjectView> } | null;
+}
+
+/** Keeps the newest `max` entries. */
+function remember<T>(map: Map<string, T>, key: string, value: T, max: number): void {
+  map.delete(key);
+  map.set(key, value);
+  for (const old of map.keys()) {
+    if (map.size <= max) break;
+    map.delete(old);
+  }
+}
 
 /**
  * Planning projects: starting one from a link, reading its sources, and every change the owner makes. Each project is
  * a file in the store; every change works its node states out again before it is saved.
  */
 export class PlanningService {
-  private readonly refreshing = new Map<string, { kind: PlanRefresh; run: Promise<PlanProjectView> }>();
+  private readonly refreshing = new Map<string, Running>();
+  /** What lookups read, by PRD link and epic key, so a project created from one starts with it. */
+  private readonly discoveredPrd = new Map<string, Read<PrdFacts>>();
+  private readonly discoveredEpic = new Map<string, Read<EpicFacts>>();
+  /** Projects just created with lookup reads: their first free refresh does not read those again. */
+  private readonly seeded = new Map<string, { prd: boolean; epic: boolean }>();
 
   constructor(private readonly deps: PlanningServiceDeps) {}
 
@@ -68,14 +109,17 @@ export class PlanningService {
   create(input: PlanCreateInput): PlanProjectView {
     const title = input.title.trim().replace(/\s+/g, ' ');
     if (title === '') throw new PlanningError('Give the project a title.');
-    const project = newProject({
-      id: this.deps.newId(),
-      title,
-      epicKey: input.epicKey,
-      links: input.links,
-      now: this.now(),
-    });
-    return { project, fileName: this.deps.store.save(project) };
+    const now = this.now();
+    const fresh = newProject({ id: this.deps.newId(), title, epicKey: input.epicKey, links: input.links, now });
+    // What the lookup already read is not read again.
+    const { prd } = input.links;
+    const prdRead = prd ? [...this.discoveredPrd].find(([url]) => sameLink(url, prd))?.[1] : undefined;
+    const epicRead = input.epicKey ? this.discoveredEpic.get(input.epicKey) : undefined;
+    const reads = { ...fresh.reads, ...(prdRead && { prd: prdRead }), ...(epicRead && { epic: epicRead }) };
+    const project = prdRead || epicRead ? applyDetection({ ...fresh, reads }, now) : fresh;
+    const fileName = this.deps.store.save(project);
+    if (prdRead || epicRead) this.seeded.set(project.id, { prd: !!prdRead, epic: !!epicRead });
+    return { project, fileName };
   }
 
   remove(id: string): void {
@@ -88,32 +132,77 @@ export class PlanningService {
   }
 
   /**
-   * Reads every linked source again, then works the states out. One at a time per project. `free` (the timer) skips the
-   * PRD, a Claude run, once it has been read: opening the project and ↻ read it.
+   * Reads the linked sources again, then works the states out. `all` (↻) reads every source. `free` (opening, the
+   * timer, a new link or epic) reads the PRD, a Claude run, only when it is unread or its last good read is 30 minutes
+   * old; right after a project is created it skips what the lookup read. One at a time per project: a refresh asked
+   * for while one runs gets that run, unless the links or epic changed since it started (or ↻ asks during a free one);
+   * then one more runs after it, and every such ask gets that later run.
    */
   refresh(id: string, kind: PlanRefresh = 'all'): Promise<PlanProjectView> {
     const running = this.refreshing.get(id);
-    if (running && (running.kind === 'all' || kind === 'free')) return running.run;
-    const start = running
-      ? running.run.catch(() => undefined).then(() => this.readAll(id, kind))
-      : this.readAll(id, kind);
-    const run = start.finally(() => {
-      if (this.refreshing.get(id)?.run === run) this.refreshing.delete(id);
-    });
-    this.refreshing.set(id, { kind, run });
+    if (!running) return this.begin(id, kind);
+    if (running.next) {
+      if (kind === 'all') running.next.kind = 'all';
+      return running.next.run;
+    }
+    const upgrade = kind === 'all' && running.kind === 'free';
+    if (!upgrade && !this.changedSince(id, running.from)) return running.run;
+    const queued = { kind };
+    const run = running.run
+      .catch(() => undefined)
+      .then(() => this.begin(id, queued.kind))
+      .finally(() => {
+        // `begin` replaced the entry unless it failed to start.
+        if (this.refreshing.get(id) === running) this.refreshing.delete(id);
+      });
+    running.next = Object.assign(queued, { run });
     return run;
   }
 
-  private async readAll(id: string, kind: PlanRefresh): Promise<PlanProjectView> {
-    const { project } = this.open(id);
-    const { links, epicKey } = project;
+  private changedSince(id: string, from: ReadFrom): boolean {
+    try {
+      const view = this.deps.store.load(id);
+      return view !== null && !sameReadFrom(view.project, from);
+    } catch {
+      return false; // The running refresh fails on the same file and says why.
+    }
+  }
+
+  private begin(id: string, kind: PlanRefresh): Promise<PlanProjectView> {
+    let project: PlanProject;
+    try {
+      project = this.open(id).project;
+    } catch (error) {
+      return Promise.reject(error);
+    }
+    const from = { links: project.links, epicKey: project.epicKey };
+    const running: Running = { kind, from, run: this.readAll(id, project, kind), next: null };
+    running.run = running.run.finally(() => {
+      // A queued refresh takes the entry over when it starts.
+      if (this.refreshing.get(id) === running && !running.next) this.refreshing.delete(id);
+    });
+    this.refreshing.set(id, running);
+    return running.run;
+  }
+
+  private async readAll(id: string, project: PlanProject, kind: PlanRefresh): Promise<PlanProjectView> {
+    const { links, epicKey, reads: last } = project;
     const signal = AbortSignal.timeout(READ_TIMEOUT_MS);
     const { sources } = this.deps;
-    const readPrd = links.prd !== null && (kind === 'all' || project.reads.prd.status === 'unread');
+    const seeded = this.seeded.get(id);
+    this.seeded.delete(id);
+    const free = kind === 'free';
+    const prdStale =
+      last.prd.status !== 'ok' || this.deps.clock.now().getTime() - Date.parse(last.prd.at) >= PRD_FRESH_MS;
+    // A seed counts only while it is still the read: a new link or epic leaves the read unread.
+    const keepPrd = free && !!seeded?.prd && last.prd.status === 'ok';
+    const keepEpic = free && !!seeded?.epic && last.epic.status === 'ok';
+    const readPrd = !!links.prd && !keepPrd && (!free || prdStale);
+    const readEpic = !!epicKey && !keepEpic;
     const [prd, rfc, epic] = await Promise.all([
       readPrd && links.prd ? this.settle(sources.readPrd(links.prd, signal), cleanPrd) : null,
       links.rfc ? this.settle(sources.readRfc(links.rfc, signal), cleanRfc) : null,
-      epicKey ? this.settle(sources.readEpic(epicKey, signal), cleanEpic) : null,
+      readEpic && epicKey ? this.settle(sources.readEpic(epicKey, signal), cleanEpic) : null,
     ]);
     // The owner may have changed a link or the epic while the reads ran: a read for the old one is dropped.
     const latest = this.open(id).project;
@@ -173,7 +262,10 @@ export class PlanningService {
     };
     const readEpicFrom = async (key: string, from: 'link' | 'prd') => {
       try {
-        takeEpic(await sources.readEpic(key, signal), from);
+        const facts = await sources.readEpic(key, signal);
+        const read: Read<EpicFacts> = { status: 'ok', at: this.now(), value: cleanEpic(facts) };
+        remember(this.discoveredEpic, facts.key, read, DISCOVERED);
+        takeEpic(facts, from);
       } catch (error) {
         if (from === 'link') throw error;
         notes.push(`The PRD links ${key}, but it couldn't be read: ${messageOf(error)}`);
@@ -184,6 +276,7 @@ export class PlanningService {
     const readPrd = async (url: string): Promise<PrdFacts | null> => {
       try {
         const prd = await sources.readPrd(url, signal);
+        remember(this.discoveredPrd, url, { status: 'ok', at: this.now(), value: cleanPrd(prd) }, DISCOVERED);
         name ||= prd.title ?? '';
         jiraProject = prd.jiraProject;
         for (const rfc of prd.rfcLinks) suggest('prd', 'rfc', rfc);

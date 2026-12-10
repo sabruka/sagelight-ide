@@ -257,7 +257,10 @@ export interface PlanProjectSummary {
   fileName: string;
 }
 
-/** `all` reads every source; `free` (the 5-minute timer) skips the PRD, a Claude run, once it has been read. */
+/**
+ * `all` (↻) reads every source. `free` (opening, the 5-minute timer, a new link or epic) reads the PRD, a Claude run,
+ * only when it is unread or its last good read is 30 minutes old.
+ */
 export type PlanRefresh = 'all' | 'free';
 
 export interface PlanProjectView {
