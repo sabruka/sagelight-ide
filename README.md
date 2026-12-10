@@ -219,8 +219,11 @@ in one of five states: **Not Started** (grey), **In Progress** (yellow), **Block
    titled `[QA]` or `QA:` (both editable); a QA status such as In QA only tells that a QA ticket has started, so a dev
    ticket passing through In QA never counts.
    Click a step to set its state by hand (**Not Needed** asks first); **Back to detected** hands it back to its detector.
-3. **Reads**: the project re-reads its sources when you open it, on ↻, and every 5 minutes while the tab is shown (that
-   timer skips the PRD, a Claude run, once it has been read). The
+3. **Reads**: the project re-reads its sources when you open it (each visit to the tab), when you add a link or attach
+   an epic, every 5 minutes while the tab and the window are shown (paused while the window is hidden, with one read on
+   coming back), and on ↻. The PRD is a Claude run, so only ↻ always reads it: the rest read it only when it has not
+   been read or its last good read is 30 minutes old. A new project starts with what **Look up** read, so opening it
+   reads neither the PRD nor the epic again. Adding a link while a read runs queues one more read after it. The
    epic and its child tickets (`parent = KEY`) come from the Jira API, with Claude as fallback when the API is
    unavailable; the RFC from Confluence's API on the same site and token; the PRD from Claude through your Google Drive
    connector (the `prd-reader` agent, allowed to read that one file). Design links are never opened.

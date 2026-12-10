@@ -96,3 +96,47 @@ export class HoldGesture {
     return was === 'pressing' ? 'click' : was === 'dragging' ? 'drop' : 'none';
   }
 }
+
+/** The page's visibility, as `document` gives it. */
+export interface VisiblePage {
+  readonly hidden: boolean;
+  addEventListener(type: 'visibilitychange', listener: () => void): void;
+  removeEventListener(type: 'visibilitychange', listener: () => void): void;
+}
+
+export interface IntervalClock {
+  setInterval(fn: () => void, ms: number): number;
+  clearInterval(timer: number): void;
+}
+
+/**
+ * Runs `tick` every `ms` while the page is shown: paused while the window is hidden, and `back` once when it shows
+ * again (the timer then starts over). Returns the stop.
+ */
+export function visibleInterval(
+  tick: () => void,
+  back: () => void,
+  ms: number,
+  page: VisiblePage = document,
+  clock: IntervalClock = window,
+): () => void {
+  let timer: number | null = null;
+  const start = () => {
+    if (timer === null) timer = clock.setInterval(tick, ms);
+  };
+  const pause = () => {
+    if (timer !== null) clock.clearInterval(timer);
+    timer = null;
+  };
+  const changed = () => {
+    if (page.hidden) return pause();
+    back();
+    start();
+  };
+  if (!page.hidden) start();
+  page.addEventListener('visibilitychange', changed);
+  return () => {
+    pause();
+    page.removeEventListener('visibilitychange', changed);
+  };
+}

@@ -10,6 +10,7 @@ import { Board } from './Board';
 import { Confirm } from './Confirm';
 import { NewProject } from './NewProject';
 import { NodeEditor } from './NodeEditor';
+import { visibleInterval } from './plan-ui';
 import { SourcesPanel } from './SourcesPanel';
 
 /** While the tab is shown, the open project re-reads its sources this often. */
@@ -30,7 +31,7 @@ const summaryOf = ({ project, fileName }: PlanProjectView): PlanProjectSummary =
 
 /**
  * Planning: one project at a time, its flow on a board. It reads its sources when opened, on ↻, and every 5 minutes
- * while this tab is shown.
+ * while this tab and the window are shown.
  */
 export function PlanningView() {
   const list = useRemote(loadList);
@@ -136,21 +137,26 @@ function ProjectPane({ id, summaries, onSelect, onNew, onSummary, onDeleted }: P
     [accept, id],
   );
 
-  // Opening shows the project as saved, then reads its sources; then again every 5 minutes.
+  // Opening shows the project as saved, then reads its sources; then again every 5 minutes while the window is shown,
+  // and on coming back to it. All of these leave the PRD, a Claude run, alone while its last read is fresh: only ↻
+  // reads everything.
   useEffect(() => {
     live.current = true;
     sagelight.planning.open(id).then(
       (opened) => {
         accept(opened);
-        void refresh();
+        void refresh('free');
       },
       (failure: unknown) => live.current && setError(errorMessage(failure)),
     );
-    // The timer leaves the PRD (a Claude run) to opening and ↻.
-    const timer = window.setInterval(() => void refresh('free'), REFRESH_MS);
+    const stop = visibleInterval(
+      () => void refresh('free'),
+      () => void refresh('free'),
+      REFRESH_MS,
+    );
     return () => {
       live.current = false;
-      window.clearInterval(timer);
+      stop();
     };
   }, [id, accept, refresh]);
 
@@ -161,8 +167,8 @@ function ProjectPane({ id, summaries, onSelect, onNew, onSummary, onDeleted }: P
         const next = await sagelight.planning.edit({ id, edit: change });
         accept(next);
         if (change.type === 'set-title' || change.type === 'set-epic') summaryChanged.current(summaryOf(next));
-        // A new link or epic is read straight away.
-        if (change.type === 'set-links' || change.type === 'set-epic') void refresh();
+        // A new link or epic is read straight away; an unchanged PRD is not read again.
+        if (change.type === 'set-links' || change.type === 'set-epic') void refresh('free');
         if (change.type === 'add-node') setEditing(next.project.nodes.at(-1)?.id ?? null);
         if (change.type === 'delete-edge') setEdge(null);
       } catch (failure) {
@@ -218,7 +224,7 @@ function ProjectPane({ id, summaries, onSelect, onNew, onSummary, onDeleted }: P
           title="Read the PRD, RFC and epic again"
           spinning={refreshing}
           disabled={refreshing || !project}
-          onClick={() => void refresh()}
+          onClick={() => void refresh('all')}
         />
         <Button icon="plus" disabled={!project} onClick={addNode}>
           Add node
