@@ -164,6 +164,8 @@ export const CORE_AGENTS = [
   'ticket-closer',
   'ticket-mover',
   'review-request-scout',
+  'prd-reader',
+  'planning-jira',
 ] as const;
 export type CoreAgentName = (typeof CORE_AGENTS)[number];
 
