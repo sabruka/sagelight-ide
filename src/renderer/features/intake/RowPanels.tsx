@@ -188,6 +188,13 @@ const MORE_ACTION_ITEM = (action: MoreAction): Omit<MenuItem, 'onSelect'> => {
         hint: action.to === 'done' ? 'Moves it to Done in Jira' : 'Moves it in Jira',
         icon: 'send',
       };
+    case 'assign-ticket':
+      return {
+        id: 'assign-ticket',
+        label: 'Assign To…',
+        hint: 'Hands it to someone on the sprint board, or to nobody',
+        icon: 'user',
+      };
     case 'close-wont-do':
       return {
         id: 'close-wont-do',
@@ -614,19 +621,25 @@ export function LaunchConfirm({ plan, busy, onChoose }: LaunchConfirmProps) {
 
 interface AssignPickerProps {
   ticket: IntakeItem;
+  /** `move`: Move to In QA and Assign. `assign`: Assign To…, which leaves the status alone. */
+  mode: 'move' | 'assign';
   busy: boolean;
   /** Reads who is on the ticket's sprint board. */
   load: () => Promise<SprintPerson[]>;
-  /** Moves the ticket to In QA, assigned to `person`, or left as it is when null. */
-  onPick: (person: SprintPerson | null) => void;
+  /**
+   * Hands the ticket to `person`, or to nobody when null (Unassigned). Undefined only in move mode: Move to In QA
+   * without assigning, which leaves the assignee as it is.
+   */
+  onPick: (person: SprintPerson | null | undefined) => void;
   onCancel: () => void;
 }
 
 /**
- * Move to In QA and Assign: reads the ticket's sprint board, then offers everyone on it, and Move to In QA without
- * assigning for someone who is not. A filter narrows a long board; Escape cancels.
+ * Move to In QA and Assign, or Assign To…: offers Unassigned, then reads the ticket's sprint board and offers everyone
+ * on it. Moving also offers Move to In QA without assigning, for someone who is not on the board. A filter narrows a
+ * long board; Escape cancels.
  */
-export function AssignPicker({ ticket, busy, load, onPick, onCancel }: AssignPickerProps) {
+export function AssignPicker({ ticket, mode, busy, load, onPick, onCancel }: AssignPickerProps) {
   const [people, setPeople] = useState<SprintPerson[] | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
@@ -644,11 +657,13 @@ export function AssignPicker({ ticket, busy, load, onPick, onCancel }: AssignPic
   }, []);
   const needle = filter.trim().toLowerCase();
   const shown = (people ?? []).filter((person) => person.displayName.toLowerCase().includes(needle));
+  const moving = mode === 'move';
+  const long = people !== null && people.length > 6;
 
   return (
     <div
       role="group"
-      aria-label="Move to In QA and Assign"
+      aria-label={moving ? 'Move to In QA and Assign' : 'Assign To…'}
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return;
         event.preventDefault();
@@ -658,8 +673,10 @@ export function AssignPicker({ ticket, busy, load, onPick, onCancel }: AssignPic
       className="grid gap-1.5 pt-1 pb-1.5 pl-7"
     >
       <div className="flex items-center gap-2">
-        <Icon name="send" size={13} className="text-accent-300" />
-        <span className="min-w-0 truncate text-meta text-fg-strong">{`Move ${ticket.externalId} to In QA and assign it to:`}</span>
+        <Icon name={moving ? 'send' : 'user'} size={13} className="text-accent-300" />
+        <span className="min-w-0 truncate text-meta text-fg-strong">
+          {moving ? `Move ${ticket.externalId} to In QA and assign it to:` : `Assign ${ticket.externalId} to:`}
+        </span>
       </div>
       {people === null && failure === null && (
         <span className="flex items-center gap-1.5 text-meta text-fg-muted">
@@ -667,42 +684,43 @@ export function AssignPicker({ ticket, busy, load, onPick, onCancel }: AssignPic
         </span>
       )}
       {failure !== null && <span className="text-meta text-bad">{failure}</span>}
-      {people !== null && (
-        <>
-          {people.length > 6 && (
-            <input
-              autoFocus
-              value={filter}
-              onChange={(event) => setFilter(event.target.value)}
-              aria-label="Filter the sprint board"
-              placeholder="Filter by name"
-              className="w-56 rounded bg-canvas px-2 py-1 text-meta text-fg-strong ring-1 ring-line outline-none placeholder:text-fg-faint focus:ring-accent-500"
-            />
-          )}
-          <ul aria-label="Sprint board" className="flex flex-wrap gap-1.5">
-            {shown.map((person, index) => (
-              <li key={person.accountId}>
-                <Button autoFocus={index === 0 && people.length <= 6} disabled={busy} onClick={() => onPick(person)}>
-                  {person.displayName}
-                </Button>
-              </li>
-            ))}
-            {people.length === 0 && (
-              <li className="text-meta text-fg-muted">Nobody is assigned on the sprint board.</li>
-            )}
-          </ul>
-        </>
+      {long && (
+        <input
+          autoFocus
+          value={filter}
+          onChange={(event) => setFilter(event.target.value)}
+          aria-label="Filter the sprint board"
+          placeholder="Filter by name"
+          className="w-56 rounded bg-canvas px-2 py-1 text-meta text-fg-strong ring-1 ring-line outline-none placeholder:text-fg-faint focus:ring-accent-500"
+        />
       )}
+      <ul aria-label="Sprint board" className="flex flex-wrap gap-1.5">
+        <li>
+          <Button autoFocus disabled={busy} onClick={() => onPick(null)}>
+            Unassigned
+          </Button>
+        </li>
+        {shown.map((person) => (
+          <li key={person.accountId}>
+            <Button disabled={busy} onClick={() => onPick(person)}>
+              {person.displayName}
+            </Button>
+          </li>
+        ))}
+        {people?.length === 0 && <li className="text-meta text-fg-muted">Nobody is assigned on the sprint board.</li>}
+      </ul>
       <div className="flex items-center gap-2">
-        <Button
-          variant="primary"
-          disabled={busy}
-          icon={busy ? 'refresh' : 'send'}
-          spinning={busy}
-          onClick={() => onPick(null)}
-        >
-          {busy ? 'Moving…' : 'Move to In QA without assigning'}
-        </Button>
+        {moving && (
+          <Button
+            variant="primary"
+            disabled={busy}
+            icon={busy ? 'refresh' : 'send'}
+            spinning={busy}
+            onClick={() => onPick(undefined)}
+          >
+            {busy ? 'Moving…' : 'Move to In QA without assigning'}
+          </Button>
+        )}
         <Button disabled={busy} onClick={onCancel}>
           Cancel
         </Button>

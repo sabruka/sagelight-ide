@@ -153,8 +153,9 @@ describe('moreActions', () => {
   const startWith = (purpose: 'pick-up' | 'qa') =>
     (['iterm', 'herdr', 'native'] as const).map((app) => ({ type: 'launch-with', purpose, app }));
 
-  it("offers Close Ticket as Won't Do on every Jira ticket, then Start with each terminal app", () => {
+  it("offers Assign To… then Close Ticket as Won't Do on every Jira ticket, never on another row, then Start with each terminal app", () => {
     expect(moreActions(ticket, { kind: 'launch', purpose: 'pick-up' }, null)).toEqual([
+      { type: 'assign-ticket' },
       { type: 'close-wont-do' },
       ...startWith('pick-up'),
     ]);
@@ -167,19 +168,25 @@ describe('moreActions', () => {
     const started = testItem('jira', 'PLAT-7', { status: ' In Progress ' });
     expect(moreActions(started, null, null)).toEqual([
       { type: 'move-ticket', to: 'in-review' },
+      { type: 'assign-ticket' },
       { type: 'close-wont-do' },
     ]);
     const reviewing = testItem('jira', 'PLAT-8', { status: 'In Review' });
     expect(moreActions(reviewing, null, null)).toEqual([
       { type: 'move-ticket', to: 'in-qa' },
       { type: 'move-ticket', to: 'in-qa', assign: true },
+      { type: 'assign-ticket' },
       { type: 'close-wont-do' },
     ]);
     const inQa = testItem('jira', 'PLAT-10', { status: 'In QA' });
-    expect(moreActions(inQa, null, null)).toEqual([{ type: 'move-ticket', to: 'done' }, { type: 'close-wont-do' }]);
+    expect(moreActions(inQa, null, null)).toEqual([
+      { type: 'move-ticket', to: 'done' },
+      { type: 'assign-ticket' },
+      { type: 'close-wont-do' },
+    ]);
     for (const status of ['To Do', 'Done']) {
       const other = testItem('jira', 'PLAT-9', { status });
-      expect(moreActions(other, null, null)).toEqual([{ type: 'close-wont-do' }]);
+      expect(moreActions(other, null, null)).toEqual([{ type: 'assign-ticket' }, { type: 'close-wont-do' }]);
     }
   });
 
@@ -187,21 +194,29 @@ describe('moreActions', () => {
     const doing = testItem('jira', 'PLAT-7', { status: 'Doing', ideStatus: 'in-progress' });
     expect(moreActions(doing, null, null)[0]).toEqual({ type: 'move-ticket', to: 'in-review' });
     const untranslated = testItem('jira', 'PLAT-8', { status: 'In Review', ideStatus: null });
-    expect(moreActions(untranslated, null, null)).toEqual([{ type: 'close-wont-do' }]);
+    expect(moreActions(untranslated, null, null)).toEqual([{ type: 'assign-ticket' }, { type: 'close-wont-do' }]);
   });
 
   it('offers QA with each terminal app when QA leads, and no Start with while a session is open', () => {
     expect(moreActions(ticket, { kind: 'launch', purpose: 'qa' }, null)).toEqual([
+      { type: 'assign-ticket' },
       { type: 'close-wont-do' },
       ...startWith('qa'),
     ]);
-    expect(moreActions(ticket, { kind: 'resume', purpose: 'pick-up' }, null)).toEqual([{ type: 'close-wont-do' }]);
+    expect(moreActions(ticket, { kind: 'resume', purpose: 'pick-up' }, null)).toEqual([
+      { type: 'assign-ticket' },
+      { type: 'close-wont-do' },
+    ]);
   });
 
   it('offers Remove on an item the owner added', () => {
     const added = '2026-12-07T09:00:00.000Z' as IsoDate;
     expect(moreActions(testItem('slack', 'C1:1'), null, added)).toEqual([{ type: 'remove' }]);
-    expect(moreActions(ticket, null, added)).toEqual([{ type: 'close-wont-do' }, { type: 'remove' }]);
+    expect(moreActions(ticket, null, added)).toEqual([
+      { type: 'assign-ticket' },
+      { type: 'close-wont-do' },
+      { type: 'remove' },
+    ]);
   });
 });
 

@@ -53,6 +53,8 @@ export type RowPanel =
   | { kind: 'wont-do' }
   /** Move to In QA and Assign: asks who, from the sprint board, first. */
   | { kind: 'assign' }
+  /** Assign To…: asks who, from the sprint board, or Unassigned. */
+  | { kind: 'assign-to' }
   /** Start or QA found a folder: the owner confirms it before Claude opens. */
   | { kind: 'launch'; plan: LaunchPlan };
 
@@ -88,9 +90,14 @@ export interface RowActions {
   markReady: (entry: IntakeEntry, pr: IntakeItem) => void;
   /** Posts the owner's comment on the ticket, then closes it as Won't Do. */
   closeWontDo: (entry: IntakeEntry, comment: string) => void;
-  /** Moves the ticket one step: In Progress to In Review, or In Review to In QA, assigned to `assignee` when given. */
-  moveTicket: (entry: IntakeEntry, to: MoveTarget, assignee?: SprintPerson) => void;
-  /** Who is on the ticket's sprint board, for Move to In QA and Assign. */
+  /**
+   * Moves the ticket one step: In Progress to In Review, or In Review to In QA, assigned to `assignee` when given, or
+   * to nobody when null.
+   */
+  moveTicket: (entry: IntakeEntry, to: MoveTarget, assignee?: SprintPerson | null) => void;
+  /** Assign To…: hands the ticket to `assignee`, or to nobody when null, without moving it. */
+  assignTicket: (entry: IntakeEntry, assignee: SprintPerson | null) => void;
+  /** Who is on the ticket's sprint board, for Move to In QA and Assign, and Assign To…. */
   sprintPeople: (entry: IntakeEntry) => Promise<SprintPerson[]>;
   /** Copy Review Request Message: copies the PR title linked to the PR, to paste in Slack. */
   copyReviewRequest: (entry: IntakeEntry, pr: IntakeItem) => void;
@@ -174,6 +181,7 @@ export function IntakeRow(props: IntakeRowProps) {
     else if (action.type === 'close-wont-do') actions.openPanel(item.id, { kind: 'wont-do' });
     else if (action.type === 'move-ticket' && action.assign) actions.openPanel(item.id, { kind: 'assign' });
     else if (action.type === 'move-ticket') actions.moveTicket(entry, action.to);
+    else if (action.type === 'assign-ticket') actions.openPanel(item.id, { kind: 'assign-to' });
     else if (action.type === 'launch-with') actions.launchWith(entry, action.purpose, action.app);
     else actions.openPanel(item.id, { kind: 'pr-confirm', action });
   };
@@ -433,9 +441,21 @@ export function IntakeRow(props: IntakeRowProps) {
       {panel?.kind === 'assign' && (
         <AssignPicker
           ticket={item}
+          mode="move"
           busy={busy}
           load={() => actions.sprintPeople(entry)}
-          onPick={(person) => actions.moveTicket(entry, 'in-qa', person ?? undefined)}
+          onPick={(person) => actions.moveTicket(entry, 'in-qa', person)}
+          onCancel={actions.closePanel}
+        />
+      )}
+
+      {panel?.kind === 'assign-to' && (
+        <AssignPicker
+          ticket={item}
+          mode="assign"
+          busy={busy}
+          load={() => actions.sprintPeople(entry)}
+          onPick={(person) => actions.assignTicket(entry, person ?? null)}
           onCancel={actions.closePanel}
         />
       )}

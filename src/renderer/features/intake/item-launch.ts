@@ -102,6 +102,8 @@ export type MoreAction =
   | { type: 'close-wont-do' }
   /** Move Ticket to In Review, Move to In QA, or Close Ticket as Done; `assign` asks who to hand it to first (Move to In QA and Assign). */
   | { type: 'move-ticket'; to: MoveTarget; assign?: true }
+  /** Assign To…: hands the ticket to someone on its sprint board, or to nobody, without moving it. */
+  | { type: 'assign-ticket' }
   | { type: 'remove' }
   /** Start or QA in a worker app other than the one Settings names. */
   | { type: 'launch-with'; purpose: LaunchPurpose; app: TerminalApp };
@@ -109,7 +111,7 @@ export type MoreAction =
 /**
  * The +'s actions: on a PR row, the repo's merge methods the primary doesn't use (none while GitHub would refuse), then
  * Copy Review Request Message on every PR, then Close on the owner's own PR; Move Ticket to In Review on a Jira ticket
- * In Progress, Move to In QA on one In Review, or Close Ticket as Done on one In QA (each read with the owner's status translations), and Close Ticket as Won't Do on every Jira ticket; Remove on an item the owner added (`addedAt`); last, when Start or QA leads, Start (or QA) with each worker
+ * In Progress, Move to In QA on one In Review, or Close Ticket as Done on one In QA (each read with the owner's status translations), then Assign To… and Close Ticket as Won't Do on every Jira ticket; Remove on an item the owner added (`addedAt`); last, when Start or QA leads, Start (or QA) with each worker
  * app, for a launch in a different one than Settings names.
  */
 export function moreActions(item: IntakeItem, primary: PrimaryAction | null, addedAt: IsoDate | null): MoreAction[] {
@@ -125,7 +127,7 @@ export function moreActions(item: IntakeItem, primary: PrimaryAction | null, add
   const next = item.kind === 'jira' ? NEXT_STATUS[ideStatusOf(item) ?? 'to-do'] : undefined;
   if (next) actions.push({ type: 'move-ticket', to: next });
   if (next === 'in-qa') actions.push({ type: 'move-ticket', to: next, assign: true });
-  if (item.kind === 'jira') actions.push({ type: 'close-wont-do' });
+  if (item.kind === 'jira') actions.push({ type: 'assign-ticket' }, { type: 'close-wont-do' });
   if (addedAt !== null) actions.push({ type: 'remove' });
   if (primary?.kind === 'launch') {
     for (const app of TERMINAL_APPS) actions.push({ type: 'launch-with', purpose: primary.purpose, app });

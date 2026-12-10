@@ -1,4 +1,4 @@
-// Move Ticket to In Review, Move to In QA (and Assign), and a status translated in Settings, end to end with a throwaway profile. Claude is off and SAGELIGHT_FAKE_JIRA_WRITES records
+// Move Ticket to In Review, Move to In QA (and Assign), Assign To…, and a status translated in Settings, end to end with a throwaway profile. Claude is off and SAGELIGHT_FAKE_JIRA_WRITES records
 // the write instead of reaching Jira, so nothing moves anywhere.
 
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
@@ -76,7 +76,7 @@ test('Move to In QA and Assign offers the sprint board, and hands the ticket to 
   await page.getByRole('menuitem', { name: /Move to In QA and Assign/ }).click();
   const picker = row(REVIEWING).getByRole('group', { name: 'Move to In QA and Assign' });
   const board = picker.getByRole('list', { name: 'Sprint board' });
-  await expect(board.getByRole('button')).toHaveText(['Ana Ortiz', 'Sam Quinn']);
+  await expect(board.getByRole('button')).toHaveText(['Unassigned', 'Ana Ortiz', 'Sam Quinn']);
   await board.getByRole('button', { name: 'Sam Quinn' }).click();
 
   await expect(row(REVIEWING).getByRole('status')).toHaveText('Moved PLAT-483 to In QA and assigned it to Sam Quinn.');
@@ -93,11 +93,94 @@ test('someone not on the board: Move to In QA without assigning moves it and lea
   await openMore(REVIEWING);
   await page.getByRole('menuitem', { name: /Move to In QA and Assign/ }).click();
   const picker = row(REVIEWING).getByRole('group', { name: 'Move to In QA and Assign' });
-  await expect(picker.getByRole('list', { name: 'Sprint board' }).getByRole('button')).toHaveCount(2);
+  await expect(picker.getByRole('list', { name: 'Sprint board' }).getByRole('button')).toHaveCount(3);
   await picker.getByRole('button', { name: 'Move to In QA without assigning' }).click();
 
   await expect(row(REVIEWING).getByRole('status')).toHaveText('Moved PLAT-483 to In QA.');
   expect(jiraWrites().at(-1)).toEqual({ type: 'moveTicket', key: 'PLAT-483', site: 'acme.atlassian.net', to: 'in-qa' });
+});
+
+test('Move to In QA and Assign: Unassigned moves it and clears the assignee', async () => {
+  await openMore(REVIEWING);
+  await page.getByRole('menuitem', { name: /Move to In QA and Assign/ }).click();
+  const picker = row(REVIEWING).getByRole('group', { name: 'Move to In QA and Assign' });
+  await picker.getByRole('list', { name: 'Sprint board' }).getByRole('button', { name: 'Unassigned' }).click();
+
+  await expect(row(REVIEWING).getByRole('status')).toHaveText('Moved PLAT-483 to In QA and unassigned it.');
+  expect(jiraWrites().at(-1)).toEqual({
+    type: 'moveTicket',
+    key: 'PLAT-483',
+    site: 'acme.atlassian.net',
+    to: 'in-qa',
+    assignee: null,
+  });
+});
+
+test("every ticket offers Assign To…, after the moves and before Close Ticket as Won't Do", async () => {
+  for (const title of [STARTED, REVIEWING, TESTING]) {
+    await openMore(title);
+    const items = page.getByRole('menu').getByRole('menuitem');
+    const labels = await items.allTextContents();
+    const assign = labels.findIndex((label) => label.startsWith('Assign To…'));
+    expect(assign).toBeGreaterThan(-1);
+    expect(labels[assign]).toBe('Assign To…Hands it to someone on the sprint board, or to nobody');
+    expect(
+      labels.slice(0, assign).every((label) => label.startsWith('Move') || label.startsWith('Close Ticket as Done')),
+    ).toBe(true);
+    expect(labels[assign + 1]).toMatch(/^Close Ticket as Won't Do/);
+    await page.keyboard.press('Escape');
+  }
+});
+
+test('Assign To… offers Unassigned, then the sprint board, and hands the ticket to the one picked', async () => {
+  await openMore(STARTED);
+  await page.getByRole('menuitem', { name: /Assign To…/ }).click();
+  const picker = row(STARTED).getByRole('group', { name: 'Assign To…' });
+  await expect(picker.getByText('Assign PLAT-482 to:')).toBeVisible();
+  const board = picker.getByRole('list', { name: 'Sprint board' });
+  await expect(board.getByRole('button')).toHaveText(['Unassigned', 'Ana Ortiz', 'Sam Quinn']);
+  await expect(picker.getByRole('button', { name: /without assigning/ })).toHaveCount(0);
+  await board.getByRole('button', { name: 'Ana Ortiz' }).click();
+
+  await expect(row(STARTED).getByRole('status')).toHaveText('Assigned PLAT-482 to Ana Ortiz.');
+  expect(jiraWrites().at(-1)).toEqual({
+    type: 'assignTicket',
+    key: 'PLAT-482',
+    site: 'acme.atlassian.net',
+    assignee: 'acct-ana',
+  });
+});
+
+test('Assign To… Unassigned hands the ticket to nobody', async () => {
+  await openMore(TESTING);
+  await page.getByRole('menuitem', { name: /Assign To…/ }).click();
+  const picker = row(TESTING).getByRole('group', { name: 'Assign To…' });
+  await picker.getByRole('list', { name: 'Sprint board' }).getByRole('button', { name: 'Unassigned' }).click();
+
+  await expect(row(TESTING).getByRole('status')).toHaveText('Unassigned PLAT-485.');
+  expect(jiraWrites().at(-1)).toEqual({
+    type: 'assignTicket',
+    key: 'PLAT-485',
+    site: 'acme.atlassian.net',
+    assignee: null,
+  });
+});
+
+test('Assign To…: Cancel and Escape close the picker without a write', async () => {
+  const before = jiraWrites().length;
+  await openMore(TESTING);
+  await page.getByRole('menuitem', { name: /Assign To…/ }).click();
+  const picker = row(TESTING).getByRole('group', { name: 'Assign To…' });
+  await expect(picker.getByRole('list', { name: 'Sprint board' }).getByRole('button')).toHaveCount(3);
+  await picker.getByRole('button', { name: 'Cancel' }).click();
+  await expect(picker).toHaveCount(0);
+
+  await openMore(TESTING);
+  await page.getByRole('menuitem', { name: /Assign To…/ }).click();
+  await expect(picker.getByRole('list', { name: 'Sprint board' }).getByRole('button')).toHaveCount(3);
+  await page.keyboard.press('Escape');
+  await expect(picker).toHaveCount(0);
+  expect(jiraWrites()).toHaveLength(before);
 });
 
 test('the + on a ticket In Progress offers Move Ticket to In Review, which moves it at once', async () => {
