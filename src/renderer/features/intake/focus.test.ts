@@ -375,9 +375,17 @@ describe('steppedAway', () => {
     expect(steppedAway(entry, { [entry.item.id]: ['qa'] })).toBe(true);
   });
 
-  it('gives way to green while a Claude session is open on a ticket nobody holds', () => {
-    const entry = worked({ status: 'Backlog', assignment: 'unassigned' });
-    expect(steppedAway(entry, { [entry.item.id]: ['pick-up'] })).toBe(false);
+  it('never lights green a ticket nobody holds, open session or not, and lights it yellow once worked on', () => {
+    const nobodys: Record<string, string | boolean>[] = [
+      { status: 'Backlog', assignment: 'unassigned' },
+      { status: 'In Progress', assignment: 'assigned', noAssignee: true },
+    ];
+    for (const metadata of nobodys) {
+      const entry = worked(metadata);
+      const sessions = { [entry.item.id]: ['pick-up' as const] };
+      expect(workingOn(entry, sessions)).toBe(false);
+      expect(steppedAway(entry, sessions)).toBe(true);
+    }
   });
 });
 
