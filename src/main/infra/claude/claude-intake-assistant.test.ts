@@ -14,6 +14,7 @@ const jiraAdd = {
   url: 'https://example.atlassian.net/browse/PLAT-77',
   status: 'In Progress',
   assignedTo: null,
+  unassigned: false,
 };
 const slackAdd = {
   kind: 'slack',
@@ -71,6 +72,21 @@ describe('ClaudeIntakeAssistant', () => {
     const { items } = await new ClaudeIntakeAssistant(deps(runner)).ask('Add PLAT-77 and PLAT-78', [], signal);
 
     expect(items.map((item) => item.metadata.assignedTo)).toEqual([null, 'Dana Reyes']);
+  });
+
+  it('marks an added ticket nobody holds, apart from one the owner holds', async () => {
+    const nobodys = {
+      ...jiraAdd,
+      key: 'PLAT-79',
+      url: 'https://example.atlassian.net/browse/PLAT-79',
+      unassigned: true,
+    };
+    const runner = fakeRunner({ answer: 'Added two.', add: [jiraAdd, nobodys] });
+
+    const { items } = await new ClaudeIntakeAssistant(deps(runner)).ask('Add PLAT-77 and PLAT-79', [], signal);
+
+    expect(items.map((item) => item.metadata.noAssignee)).toEqual([false, true]);
+    expect(items.map((item) => item.metadata.assignment)).toEqual(['assigned', 'assigned']);
   });
 
   it('drops and counts adds that break the scouts’ id rules', async () => {

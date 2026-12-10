@@ -9,7 +9,7 @@ import {
   type IsoDate,
   type OpenSessions,
 } from '@shared/domain';
-import { heldBySomeoneElse, ownTicketUnderway, ticketFinished, ticketStarted } from '@shared/tickets';
+import { heldByNobody, heldBySomeoneElse, ownTicketUnderway, ticketFinished, ticketStarted } from '@shared/tickets';
 
 export interface FocusGroup {
   id: IntakeGroupId;
@@ -49,7 +49,7 @@ export const steppedAway = (entry: IntakeEntry, sessions: OpenSessions): boolean
   if (item.kind !== 'jira' || entry.workedOn !== true || ticketFinished(item) || workingOn(entry, sessions)) {
     return false;
   }
-  return heldBySomeoneElse(item) || item.metadata.assignment === 'unassigned';
+  return heldBySomeoneElse(item) || heldByNobody(item);
 };
 
 /** Features tiers: sprint work under way, then sprint work not started, then everything else. */

@@ -157,7 +157,7 @@ export function IntakeRow(props: IntakeRowProps) {
   const pinned = isPinned(entry);
   const nested = nesting !== null && 'parent' in nesting;
   const unnestable = nesting !== null && 'tickets' in nesting ? nesting.tickets : null;
-  const highlights = metadataHighlights(item.metadata, now);
+  const highlights = metadataHighlights(item.metadata, now, { workedOn: entry.workedOn === true });
   const approvers = readApprovers(item.metadata);
   const waiting = readUnanswered(item.metadata);
   const ref = useRef<HTMLLIElement>(null);

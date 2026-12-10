@@ -42,6 +42,7 @@ export function apiItem(issue: ApiIssue, context: Pick<RowContext, 'ready' | 'su
     flagged: issue.flagged,
     merged: issue.merged,
     assignedTo: issue.assignee && !issue.heldByOwner ? issue.assignee.displayName : null,
+    noAssignee: issue.assignee === null,
   });
 }
 

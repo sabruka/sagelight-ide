@@ -144,14 +144,14 @@ describe('ClaudeJiraSource', () => {
 
   it('refreshes the tickets the owner added by hand, and says who holds one when it is someone else', async () => {
     const { assignment: _assignment, ...fields } = assignedIssue;
-    const theirs = { ...fields, key: 'GG-2013', status: 'In QA', assignedTo: 'Ben Leblanc' };
+    const theirs = { ...fields, key: 'GG-2013', status: 'In QA', assignedTo: 'Ben Leblanc', unassigned: false };
     const answer = {
       issues: [assignedIssue],
       sprintKeys: [],
       flaggedKeys: ['GG-2013'],
       mergedKeys: [],
       // PLAT-101 is the owner's own as well: the copy from the owner's list stands.
-      addedIssues: [theirs, { ...fields, assignedTo: 'Someone Invented' }],
+      addedIssues: [theirs, { ...fields, assignedTo: 'Someone Invented', unassigned: false }],
     };
     const source = new ClaudeJiraSource(deps(fakeRunner(answer)), () => ['GG-2013', 'PLAT-101']);
 
@@ -169,15 +169,23 @@ describe('ClaudeJiraSource', () => {
 
   it('re-reads the unresolved tickets the owner worked on, so one handed to someone else stays, until it is finished', async () => {
     const { assignment: _assignment, ...fields } = assignedIssue;
-    const handedOff = { ...fields, key: 'GG-1187', status: 'In QA', assignedTo: 'Ben Leblanc' };
+    const handedOff = { ...fields, key: 'GG-1187', status: 'In QA', assignedTo: 'Ben Leblanc', unassigned: false };
     const shipped = {
       ...fields,
       key: 'GG-1100',
       status: 'Released',
       statusCategory: 'done',
       assignedTo: 'Ben Leblanc',
+      unassigned: false,
     };
-    const closed = { ...fields, key: 'GG-1101', status: 'Closed', statusCategory: null, assignedTo: null };
+    const closed = {
+      ...fields,
+      key: 'GG-1101',
+      status: 'Closed',
+      statusCategory: null,
+      assignedTo: null,
+      unassigned: false,
+    };
     const answer = {
       issues: [],
       sprintKeys: [],
@@ -187,7 +195,7 @@ describe('ClaudeJiraSource', () => {
         handedOff,
         shipped,
         closed,
-        { ...fields, key: 'GG-7', status: 'Done', statusCategory: 'done', assignedTo: null },
+        { ...fields, key: 'GG-7', status: 'Done', statusCategory: 'done', assignedTo: null, unassigned: false },
       ],
     };
     const runner = fakeRunner(answer);
@@ -207,9 +215,37 @@ describe('ClaudeJiraSource', () => {
     );
   });
 
+  it('tells an added ticket nobody holds from one the owner holds, and asks for it', async () => {
+    const { assignment: _assignment, ...fields } = assignedIssue;
+    const answer = {
+      issues: [
+        { ...assignedIssue, key: 'GG-3' },
+        { ...readyIssue, key: 'GG-4' },
+      ],
+      sprintKeys: [],
+      flaggedKeys: [],
+      mergedKeys: [],
+      addedIssues: [
+        { ...fields, key: 'GG-1', assignedTo: null, unassigned: true },
+        { ...fields, key: 'GG-2', assignedTo: null, unassigned: false },
+      ],
+    };
+    const runner = fakeRunner(answer);
+
+    const items = await new ClaudeJiraSource(deps(runner), () => ['GG-1', 'GG-2']).fetch(signal);
+
+    expect(items.map((item) => [item.externalId, item.metadata.noAssignee])).toEqual([
+      ['GG-3', false],
+      ['GG-4', true],
+      ['GG-1', true],
+      ['GG-2', false],
+    ]);
+    expect(JSON.stringify(runner.queries[0]?.schema)).toContain('True when the issue has no assignee');
+  });
+
   it('keeps an added ticket in Icebox: the owner asked for it by name', async () => {
     const { assignment: _assignment, ...fields } = assignedIssue;
-    const iced = { ...fields, key: 'GG-9', status: 'Icebox', assignedTo: null };
+    const iced = { ...fields, key: 'GG-9', status: 'Icebox', assignedTo: null, unassigned: false };
     // The scout listed it among the owner's own too, where Icebox is left out.
     const answer = {
       issues: [{ ...assignedIssue, key: 'GG-9', status: 'Icebox' }],
@@ -406,6 +442,15 @@ describe('ClaudeJiraSource.fetchOne', () => {
     const item = await new ClaudeJiraSource(deps(runner)).fetchOne(await seeded(), signal);
 
     expect(item?.metadata).toMatchObject({ assignedTo: null, sprint: null, assignment: 'assigned' });
+  });
+
+  it('marks noAssignee only when nobody holds the ticket', async () => {
+    const read = (patch: Record<string, unknown>) =>
+      seeded().then((item) => new ClaudeJiraSource(deps(fakeRunner({ ...one, ...patch }))).fetchOne(item, signal));
+
+    expect((await read({ unassigned: true }))?.metadata).toMatchObject({ noAssignee: true });
+    expect((await read({}))?.metadata).toMatchObject({ noAssignee: false });
+    expect((await read({ assignedTo: 'Ben (invented)' }))?.metadata).toMatchObject({ noAssignee: false });
   });
 
   it('keeps a ready row ready while nobody holds it, in its open sprint', async () => {
@@ -1096,6 +1141,30 @@ describe('ClaudeJiraSource.fetch through the API', () => {
     expect(items.map((item) => item.id)).toEqual(['jira:GG-1', 'jira:GG-2', 'jira:GG-9']);
     expect(items[1]?.metadata).toMatchObject({ assignment: 'unassigned', sprint: 'Invented Sprint 42' });
     expect(items[0]?.metadata).toMatchObject({ assignment: 'assigned', sprint: null });
+  });
+
+  it('the Claude read marks noAssignee on a ticket nobody holds, ready or not', async () => {
+    const runner = fakeRunner(
+      { issues: [slim('GG-1'), slim('GG-2', { assignment: 'unassigned' })] },
+      {
+        issues: [
+          one('GG-1'),
+          one('GG-2', { unassigned: true, inOpenSprint: true }),
+          one('GG-9', { unassigned: true }),
+          one('GG-8', { assignedTo: 'Ben (invented)' }),
+        ],
+      },
+    );
+    const { rows } = fakeRows({ build: unavailable });
+
+    const items = await source(runner, rows, { added: ['GG-9', 'GG-8'] }).fetch(signal);
+
+    expect(items.map((item) => [item.externalId, item.metadata.noAssignee])).toEqual([
+      ['GG-1', false],
+      ['GG-2', true],
+      ['GG-9', true],
+      ['GG-8', false],
+    ]);
   });
 
   it('asks again when the Claude read answers about a key it was not asked for', async () => {
