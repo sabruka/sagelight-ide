@@ -60,7 +60,9 @@ export function registerPlanningIpc({ planning }: PlanningIpcDeps): void {
   ipcMain.handle(IPC.planning.list, () => planning.list());
   ipcMain.handle(IPC.planning.folder, () => planning.folder());
   ipcMain.handle(IPC.planning.open, (_event, input: unknown) => planning.open(id.parse(input)));
-  ipcMain.handle(IPC.planning.refresh, (_event, input: unknown) => planning.refresh(id.parse(input)));
+  ipcMain.handle(IPC.planning.refresh, (_event, input: unknown, kind: unknown) =>
+    planning.refresh(id.parse(input), z.enum(['all', 'free']).default('all').parse(kind)),
+  );
   ipcMain.handle(IPC.planning.discover, (_event, input: unknown) => {
     const { link, title } = discoverInput.parse(input);
     return planning.discover(link, title);

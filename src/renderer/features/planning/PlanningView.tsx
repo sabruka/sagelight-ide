@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { PlanEdge, PlanEdit, PlanProjectSummary, PlanProjectView } from '@shared/planning';
+import type { PlanEdge, PlanEdit, PlanProjectSummary, PlanProjectView, PlanRefresh } from '@shared/planning';
 import { sagelight } from '../../api';
 import { Button } from '../../ui/Button';
 import { InlineError } from '../../ui/InlineError';
@@ -122,16 +122,19 @@ function ProjectPane({ id, summaries, onSelect, onNew, onSummary, onDeleted }: P
     setView((shown) => (!shown || next.project.updatedAt >= shown.project.updatedAt ? next : shown));
   }, []);
 
-  const refresh = useCallback(async () => {
-    setRefreshing(true);
-    try {
-      accept(await sagelight.planning.refresh(id));
-    } catch (failure) {
-      if (live.current) setError(errorMessage(failure));
-    } finally {
-      if (live.current) setRefreshing(false);
-    }
-  }, [accept, id]);
+  const refresh = useCallback(
+    async (kind: PlanRefresh = 'all') => {
+      setRefreshing(true);
+      try {
+        accept(await sagelight.planning.refresh(id, kind));
+      } catch (failure) {
+        if (live.current) setError(errorMessage(failure));
+      } finally {
+        if (live.current) setRefreshing(false);
+      }
+    },
+    [accept, id],
+  );
 
   // Opening shows the project as saved, then reads its sources; then again every 5 minutes.
   useEffect(() => {
@@ -143,7 +146,8 @@ function ProjectPane({ id, summaries, onSelect, onNew, onSummary, onDeleted }: P
       },
       (failure: unknown) => live.current && setError(errorMessage(failure)),
     );
-    const timer = window.setInterval(() => void refresh(), REFRESH_MS);
+    // The timer leaves the PRD (a Claude run) to opening and ↻.
+    const timer = window.setInterval(() => void refresh('free'), REFRESH_MS);
     return () => {
       live.current = false;
       window.clearInterval(timer);
