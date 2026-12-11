@@ -104,6 +104,32 @@ describe('primaryAction', () => {
     expect(primaryAction(inQa, [], { [inQa.id]: ['qa'] })).toEqual({ kind: 'resume', purpose: 'qa' });
   });
 
+  it("leads with Remove from Intake on a Done or Won't Do ticket the owner added, keeping what led before", () => {
+    const at = '2026-12-10T09:00:00.000Z' as IsoDate;
+    const done = testItem('jira', 'PLAT-9', { status: 'Done' });
+    const open: OpenSessions = { [done.id]: ['pick-up'] };
+    expect(primaryAction(done, [], open, at)).toEqual({
+      kind: 'remove',
+      under: { kind: 'resume', purpose: 'pick-up' },
+    });
+    expect(primaryAction(done, [], none, at)).toEqual({
+      kind: 'remove',
+      under: { kind: 'launch', purpose: 'pick-up' },
+    });
+    const wontDo = testItem('jira', 'PLAT-10', { status: "Won't Do" });
+    expect(primaryAction(wontDo, [], none, at)?.kind).toBe('remove');
+  });
+
+  it('keeps Resume on a Done ticket the owner did not add, and on an added ticket not yet done', () => {
+    const at = '2026-12-10T09:00:00.000Z' as IsoDate;
+    const done = testItem('jira', 'PLAT-9', { status: 'Done' });
+    expect(primaryAction(done, [], { [done.id]: ['pick-up'] })).toEqual({ kind: 'resume', purpose: 'pick-up' });
+    expect(primaryAction(inReview, [], { [inReview.id]: ['pick-up'] }, at)).toEqual({
+      kind: 'resume',
+      purpose: 'pick-up',
+    });
+  });
+
   it('has nothing for issues and alerts', () => {
     for (const item of others.slice(1)) expect(primaryAction(item, [], none)).toBeNull();
   });
@@ -133,6 +159,11 @@ describe('parentResume', () => {
     expect(parentResume(ticket, { kind: 'launch', purpose: 'pick-up' })).toBeNull();
     expect(parentResume(ticket, null)).toBeNull();
     expect(parentResume(null, { kind: 'resume', purpose: 'qa' })).toBeNull();
+    expect(parentResume(ticket, { kind: 'remove', under: { kind: 'resume', purpose: 'qa' } })).toEqual({
+      ticket,
+      purpose: 'qa',
+    });
+    expect(parentResume(ticket, { kind: 'remove', under: { kind: 'launch', purpose: 'qa' } })).toBeNull();
   });
 });
 
@@ -172,6 +203,17 @@ describe('moreActions', () => {
     expect(moreActions(testItem('slack', 'C1:1'), { kind: 'launch', purpose: 'pick-up' }, null)).toEqual(
       startWith('pick-up'),
     );
+  });
+
+  it('puts Resume first under the + when Remove from Intake leads, and does not offer Remove twice', () => {
+    const at = '2026-12-10T09:00:00.000Z' as IsoDate;
+    const done = testItem('jira', 'PLAT-9', { status: 'Done' });
+    const resumeLed = moreActions(done, primaryAction(done, [], { [done.id]: ['pick-up'] }, at), at);
+    expect(resumeLed[0]).toEqual({ type: 'resume', purpose: 'pick-up' });
+    expect(resumeLed).not.toContainEqual({ type: 'remove' });
+    const startLed = moreActions(done, primaryAction(done, [], {}, at), at);
+    expect(startLed).not.toContainEqual(expect.objectContaining({ type: 'resume' }));
+    expect(startLed.slice(-3)).toEqual(startWith('pick-up'));
   });
 
   const back = (to: string, api = false) => ({

@@ -138,7 +138,7 @@ function Intake({ snapshot, focus, collapsed, slack, rowControls, jiraSite, navi
   const { sessions, recheck } = useOpenSessions();
   const items = snapshot.entries.map((entry) => entry.item);
   const primaryOf = (entry: IntakeEntry): PrimaryAction | null =>
-    isHidden(entry) ? null : primaryAction(entry.item, items, sessions);
+    isHidden(entry) ? null : primaryAction(entry.item, items, sessions, entry.addedAt);
 
   const visible = selectVisibleEntries(snapshot, filters).filter((entry) => !slackHidden(entry, slack));
   // Sets count only the rows the filters show; their keys count only for Jira projects Intake knows.
@@ -308,6 +308,8 @@ function Intake({ snapshot, focus, collapsed, slack, rowControls, jiraSite, navi
         actions.openPanel(itemId, { kind: 'ready-confirm', pr: action.pr });
       } else if (action.kind === 'merge-blocked') {
         // Disabled: its hover card says why.
+      } else if (action.kind === 'remove') {
+        actions.removeAdded(entry);
       } else {
         void run(entry, async () => {
           try {
