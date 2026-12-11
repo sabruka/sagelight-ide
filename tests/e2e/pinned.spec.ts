@@ -108,12 +108,13 @@ const pinOf = (title: string) =>
     title,
   );
 
-test('Pin puts any row under Pinned, newest pin first, and its button turns to Unpin', async () => {
+test('Pin puts any row under Pinned, after the green Slack message the owner added, and its button turns to Unpin', async () => {
   const ticket = page.getByRole('listitem', { name: TICKET });
   await ticket.click();
   await ticket.getByRole('button', { name: 'Pin' }).click();
 
-  await expect.poll(pinnedRows).toEqual([TICKET, ADDED]);
+  // The newer pin would lead, but a Slack message the owner added is lit green, and green rows lead every group.
+  await expect.poll(pinnedRows).toEqual([ADDED, TICKET]);
   await expect(ticket.getByRole('button', { name: 'Unpin' })).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(() => pinOf(TICKET)).toBe(true);
 });

@@ -81,8 +81,8 @@ everything it scores 25 or more, so lowering the threshold shows more without a 
 ## What you're working on
 
 A green light left of a row's rank marks what you're actively working on: a Jira ticket assigned to you that has started
-and isn't done (In Progress, In Review, QA…), a PR you wrote or are asked to review, and anything with a Claude session
-still open from Start or QA.
+and isn't done (In Progress, In Review, QA…), a PR you wrote or are asked to review, a Slack message you added or pinned
+yourself (not one Intake pinned for you), and anything with a Claude session still open from Start or QA.
 
 ## Related tickets and PRs
 
