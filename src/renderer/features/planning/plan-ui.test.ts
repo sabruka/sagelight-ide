@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { IsoDate } from '@shared/domain';
-import { HoldGesture, parseWords, readLine, shortDate, visibleInterval } from './plan-ui';
+import { HoldGesture, keepMeasured, parseWords, readLine, shortDate, visibleInterval } from './plan-ui';
 
 const now = new Date('2026-12-10T12:00:00');
 const iso = (value: string) => new Date(value).toISOString() as IsoDate;
@@ -116,5 +116,20 @@ describe('visibleInterval', () => {
       fake.clock,
     );
     expect(fake.timers.size).toBe(0);
+  });
+});
+
+describe('keepMeasured', () => {
+  it('carries each node size React Flow measured onto the fresh node with its id, and nothing onto new nodes', () => {
+    const current = [
+      { id: 'prd', measured: { width: 180, height: 64 } },
+      { id: 'qa', measured: { width: 180, height: 72 } },
+    ];
+    const next = [{ id: 'prd' }, { id: 'release' }, { id: 'qa', measured: { width: 200, height: 80 } }];
+    expect(keepMeasured(next, current)).toEqual([
+      { id: 'prd', measured: { width: 180, height: 64 } },
+      { id: 'release' },
+      { id: 'qa', measured: { width: 200, height: 80 } },
+    ]);
   });
 });
