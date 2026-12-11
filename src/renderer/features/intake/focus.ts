@@ -29,14 +29,16 @@ const started = ({ item }: IntakeEntry) => ticketStarted(item);
 
 /**
  * Something the owner is actively working on, lit green on its row: a Jira ticket assigned to them (one stored without
- * an assignment counts) that has started and is not finished, a PR they wrote or are asked to review, or any item with
- * a Claude session still open. A ticket someone else holds is never green, open session or not.
+ * an assignment counts) that has started and is not finished, a PR they wrote or are asked to review, a Slack message
+ * they added or pinned themselves (not one Intake pinned for them), or any item with a Claude session still open. A
+ * ticket someone else holds is never green, open session or not.
  */
 export const workingOn = (entry: IntakeEntry, sessions: OpenSessions): boolean => {
   const { item } = entry;
   if (item.kind === 'jira' && heldBySomeoneElse(item)) return false;
   if ((sessions[item.id]?.length ?? 0) > 0) return true;
   if (item.kind === 'github-pr') return item.metadata.role === 'author' || item.metadata.role === 'review-requested';
+  if (item.kind === 'slack') return entry.pin?.pinned ?? entry.addedAt !== null;
   return ownTicketUnderway(item);
 };
 

@@ -352,6 +352,15 @@ describe('workingOn', () => {
     expect(workingOn(alert, { [alert.item.id]: ['pick-up'] })).toBe(true);
     expect(workingOn(ticket('To Do'), { [ticket('To Do').item.id]: [] })).toBe(false);
   });
+
+  it('lights a Slack message you added or pinned, not one the scout pinned or one you unpinned', () => {
+    const at = '2026-12-11T10:00:00.000Z' as IsoDate;
+    const message = testEntry('slack', 'slack:C1:1', { metadata: { isDm: true, certainty: 100 } });
+    expect(workingOn({ ...message, addedAt: at }, {})).toBe(true);
+    expect(workingOn({ ...message, pin: { pinned: true, at } }, {})).toBe(true);
+    expect(workingOn(message, {})).toBe(false);
+    expect(workingOn({ ...message, addedAt: at, pin: { pinned: false, at } }, {})).toBe(false);
+  });
 });
 
 describe('steppedAway', () => {
