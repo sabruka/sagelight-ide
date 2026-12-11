@@ -199,6 +199,7 @@ export function IntakeRow(props: IntakeRowProps) {
     panel?.kind === next.kind ? actions.closePanel() : actions.openPanel(item.id, next);
   const pickMore = (action: MoreAction) => {
     if (action.type === 'remove') actions.removeAdded(entry);
+    else if (action.type === 'resume') actions.primary(entry, { kind: 'resume', purpose: action.purpose });
     else if (action.type === 'copy-review-request') actions.copyReviewRequest(entry, item);
     else if (action.type === 'close-wont-do') actions.openPanel(item.id, { kind: 'wont-do' });
     else if (action.type === 'move-ticket' && action.assign) actions.openPanel(item.id, { kind: 'assign' });
@@ -587,6 +588,8 @@ function primaryHint(action: PrimaryAction, item: IntakeItem): string {
       return `switch to the Claude session open on ${subject}`;
     case 'launch':
       return `${PURPOSE_HINT[action.purpose]} ${subject}`;
+    case 'remove':
+      return `it is finished: take ${subject} out of Intake`;
   }
 }
 

@@ -221,6 +221,8 @@ const MORE_ACTION_ITEM = (action: MoreAction): Omit<MenuItem, 'onSelect'> => {
         hint: 'Opens Claude there this time; Settings keeps your default',
         icon: 'terminal',
       };
+    case 'resume':
+      return { id: 'resume', label: 'Resume', hint: 'Switches to the Claude session open on it', icon: 'play' };
     case 'remove':
       return {
         id: 'remove',

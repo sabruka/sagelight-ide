@@ -1,4 +1,4 @@
-// A row's primary action (Merge, Mark Ready for Review, Resume, QA or Start) and the other actions under its +. Main
+// A row's primary action (Merge, Mark Ready for Review, Resume, QA, Start or Remove from Intake) and the other actions under its +. Main
 // checks the same launch rules (launch-service.ts) before it plans anything, and GitHub's own checks before it merges.
 
 import {
@@ -11,6 +11,7 @@ import {
   type TerminalApp,
 } from '@shared/domain';
 import { jiraKeysOf, projectsOf } from '@shared/jira-keys';
+import { ticketFinished } from '@shared/tickets';
 import { flowNeighbours, ideStatusOf, isStepOnly, NEXT_STATUS, type FlowStep, type MoveTarget } from '@shared/statuses';
 import type { IconName } from '../../ui/Icon';
 import { mergeAvailability, offersClose } from './merge';
@@ -66,7 +67,9 @@ export type PrimaryAction =
   /** The owner's own draft. */
   | { kind: 'mark-ready'; pr: IntakeItem }
   | { kind: 'resume'; purpose: LaunchPurpose }
-  | { kind: 'launch'; purpose: LaunchPurpose };
+  | { kind: 'launch'; purpose: LaunchPurpose }
+  /** A Done (or Won't Do) ticket the owner added: Remove from Intake leads, and `under`, what led before, goes under the +. */
+  | { kind: 'remove'; under: Extract<PrimaryAction, { kind: 'resume' | 'launch' }> | null };
 
 /** A PR row leads with Merge, or Mark Ready for Review on the owner's draft; someone else's draft has none. */
 function pullRequestAction(pr: IntakeItem): PrimaryAction | null {
@@ -77,21 +80,25 @@ function pullRequestAction(pr: IntakeItem): PrimaryAction | null {
 }
 
 /**
- * The one button a row leads with. A PR row: Merge or Mark Ready. A ticket: its PR ready to merge first, then a Claude
- * session already open for what the ticket needs now, then opening one.
+ * The one button a row leads with. A PR row: Merge or Mark Ready. A ticket: its PR ready to merge first, then Remove
+ * from Intake on a finished ticket the owner added (`addedAt`), then a Claude session already open for what the ticket
+ * needs now, then opening one.
  */
 export function primaryAction(
   item: IntakeItem,
   items: readonly IntakeItem[],
   sessions: OpenSessions,
+  addedAt: IsoDate | null = null,
 ): PrimaryAction | null {
   if (item.kind === 'github-pr') return pullRequestAction(item);
   const purpose = launchPurpose(item);
   if (purpose === null) return null;
   const merge = mergeablePullRequest(item, items);
   if (merge) return { kind: 'merge', ...merge };
-  if (sessions[item.id]?.includes(purpose)) return { kind: 'resume', purpose };
-  return { kind: 'launch', purpose };
+  const launch = sessions[item.id]?.includes(purpose)
+    ? ({ kind: 'resume', purpose } as const)
+    : ({ kind: 'launch', purpose } as const);
+  return item.kind === 'jira' && addedAt !== null && ticketFinished(item) ? { kind: 'remove', under: launch } : launch;
 }
 
 /** A PR nested under a ticket whose Claude session is open: the ticket, and what Resume switches to there. */
@@ -102,7 +109,8 @@ export interface ParentResume {
 
 /** The parent ticket's Resume, for a PR nested under it; null unless that ticket's primary is Resume. */
 export function parentResume(parent: IntakeItem | null, parentPrimary: PrimaryAction | null): ParentResume | null {
-  return parent && parentPrimary?.kind === 'resume' ? { ticket: parent, purpose: parentPrimary.purpose } : null;
+  const lead = parentPrimary?.kind === 'remove' ? parentPrimary.under : parentPrimary;
+  return parent && lead?.kind === 'resume' ? { ticket: parent, purpose: lead.purpose } : null;
 }
 
 /** What the + next to the primary offers. */
@@ -121,6 +129,8 @@ export type MoreAction =
   /** Assign To…: hands the ticket to someone on its sprint board, or to nobody, without moving it. */
   | { type: 'assign-ticket' }
   | { type: 'remove' }
+  /** Resume, when Remove from Intake leads a finished ticket the owner added. */
+  | { type: 'resume'; purpose: LaunchPurpose }
   /** Start or QA in a worker app other than the one Settings names. */
   | { type: 'launch-with'; purpose: LaunchPurpose; app: TerminalApp };
 
@@ -130,8 +140,9 @@ export type MoreAction =
  * In Progress, Move to In QA on one In Review, or Close Ticket as Done on one In QA (each read with the owner's status
  * translations); else the step forward along the flow (Backlog to Selected for Development to In Development), then
  * the step back; then Assign To… and Close Ticket as Won't Do on every Jira ticket. Steps need the Jira API for the
- * ticket's site (`jiraSite`), and show greyed out without it; Remove on an item the owner added (`addedAt`); last, when Start or QA leads, Start (or QA) with each worker
- * app, for a launch in a different one than Settings names.
+ * ticket's site (`jiraSite`), and show greyed out without it; Remove on an item the owner added (`addedAt`), unless
+ * it leads, and then Resume first when a session is open; last, when Start or QA leads (or would, but for Remove), Start
+ * (or QA) with each worker app, for a launch in a different one than Settings names.
  */
 export function moreActions(
   item: IntakeItem,
@@ -140,6 +151,8 @@ export function moreActions(
   jiraSite: string | null = null,
 ): MoreAction[] {
   const actions: MoreAction[] = [];
+  const under = primary?.kind === 'remove' ? primary.under : primary;
+  if (primary?.kind === 'remove' && under?.kind === 'resume') actions.push({ type: 'resume', purpose: under.purpose });
   if (item.kind === 'github-pr') {
     const availability = mergeAvailability(item);
     if ('methods' in availability && primary?.kind === 'merge') {
@@ -159,9 +172,9 @@ export function moreActions(
     if (previous) actions.push({ type: 'step-ticket', to: previous, back: true, ...needsApi });
     actions.push({ type: 'assign-ticket' }, { type: 'close-wont-do' });
   }
-  if (addedAt !== null) actions.push({ type: 'remove' });
-  if (primary?.kind === 'launch') {
-    for (const app of TERMINAL_APPS) actions.push({ type: 'launch-with', purpose: primary.purpose, app });
+  if (addedAt !== null && primary?.kind !== 'remove') actions.push({ type: 'remove' });
+  if (under?.kind === 'launch') {
+    for (const app of TERMINAL_APPS) actions.push({ type: 'launch-with', purpose: under.purpose, app });
   }
   return actions;
 }
@@ -188,5 +201,7 @@ export function primaryPresentation(action: PrimaryAction, item: IntakeItem): { 
       return { label: 'Resume', icon: 'play' };
     case 'launch':
       return { label: action.purpose === 'qa' ? 'QA' : 'Start', icon: 'play' };
+    case 'remove':
+      return { label: 'Remove from Intake', icon: 'x' };
   }
 }

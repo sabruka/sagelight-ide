@@ -98,6 +98,7 @@ right for the row's other actions. Enter runs the primary button too.
 | The row | Primary button |
 | --- | --- |
 | A ticket **In Review** whose linked PR is approved by a person and GitHub would merge | **Merge PR** |
+| A **Done** or **Won't Do** ticket you added (Resume, when a session is open, moves to the top of its **+**) | **Remove from Intake** |
 | A Claude session for it is still open in your worker app | **Resume** |
 | A ticket **In QA** | **QA** |
 | Anything else | **Start** |

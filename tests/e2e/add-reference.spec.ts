@@ -13,6 +13,7 @@ const root = join(import.meta.dirname, '..', '..');
 const SEEDED = 'Rate-limit the bulk export endpoint';
 const PR = 'WIP: split the settings page';
 const TICKET = 'Invented: the receipt total rounds down';
+const DONE = 'Invented: the invoice footer overlaps';
 
 const search = JSON.parse(
   readFileSync(join(root, 'src', 'main', 'infra', 'github', 'fixtures', 'search.json'), 'utf8'),
@@ -64,6 +65,17 @@ test.beforeAll(async () => {
     status: 'In Development',
     category: 'indeterminate',
     assignee: { accountId: 'acct-someone', displayName: 'Ana Invented' },
+    sprint: null,
+    flagged: false,
+    development: null,
+    updated: '2026-12-08T09:00:00.000Z',
+  });
+  fake.issues.set('PLAT-601', {
+    key: 'PLAT-601',
+    summary: DONE,
+    status: 'Done',
+    category: 'done',
+    assignee: { accountId: 'acct-owner', displayName: 'Owner Invented' },
     sprint: null,
     flagged: false,
     development: null,
@@ -140,4 +152,23 @@ test('text that is neither, a merged PR and an unknown ticket each say why, addi
   await field().press('Escape');
   await expect(field()).toBeHidden();
   expect(await listed()).toHaveLength(5);
+});
+
+test('an added Done ticket leads with Remove from Intake, which takes it out', async () => {
+  await add('PLAT-601');
+  const done = page.getByRole('listitem', { name: new RegExp(DONE) });
+  const primary = done.getByRole('group', { name: 'Primary action' });
+  await done.hover();
+  await expect(primary.getByRole('button', { name: 'Remove from Intake' })).toBeVisible();
+  await primary.getByRole('button', { name: 'Remove from Intake' }).click();
+  await expect(done).toHaveCount(0);
+  await expect
+    .poll(listed)
+    .toEqual([
+      '# Pinned',
+      expect.stringContaining(PR),
+      expect.stringContaining(TICKET),
+      '# Everything else',
+      expect.stringContaining(SEEDED),
+    ]);
 });
