@@ -36,7 +36,7 @@ import {
 import { Menu, type MenuItem } from '../../ui/Menu';
 import { useNow } from '../../ui/useNow';
 import { Confirm } from './Confirm';
-import { HOLD_MS, HoldGesture, shortDate, STATE_STYLE } from './plan-ui';
+import { HOLD_MS, HoldGesture, keepMeasured, shortDate, STATE_STYLE } from './plan-ui';
 
 type PlanFlowNode = Node<{ node: PlanNode; status: NodeStatus | undefined; editing: boolean }, 'plan'>;
 
@@ -226,7 +226,9 @@ function BoardInner({ project, editing, onEdit, onEditNode, onSelectEdge }: Boar
   const menuRef = useRef<HTMLDivElement>(null);
   const now = useNow();
 
-  useEffect(() => setNodes(toFlow(project, editing)), [project, editing, setNodes]);
+  // Fresh node objects keep the sizes React Flow measured: without them it hides every node until it measures again,
+  // and its resize observer never fires for a node whose size did not change, so a refresh would blank the board.
+  useEffect(() => setNodes((current) => keepMeasured(toFlow(project, editing), current)), [project, editing, setNodes]);
 
   // Fit the whole flow once its nodes have their sizes.
   const measured = useNodesInitialized();

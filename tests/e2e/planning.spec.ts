@@ -140,8 +140,7 @@ test('creates a project from an epic in Jira', async () => {
 });
 
 test('the board shows the 8 nodes in their detected states', async () => {
-  // The first read goes through the fake Jira and Confluence; under a full suite's load it can pass 5 s.
-  await expect(node('Technical Design / RFC, Completed')).toBeVisible({ timeout: 15_000 });
+  await expect(node('Technical Design / RFC, Completed')).toBeVisible();
   for (const name of [
     'Feature Pitch, Completed',
     'Plan / PRD, Blocked',

@@ -140,3 +140,18 @@ export function visibleInterval(
     page.removeEventListener('visibilitychange', changed);
   };
 }
+
+/**
+ * `next`, each node carrying the size React Flow measured for its id in `current`. Without it, fresh node objects hide
+ * until React Flow measures them again, and its resize observer never fires for a node whose size did not change.
+ */
+export function keepMeasured<N extends { id: string; measured?: { width?: number; height?: number } }>(
+  next: readonly N[],
+  current: readonly N[],
+): N[] {
+  const sizes = new Map(current.flatMap((node) => (node.measured ? [[node.id, node.measured] as const] : [])));
+  return next.map((node) => {
+    const size = sizes.get(node.id);
+    return size && !node.measured ? { ...node, measured: size } : node;
+  });
+}
