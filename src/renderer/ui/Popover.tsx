@@ -11,13 +11,23 @@ interface PopoverProps {
   children: ReactNode;
 }
 
-/** Places the panel below its anchor, or above when it would spill out of the nearest `data-popover-bounds`. */
+/**
+ * Places the panel below its anchor, or above when it would spill out of the nearest `data-popover-bounds` below and
+ * there is more room above. When neither side holds it all, it is capped to the room on its side and scrolls, so no
+ * item is ever cut off.
+ */
 function place(panel: HTMLDivElement | null) {
   const anchor = panel?.parentElement;
   if (!panel || !anchor) return;
-  const bounds = panel.closest('[data-popover-bounds]')?.getBoundingClientRect() ?? { bottom: window.innerHeight };
-  const fitsBelow = anchor.getBoundingClientRect().bottom + panel.offsetHeight + MARGIN_PX <= bounds.bottom;
-  panel.dataset.side = fitsBelow ? 'below' : 'above';
+  const area = panel.closest('[data-popover-bounds]')?.getBoundingClientRect();
+  const top = Math.max(area?.top ?? 0, 0);
+  const bottom = Math.min(area?.bottom ?? window.innerHeight, window.innerHeight);
+  const box = anchor.getBoundingClientRect();
+  const below = bottom - box.bottom - MARGIN_PX;
+  const above = box.top - top - MARGIN_PX;
+  const side = panel.scrollHeight <= below || below >= above ? 'below' : 'above';
+  panel.dataset.side = side;
+  panel.style.maxHeight = `${Math.max(side === 'below' ? below : above, 0)}px`;
 }
 
 /** A floating panel that closes on Escape or a click outside. */
@@ -48,7 +58,7 @@ export function Popover({ open, onClose, anchor, align = 'end', children }: Popo
       {open && (
         <div
           ref={place}
-          className={`absolute top-full z-30 mt-1 w-max max-w-md min-w-56 rounded-md bg-raised p-1 shadow-xl ring-1 shadow-black/50 ring-line data-[side=above]:top-auto data-[side=above]:bottom-full data-[side=above]:mt-0 data-[side=above]:mb-1 ${align === 'end' ? 'right-0' : 'left-0'}`}
+          className={`absolute top-full z-30 mt-1 w-max overflow-y-auto overscroll-contain max-w-md min-w-56 rounded-md bg-raised p-1 shadow-xl ring-1 shadow-black/50 ring-line data-[side=above]:top-auto data-[side=above]:bottom-full data-[side=above]:mt-0 data-[side=above]:mb-1 ${align === 'end' ? 'right-0' : 'left-0'}`}
         >
           {children}
         </div>
