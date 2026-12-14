@@ -254,3 +254,37 @@ test('without the Jira API set up, the flow steps show greyed out, saying why, a
   await page.keyboard.press('Escape');
   expect(jiraWrites().length).toBe(before);
 });
+
+test("in the smallest window, every row's + menu fits inside the list, its first item in view and its last reachable", async () => {
+  const size = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getSize());
+  // The window's minimum size: the list is too short for a ticket's whole menu above or below most rows.
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(900, 600));
+  await expect.poll(() => page.evaluate(() => window.innerHeight)).toBeLessThan(600);
+  const inView = (item: ReturnType<Page['getByRole']>) =>
+    item.evaluate((el) => {
+      const { left, right, top, bottom } = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2));
+    });
+  try {
+    for (const title of [STARTED, REVIEWING, DOING, TESTING, WAITING]) {
+      await openMore(title);
+      const menu = page.getByRole('menu', { name: 'More actions' });
+      const items = menu.getByRole('menuitem');
+      // The first item would sit under the page header if the menu ran past the top of the list.
+      expect(await inView(items.first()), `${title}: first item`).toBe(true);
+      const list = (await page.locator('[data-popover-bounds]').boundingBox())!;
+      const box = (await menu.locator('..').boundingBox())!;
+      expect(box.y, `${title}: menu top`).toBeGreaterThanOrEqual(list.y);
+      expect(box.y + box.height, `${title}: menu bottom`).toBeLessThanOrEqual(list.y + list.height);
+      await items.last().scrollIntoViewIfNeeded();
+      expect(await inView(items.last()), `${title}: last item`).toBe(true);
+      await page.keyboard.press('Escape');
+      await expect(menu).toHaveCount(0);
+    }
+  } finally {
+    await app.evaluate(
+      ({ BrowserWindow }, [width, height]) => BrowserWindow.getAllWindows()[0]!.setSize(width!, height!),
+      size,
+    );
+  }
+});
