@@ -331,3 +331,6 @@ Coming soon. **Settings → Appearance** shows a **Coming Soon!** banner where t
 ## Version History
 
 <!-- One line per release, newest first: `- 0.2.0 (2026-12-20): what changed`. -->
+
+- 0.1.0 (2026-12-14): first release. Intake, Start, QA and Review in iTerm, Herdr or the Workspace, Planning,
+  Workspace Maintenance, and a first-run setup.
