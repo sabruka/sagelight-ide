@@ -3,10 +3,6 @@ AI-Assisted custom IDE.
 
 ## Quick Start Guide
 
-
-
-## Install
-
 Sagelight runs on Apple Silicon Macs (M1 or later). It ranks your Jira tickets and GitHub PRs in one list, **Intake**,
 and opens Claude Code on any of them in the right repo.
 
