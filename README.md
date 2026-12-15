@@ -77,7 +77,8 @@ tile starts it again the same way (`make run` in the folder you last ran it from
 ### Releasing
 
 1. Bump `version` in `package.json` and commit.
-2. `make dist`. On a clean checkout on an Apple Silicon Mac, it runs typecheck, lint and the unit tests, builds
+2. `make dist-mac` (or `make dist`, which builds every supported platform: macOS for now). On a clean checkout on an
+   Apple Silicon Mac, it runs typecheck, lint and the unit tests, builds
    `dist/Sagelight-IDE-<version>-arm64.dmg`, then mounts it and runs the packaged app's self-test in the background.
    It prints the DMG's SHA-256.
 3. On GitHub, draft a release with tag `v<version>`, attach the DMG, and paste
