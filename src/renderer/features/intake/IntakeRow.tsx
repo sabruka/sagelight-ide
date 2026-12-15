@@ -148,6 +148,8 @@ interface IntakeRowProps {
   steppedAway: boolean;
   /** Merge, Mark Ready for Review, Resume, QA or Start; null when the row has none. */
   primary: PrimaryAction | null;
+  /** What the Claude sessions open on the item were started for: the + offers Resume Review over Review. */
+  openPurposes: readonly LaunchPurpose[];
   /** A PR nested under a ticket whose primary is Resume: that Resume, shown left of the PR's own primary. */
   resume: ParentResume | null;
   /** Settings → Intake row buttons: which of Bump, Park, Pin and Snooze show. Their shortcuts work either way. */
@@ -175,6 +177,7 @@ export function IntakeRow(props: IntakeRowProps) {
     working,
     steppedAway,
     primary,
+    openPurposes,
     resume,
     controls,
     jiraSite,
@@ -422,7 +425,7 @@ export function IntakeRow(props: IntakeRowProps) {
               onRun={() => actions.primary(entry, primary)}
               more={
                 <MoreMenu
-                  actions={moreActions(item, primary, entry.addedAt, jiraSite)}
+                  actions={moreActions(item, primary, entry.addedAt, jiraSite, openPurposes)}
                   open={panel?.kind === 'more'}
                   disabled={busy}
                   onToggle={() => toggle({ kind: 'more' })}
@@ -562,7 +565,11 @@ const cannotNest = (keys: readonly string[]) =>
 /** How many outline colours the themes define (`--set-0`…`--set-5`); sets past that reuse them. */
 const SET_COLORS = 6;
 
-const PURPOSE_HINT: Record<LaunchPurpose, string> = { 'pick-up': 'open Claude on', qa: 'open Claude to QA' };
+const PURPOSE_HINT: Record<LaunchPurpose, string> = {
+  'pick-up': 'open Claude on',
+  qa: 'open Claude to QA',
+  review: 'open Claude to review',
+};
 
 interface PrimaryButtonProps {
   action: PrimaryAction;

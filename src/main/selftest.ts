@@ -12,12 +12,14 @@ import { bundledAgentsDir, claudeExecutablePath } from './paths';
 
 const API_AREAS = ['intake', 'assistant', 'feedback', 'itemState', 'pullRequests', 'launches', 'settings'];
 
+// A new profile opens on first-run setup instead of the top bar; either proves the renderer rendered.
 const NAV_LABELS = `new Promise((resolve, reject) => {
   const deadline = Date.now() + 10000;
   const poll = () => {
     const labels = [...document.querySelectorAll('nav[aria-label="Primary"] button')].map((b) => b.textContent);
-    if (labels.length > 0) resolve(labels);
-    else if (Date.now() > deadline) reject(new Error('top bar did not render'));
+    if (labels.length === 0 && document.querySelector('[aria-label="Set up Sagelight"]')) resolve(['Set up Sagelight']);
+    else if (labels.length > 0) resolve(labels);
+    else if (Date.now() > deadline) reject(new Error('neither the top bar nor setup rendered'));
     else setTimeout(poll, 50);
   };
   poll();
@@ -40,7 +42,7 @@ async function preloadApi(win: BrowserWindow): Promise<string> {
 async function windowShown(win: BrowserWindow): Promise<string> {
   const labels = (await win.webContents.executeJavaScript(NAV_LABELS)) as string[];
   if (process.env.SAGELIGHT_BACKGROUND !== '1' && !win.isVisible()) throw new Error('window is not visible');
-  return `window rendered, top bar shows ${labels.join(', ')}`;
+  return `window rendered: ${labels.join(', ')}`;
 }
 
 export async function runSelftest(win: BrowserWindow): Promise<void> {

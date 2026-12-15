@@ -23,12 +23,21 @@ npmRebuild: false
 # The SDK installs only the host's Claude Code binary, so each arch must be packaged on a matching host.
 beforePack: ./scripts/check-claude-binary.mjs
 mac:
+  # Apple Silicon only: the Agent SDK installs only the host's Claude Code binary, and releases are built on an arm64 Mac.
   target:
     - target: dmg
-      arch: [arm64, x64]
+      arch: [arm64]
+  artifactName: Sagelight-IDE-${version}-${arch}.${ext}
   category: public.app-category.productivity
-  # Unsigned for v1; signing and notarization come later.
-  identity: null
+  # Ad-hoc signed, not notarized (no Apple Developer ID). An unsigned bundle shows as "damaged" on Apple Silicon;
+  # ad-hoc lets users approve it once in System Settings → Privacy & Security → Open Anyway.
+  identity: '-'
+  # Hardened runtime only matters for notarization, and with ad-hoc signing it blocks loading the native addons.
+  hardenedRuntime: false
+dmg:
+  artifactName: Sagelight-IDE-${version}-${arch}.${ext}
+  # The .blockmap only serves auto-update, which Sagelight does not have.
+  writeUpdateInfo: false
 win:
   target:
     - target: nsis

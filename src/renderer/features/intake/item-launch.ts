@@ -131,11 +131,16 @@ export type MoreAction =
   | { type: 'remove' }
   /** Resume, when Remove from Intake leads a finished ticket the owner added. */
   | { type: 'resume'; purpose: LaunchPurpose }
-  /** Start or QA in a worker app other than the one Settings names. */
+  /** Start or QA in a worker app other than the one Settings names; Review in the one picked. */
   | { type: 'launch-with'; purpose: LaunchPurpose; app: TerminalApp };
 
+/** A PR someone asked the owner to review: the + opens Claude to review it. */
+export const offersReview = (item: IntakeItem): boolean =>
+  item.kind === 'github-pr' && item.metadata.role === 'review-requested';
+
 /**
- * The +'s actions: on a PR row, the repo's merge methods the primary doesn't use (none while GitHub would refuse), then
+ * The +'s actions: on a PR someone asked the owner to review, Resume when its review session is open (`open`: the
+ * purposes of the item's open sessions), else Review with each worker app; then, on a PR row, the repo's merge methods the primary doesn't use (none while GitHub would refuse), then
  * Copy Review Request Message on every PR, then Close on the owner's own PR; Move Ticket to In Review on a Jira ticket
  * In Progress, Move to In QA on one In Review, or Close Ticket as Done on one In QA (each read with the owner's status
  * translations); else the step forward along the flow (Backlog to Selected for Development to In Development), then
@@ -149,10 +154,15 @@ export function moreActions(
   primary: PrimaryAction | null,
   addedAt: IsoDate | null,
   jiraSite: string | null = null,
+  open: readonly LaunchPurpose[] = [],
 ): MoreAction[] {
   const actions: MoreAction[] = [];
   const under = primary?.kind === 'remove' ? primary.under : primary;
   if (primary?.kind === 'remove' && under?.kind === 'resume') actions.push({ type: 'resume', purpose: under.purpose });
+  if (offersReview(item)) {
+    if (open.includes('review')) actions.push({ type: 'resume', purpose: 'review' });
+    else for (const app of TERMINAL_APPS) actions.push({ type: 'launch-with', purpose: 'review', app });
+  }
   if (item.kind === 'github-pr') {
     const availability = mergeAvailability(item);
     if ('methods' in availability && primary?.kind === 'merge') {
@@ -189,6 +199,9 @@ function apiHandles(item: IntakeItem, jiraSite: string | null): boolean {
   }
 }
 
+/** What the button or menu item that opens Claude for a purpose reads. */
+export const LAUNCH_LABEL: Record<LaunchPurpose, string> = { 'pick-up': 'Start', qa: 'QA', review: 'Review' };
+
 /** The primary button's label and icon. Every primary reads "Label ▷": the icon goes after the label. */
 export function primaryPresentation(action: PrimaryAction, item: IntakeItem): { label: string; icon: IconName } {
   switch (action.kind) {
@@ -200,7 +213,7 @@ export function primaryPresentation(action: PrimaryAction, item: IntakeItem): { 
     case 'resume':
       return { label: 'Resume', icon: 'play' };
     case 'launch':
-      return { label: action.purpose === 'qa' ? 'QA' : 'Start', icon: 'play' };
+      return { label: LAUNCH_LABEL[action.purpose], icon: 'play' };
     case 'remove':
       return { label: 'Remove from Intake', icon: 'x' };
   }

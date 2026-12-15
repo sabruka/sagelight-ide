@@ -624,6 +624,7 @@ export const seedSettings = (scenario: FakeScenario): AppSettings => ({
   planningFolder: '~/Documents/Sagelight Planning',
   pet: null,
   jira: { site: null, email: null },
+  setupDone: true,
   hasApiKey: false,
   hasJiraToken: false,
 });
@@ -631,6 +632,7 @@ export const seedSettings = (scenario: FakeScenario): AppSettings => ({
 export const seedPrerequisites = (): Prerequisite[] => [
   { id: 'claude', ok: true, detail: 'version 2.4.1, logged in', fixHint: null },
   { id: 'gh', ok: false, detail: 'gh is installed but not logged in', fixHint: 'gh auth login' },
+  { id: 'repos', ok: true, detail: '12 git repos in ~/git', fixHint: null },
 ];
 
 /** What the fake prompt bar adds when asked to add something: a ticket the seed does not hold. */

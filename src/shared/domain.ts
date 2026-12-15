@@ -178,8 +178,11 @@ export type CoreAgentName = (typeof CORE_AGENTS)[number];
 export const TERMINAL_APPS = ['iterm', 'herdr', 'native'] as const;
 export type TerminalApp = (typeof TERMINAL_APPS)[number];
 
-/** Why Claude starts on an item: the owner picks it up (Start), or QAs a ticket that is In QA. */
-export const LAUNCH_PURPOSES = ['pick-up', 'qa'] as const;
+/**
+ * Why Claude starts on an item: the owner picks it up (Start), QAs a ticket that is In QA, or reviews a PR someone
+ * asked them to review.
+ */
+export const LAUNCH_PURPOSES = ['pick-up', 'qa', 'review'] as const;
 export type LaunchPurpose = (typeof LAUNCH_PURPOSES)[number];
 
 /**
@@ -263,7 +266,10 @@ export interface AppSettings {
   models: { fetch: string; rank: string };
   /** Where Start opens Claude. */
   terminalApp: TerminalApp;
-  /** The skill Start runs on a Jira ticket, with the key after it: `/personal_scripts:pick-up-ticket`. */
+  /**
+   * The skill Start runs on a Jira ticket, with the key after it, such as `/personal_scripts:pick-up-ticket`. Empty runs
+   * Sagelight's built-in pick-up prompt instead.
+   */
   pickUpSkill: string;
   /** What QA asks Claude on a ticket that is In QA. `<TICKET>` stands for the key. */
   qaPrompt: string;
@@ -314,6 +320,8 @@ export interface AppSettings {
   pet: string | null;
   /** The one Jira Cloud site and the account email the REST API is called as; null until set. */
   jira: JiraSettings;
+  /** False until first-run setup is finished or skipped; the window shows setup instead of the app while false. */
+  setupDone: boolean;
   /** Read-only view: whether an API key is stored in the keychain. */
   hasApiKey: boolean;
   /** Read-only view: whether a Jira API token is stored in the keychain. */
@@ -350,7 +358,8 @@ export type PetFrames = Readonly<Record<string, readonly string[]>>;
 export type SettingsPatch = Partial<Omit<AppSettings, 'hasApiKey' | 'hasJiraToken'>>;
 
 export interface Prerequisite {
-  id: 'claude' | 'gh';
+  /** `claude`: Claude Code on PATH and logged in. `gh`: the GitHub CLI, logged in. `repos`: git repos in the repo folders. */
+  id: 'claude' | 'gh' | 'repos';
   ok: boolean;
   detail: string;
   fixHint: string | null;

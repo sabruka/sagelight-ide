@@ -7,6 +7,7 @@ import { _electron as electron, expect, test, type ElectronApplication, type Pag
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { seedSetUpProfile } from './seed';
 
 const root = join(import.meta.dirname, '..', '..');
 const fixture = join(root, 'src', 'main', 'infra', 'github', 'fixtures', 'search.json');
@@ -46,6 +47,7 @@ test.describe.configure({ mode: 'serial' });
 
 test.beforeAll(async () => {
   scratch = mkdtempSync(join(tmpdir(), 'sagelight-focus-e2e-'));
+  seedSetUpProfile(join(scratch, 'profile'));
   await launch();
   await page.evaluate(() => window.sagelight.intake.refresh());
 });
@@ -121,7 +123,7 @@ test('the Settings On-Call inputs save channels without their # and teams, and a
   const section = page.getByRole('region', { name: 'On-Call' });
   const channels = section.getByRole('textbox', { name: 'On-call Slack channels' });
   const teams = section.getByRole('textbox', { name: 'On-call teams' });
-  await expect(channels).toHaveValue('ask-grownups-growth-squad');
+  await expect(channels).toHaveValue('');
 
   await channels.fill('#ask-invented, ask-other');
   await channels.press('Enter');
@@ -141,10 +143,10 @@ test('the Settings On-Call inputs save channels without their # and teams, and a
   expect(alerts).toMatchObject({ state: 'error', message: expect.stringContaining('SAGELIGHT_CLAUDE=off') });
 });
 
-test('the one review channel in Settings starts at gg-devs and saves a channel name without its #', async () => {
+test('the one review channel in Settings starts empty and saves a channel name without its #', async () => {
   await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Settings' }).click();
   const channel = page.getByRole('region', { name: 'GitHub' }).getByRole('textbox', { name: 'Review channel' });
-  await expect(channel).toHaveValue('gg-devs');
+  await expect(channel).toHaveValue('');
   await expect(page.getByRole('region', { name: 'Support' })).toHaveCount(0);
 
   await channel.fill('#invented-reviews');

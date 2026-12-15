@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { itemId, type IntakeItem, type IsoDate, type ItemKind } from './domain';
-import { jiraKeysOf, projectsOf } from './jira-keys';
+import { jiraKeysOf, projectsOf, reviewSessionTitle, ticketOfPullRequest } from './jira-keys';
 
 const item = (kind: ItemKind, externalId: string, title = '', branch?: string): IntakeItem => ({
   id: itemId(kind, externalId),
@@ -44,5 +44,32 @@ describe('jiraKeysOf', () => {
 
   it('reads nothing from Slack messages, issues and alerts', () => {
     expect(jiraKeysOf(item('slack', 'C1-2', 'PLAT-12 is broken'), projects)).toEqual([]);
+  });
+});
+
+describe('ticketOfPullRequest', () => {
+  it('prefers a key from a known project, wherever it sits', () => {
+    const pr = item('github-pr', 'acme/web#1', 'Bump UTF-8 handling', 'plat-12-utf');
+    expect(ticketOfPullRequest(pr, new Set(['PLAT']))).toBe('PLAT-12');
+  });
+
+  it('falls back to a key written in capitals, title first, then branch', () => {
+    expect(ticketOfPullRequest(item('github-pr', 'acme/web#1', 'GG-7: fix', 'PLAT-3'), new Set())).toBe('GG-7');
+    expect(ticketOfPullRequest(item('github-pr', 'acme/web#1', 'Fix login', 'PLAT-3-login'), new Set())).toBe('PLAT-3');
+  });
+
+  it('reads no key from a lowercase branch of an unknown project', () => {
+    expect(ticketOfPullRequest(item('github-pr', 'acme/web#1', 'Fix login', 'fix-123-login'), new Set())).toBeNull();
+  });
+});
+
+describe('reviewSessionTitle', () => {
+  it('names the session for the ticket, else for the PR', () => {
+    expect(reviewSessionTitle(item('github-pr', 'acme/web#1', 'PLAT-12 Fix login'), new Set())).toBe(
+      'Review Request: PLAT-12',
+    );
+    expect(reviewSessionTitle(item('github-pr', 'acme/web#1', 'Fix login'), new Set())).toBe(
+      'Review Request: acme/web#1',
+    );
   });
 });

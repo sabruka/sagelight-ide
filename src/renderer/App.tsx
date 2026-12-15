@@ -7,6 +7,8 @@ import { useCurrentPet, usePetFromSettings } from './features/pet/current-pet';
 import { useThemeFromSettings } from './theme/current-theme';
 import { sagelight } from './api';
 import { selectSpace } from './features/workspace/workspace-store';
+import { SetupView } from './features/setup/SetupView';
+import { useSetupGate } from './features/setup/setup-gate';
 
 /** The top bar and the page header, 40px each: the pet's tile is as tall as both. */
 const PET_TILE_PX = 80;
@@ -17,6 +19,7 @@ export function App() {
   useThemeFromSettings();
   usePetFromSettings();
   const pet = useCurrentPet();
+  const gate = useSetupGate();
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -38,6 +41,10 @@ export function App() {
       }),
     [],
   );
+
+  // Nothing until settings say whether setup is done, so a new user never sees the app flash first.
+  if (gate === 'loading') return <div className="h-full bg-canvas" />;
+  if (gate === 'setup') return <SetupView onNavigate={setActive} />;
 
   return (
     <div

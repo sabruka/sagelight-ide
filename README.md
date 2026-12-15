@@ -5,7 +5,29 @@ AI-Assisted custom IDE.
 
 
 
-## Installation Instructions
+## Install
+
+Sagelight runs on Apple Silicon Macs (M1 or later).
+
+1. Install [Claude Code](https://claude.com/claude-code) and the [GitHub CLI](https://cli.github.com). Run `claude` and
+   `gh auth login` in a terminal once each to log in.
+2. Download `Sagelight-IDE-<version>-arm64.dmg` from the latest
+   [release](https://github.com/sabruka/sagelight-ide/releases/latest).
+3. Open the DMG and drag **Sagelight IDE** into **Applications**.
+4. Open Sagelight from Applications. macOS says **"Apple could not verify 'Sagelight IDE' is free of malware"**, because
+   Sagelight is not notarized by Apple. Click **Done**, then open **System Settings → Privacy & Security**, scroll to
+   **Security**, and click **Open Anyway** next to "Sagelight IDE was blocked". Confirm with your password. You do this
+   once; later launches open normally.
+
+   From a terminal instead: `xattr -dr com.apple.quarantine "/Applications/Sagelight IDE.app"`, then open it.
+5. Sagelight opens on **Set up Sagelight**. It checks Claude Code and GitHub, asks for your Jira API token, where your
+   repos live, and how Start opens Claude. Skip anything for now; **Settings → Prerequisites → Run setup again** brings
+   it back.
+
+To update, download the new DMG and replace the app in Applications. Your settings stay in
+`~/Library/Application Support/Sagelight`.
+
+## Development
 
 Needs [nvm](https://github.com/nvm-sh/nvm) (the repo pins Node 24 in `.nvmrc`), [Claude Code](https://claude.com/claude-code) signed in, and the GitHub CLI (`gh`) signed in.
 
@@ -16,6 +38,18 @@ make run
 `make run` installs dependencies on first use, then starts Sagelight in development mode. On macOS, after you quit it, its Dock
 tile starts it again the same way (`make run` in the folder you last ran it from; output in
 `node_modules/.sagelight-dev/dock-launch.log`), instead of Electron's welcome page.
+
+### Releasing
+
+1. Bump `version` in `package.json` and commit.
+2. `make dist`. On a clean checkout on an Apple Silicon Mac, it runs typecheck, lint and the unit tests, builds
+   `dist/Sagelight-IDE-<version>-arm64.dmg`, then mounts it and runs the packaged app's self-test in the background.
+   It prints the DMG's SHA-256.
+3. On GitHub, draft a release with tag `v<version>`, attach the DMG, and paste
+   [docs/release-notes-template.md](docs/release-notes-template.md) as the notes.
+4. Add a line to [Version History](#version-history).
+
+The DMG is ad-hoc signed, not notarized: there is no Apple Developer ID. That is why installers need **Open Anyway**.
 
 ## The "> " prompt bar
 
@@ -256,4 +290,4 @@ which a pet that has one goes back to about half the time.
 
 ## Version History
 
-// Add things here as we release new versions.
+<!-- One line per release, newest first: `- 0.2.0 (2026-12-20): what changed`. -->

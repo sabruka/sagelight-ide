@@ -859,12 +859,12 @@ describe('ClaudeSlackSource', () => {
       expect(runner.queries[0]?.prompt).toContain('true for DMs and mentions that ask the owner for a review');
     });
 
-    it('collects review requests from #gg-devs by default', async () => {
+    it('reads no review channel on a new profile', async () => {
       const runner = fakeRunner({ workspaceUrl: null, messages: [] });
 
       await slackSource(deps(runner)).fetch(signal);
 
-      expect(runner.queries[0]?.prompt).toContain('in #gg-devs that ask for a review');
+      expect(runner.queries[0]?.prompt).not.toContain('Also collect review requests');
     });
   });
 
