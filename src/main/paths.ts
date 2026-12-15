@@ -7,11 +7,6 @@ export function bundledAgentsDir(): string {
   return app.isPackaged ? join(process.resourcesPath, 'agents') : join(app.getAppPath(), 'resources', 'agents');
 }
 
-/** The VPets shipped with the app: `resources/pets` in dev, `<resources>/pets` when packaged. */
-export function bundledPetsDir(): string {
-  return app.isPackaged ? join(process.resourcesPath, 'pets') : join(app.getAppPath(), 'resources', 'pets');
-}
-
 /** The app icon PNG: `resources/icon.png` in dev, `<resources>/icon.png` when packaged. */
 export function appIconPath(): string {
   return app.isPackaged ? join(process.resourcesPath, 'icon.png') : join(app.getAppPath(), 'resources', 'icon.png');
