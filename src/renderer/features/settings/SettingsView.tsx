@@ -1,13 +1,6 @@
 import { IDE_STATUSES, IDE_STATUS_LABEL, type IdeStatus } from '@shared/statuses';
 import { useRef, useState } from 'react';
-import {
-  JIRA_SITE,
-  TERMINAL_APPS,
-  type AppSettings,
-  type Prerequisite,
-  type RowControls,
-  type SettingsPatch,
-} from '@shared/domain';
+import { JIRA_SITE, TERMINAL_APPS, type AppSettings, type RowControls, type SettingsPatch } from '@shared/domain';
 import { sagelight } from '../../api';
 import { currentTheme } from '../../theme/current-theme';
 import { currentPet } from '../pet/current-pet';
@@ -23,6 +16,8 @@ import { claudeUsageNote } from './cost';
 import { Appearance } from './Appearance';
 import { ApiKeyField, PriorityListEditor, WorkspaceMapEditor } from './editors';
 import { JiraSettings } from './JiraSettings';
+import { PREREQUISITE_LABEL } from './prerequisite-labels';
+import { setupGate } from '../setup/setup-gate';
 import { Field, IntervalSelect, ModelSelect, Section, TextField } from './fields';
 
 const loadSettings = () => sagelight.settings.get();
@@ -43,7 +38,6 @@ const loadSuggestedSite = async (): Promise<string | null> => {
   return null;
 };
 
-const PREREQUISITE_LABEL: Record<Prerequisite['id'], string> = { claude: 'Claude Code', gh: 'GitHub CLI (gh)' };
 const FREE_INTERVALS = [1, 2, 5, 10, 15, 30, 60];
 const CLAUDE_INTERVALS = [15, 30, 60, 120, 240];
 
@@ -75,13 +69,22 @@ export function SettingsView() {
 /** Loads on its own, so a broken setup still shows what to fix. */
 function Prerequisites() {
   const { state, reload, retry } = useRemote(loadPrerequisites);
+  const [error, setError] = useState<string | null>(null);
+  const runSetup = () => setupGate.reopen().catch((failure: unknown) => setError(errorMessage(failure)));
   return (
     <Section
       title="Prerequisites"
+      error={error}
+      onDismissError={() => setError(null)}
       actions={
-        <Button variant="ghost" icon="refresh" onClick={reload}>
-          Check again
-        </Button>
+        <div className="flex items-center gap-1">
+          <Button variant="ghost" onClick={() => void runSetup()}>
+            Run setup again
+          </Button>
+          <Button variant="ghost" icon="refresh" onClick={reload}>
+            Check again
+          </Button>
+        </div>
       }
     >
       {state.status === 'loading' && <p className="py-2.5 text-meta text-fg-faint">Checking…</p>}
@@ -410,7 +413,7 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
       <Section title="Start" {...sectionProps('start')}>
         <Field
           label="Terminal app"
-          description="Start and QA open Claude here: a new tab in iTerm, or a new Space in Herdr. While that session is open, the row shows Resume, which switches to it."
+          description="Start and QA open Claude here: a new Space in the built-in Workspace, a new tab in iTerm, or a new Space in Herdr. While that session is open, the row shows Resume, which switches to it."
         >
           <Segmented
             label="Terminal app"
@@ -419,12 +422,15 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
             onChange={(terminalApp) => void update('start', { terminalApp })}
           />
         </Field>
-        <Field label="Pick-up skill" description="Start runs this on a Jira ticket, with the ticket key after it.">
+        <Field
+          label="Pick-up skill"
+          description="A Claude Code slash command Start runs on a Jira ticket, with the ticket key after it. Leave it empty to use Sagelight's built-in prompt."
+        >
           <TextField
             key={settings.pickUpSkill}
             label="Pick-up skill"
             value={settings.pickUpSkill}
-            placeholder="/personal_scripts:pick-up-ticket"
+            placeholder="Built-in prompt"
             onCommit={(pickUpSkill) => void update('start', { pickUpSkill })}
             className="w-72 font-mono"
           />

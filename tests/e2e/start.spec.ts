@@ -27,6 +27,7 @@ const QA_TICKET = 'Check the new password rules on staging';
 const REVIEW_TICKET = 'Show the order total on the receipt';
 const LINKED_PR = 'Add the order total to the receipt';
 const MULTI_TICKET = 'Show parents their order history';
+const ASKED_PR = 'GG-31 Cache the parent dashboard';
 
 let scratch: string;
 let home: string;
@@ -66,6 +67,18 @@ function seedStartIntake(dbFile: string): void {
     item('jira', 'PLAT-510', MULTI_TICKET, 'PLAT'),
     item('github-pr', 'acme/web#95', 'PLAT-510: order history page', 'acme/web', { repo: 'acme/web', number: 95 }),
     item('github-pr', 'acme/api#41', 'PLAT-510: order history endpoint', 'acme/api', { repo: 'acme/api', number: 41 }),
+    // Someone else's PR the owner is asked to review, for a ticket of a project Intake has none of.
+    {
+      ...item('github-pr', 'acme/shop#12', ASKED_PR, 'acme/shop', {
+        repo: 'acme/shop',
+        number: 12,
+        role: 'review-requested',
+        draft: false,
+        mergeState: 'blocked',
+        branch: 'gg-31-cache',
+      }),
+      url: 'https://github.com/acme/shop/pull/12',
+    },
   ];
   seedIntake(dbFile, items);
   seedAdded(
@@ -314,6 +327,53 @@ test('a PR nested under a ticket with a Claude session open gets Resume, without
   writeFileSync(herdrLs, JSON.stringify({ spaces: [] }));
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(resume).toHaveCount(0);
+});
+
+test('Review with Herdr on the + of a PR the owner is asked to review opens a Space named for its ticket', async () => {
+  await row(ASKED_PR).click({ position: { x: 12, y: 10 } });
+  await row(ASKED_PR).getByRole('button', { name: 'More actions' }).click();
+  await expect(page.getByRole('menu', { name: 'More actions' }).getByRole('menuitem')).toHaveText([
+    /^Review with iTerm/,
+    /^Review with Herdr/,
+    /^Review with Workspace/,
+    /^Copy Review Request Message/,
+  ]);
+  await page.getByRole('menuitem', { name: /^Review with Herdr/ }).click();
+
+  // acme/shop has no saved folder and no clone: Select Path picks one, and saves it for the repo.
+  await expect(confirm(ASKED_PR)).toContainText('No repo found for Review Request: GG-31.');
+  await confirm(ASKED_PR).getByRole('button', { name: 'Select Path' }).click();
+
+  await expect(row(ASKED_PR).getByRole('status')).toHaveText(`Opened Review Request: GG-31 in Herdr, in ${checkout}.`);
+  const space = lastSpace();
+  expect(space).toMatchObject({ name: 'Review Request: GG-31', folder: checkout, focus: true });
+  expect(space.argv.at(-1)).toMatch(/^Review https:\/\/github\.com\/acme\/shop\/pull\/12: /);
+
+  // While the review runs, the + offers Resume Review in its place.
+  writeFileSync(
+    herdrLs,
+    JSON.stringify({
+      spaces: [
+        { id: 'sp-gg', name: 'Review Request: GG-31', tabs: [{ terminals: [{ terminal: 't9', app: 'claude-code' }] }] },
+      ],
+    }),
+  );
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await row(ASKED_PR).getByRole('button', { name: 'More actions' }).click();
+  await expect(page.getByRole('menu', { name: 'More actions' }).getByRole('menuitem').first()).toHaveText(
+    /^Resume Review/,
+  );
+  const before = terminalAppCalls().length;
+  await page.getByRole('menuitem', { name: /^Resume Review/ }).click();
+  await expect(row(ASKED_PR).getByRole('status')).toHaveText('Switched to Review Request: GG-31 in Herdr.');
+  expect(terminalAppCalls().slice(before)[0]).toEqual({
+    type: 'terminalApp',
+    file: 'herdr-app',
+    args: ['do', 'space.select', '{"id":"sp-gg"}'],
+  });
+
+  writeFileSync(herdrLs, JSON.stringify({ spaces: [] }));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
 });
 
 test('with iTerm picked in Settings, QA on a ticket In QA opens an iTerm tab that runs the QA prompt', async () => {

@@ -178,9 +178,22 @@ describe('moreActions', () => {
     ]);
   });
 
-  it("offers Copy Review Request Message on someone else's PR, even a blocked one", () => {
+  it('offers Review with each worker app, then Copy Review Request Message, on a PR the owner is asked to review, even a blocked one', () => {
     const blocked = pr('web#1', { role: 'review-requested', mergeState: 'blocked' });
-    expect(moreActions(blocked, primaryAction(blocked, [], {}), null)).toEqual([{ type: 'copy-review-request' }]);
+    expect(moreActions(blocked, primaryAction(blocked, [], {}), null)).toEqual([
+      { type: 'launch-with', purpose: 'review', app: 'iterm' },
+      { type: 'launch-with', purpose: 'review', app: 'herdr' },
+      { type: 'launch-with', purpose: 'review', app: 'native' },
+      { type: 'copy-review-request' },
+    ]);
+  });
+
+  it('offers Resume Review in place of Review while its review session is open', () => {
+    const asked = pr('web#1', { role: 'review-requested' });
+    expect(moreActions(asked, primaryAction(asked, [], {}), null, null, ['review']).slice(0, 2)).toEqual([
+      { type: 'resume', purpose: 'review' },
+      { type: 'merge', method: 'merge' },
+    ]);
   });
 
   it("offers Copy Review Request Message and Close on the owner's draft", () => {

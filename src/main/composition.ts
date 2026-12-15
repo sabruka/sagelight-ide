@@ -126,7 +126,12 @@ export function compose(): Composition {
   });
   registerSettingsIpc({
     settings,
-    checkPrerequisites: () => checkPrerequisites({ exec: execFileText, bundledClaude: claudeExecutablePath }),
+    checkPrerequisites: () =>
+      checkPrerequisites({
+        exec: execFileText,
+        repoFolders: () => settings.get().repoFolders,
+        discoverRepos: (roots) => discoverRepos(roots),
+      }),
     testJira: () => jiraApi.testConnection(AbortSignal.timeout(20_000)),
     jiraTokenStandIn: fakeJira !== undefined,
   });

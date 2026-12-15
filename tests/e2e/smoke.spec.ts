@@ -2,6 +2,7 @@ import { _electron as electron, expect, test, type ElectronApplication } from '@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { seedSetUpProfile } from './seed';
 
 const root = join(import.meta.dirname, '..', '..');
 let app: ElectronApplication;
@@ -9,6 +10,7 @@ let userData: string;
 
 test.beforeAll(async () => {
   userData = mkdtempSync(join(tmpdir(), 'sagelight-e2e-'));
+  seedSetUpProfile(userData);
   app = await electron.launch({ args: [root], env: { ...process.env, SAGELIGHT_USER_DATA: userData } });
 });
 

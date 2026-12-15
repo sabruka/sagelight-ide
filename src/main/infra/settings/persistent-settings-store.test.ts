@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AppSettings } from '@shared/domain';
-import { DEFAULT_SETTINGS } from './defaults';
+import { DEFAULT_SETTINGS, LEGACY_DEFAULTS } from './defaults';
 import {
   PersistentSettingsStore,
   settingsPatchSchema,
@@ -25,14 +25,68 @@ describe('PersistentSettingsStore', () => {
     expect(new PersistentSettingsStore(mapStore(), cipher()).get()).toEqual(DEFAULT_SETTINGS);
   });
 
-  it("opens Start in Herdr with the owner's pick-up skill, looking in ~/git, ~/src and ~/git_personal", () => {
+  it('opens Start in the Workspace with the built-in prompt on a new profile, looking in ~/git and ~/src', () => {
     expect(new PersistentSettingsStore(mapStore(), cipher()).get()).toMatchObject({
-      terminalApp: 'herdr',
-      pickUpSkill: '/personal_scripts:pick-up-ticket',
+      terminalApp: 'native',
+      pickUpSkill: '',
       qaPrompt: expect.stringMatching(/^QA <TICKET> using the description/),
-      repoFolders: ['~/git', '~/src', '~/git_personal'],
+      repoFolders: ['~/git', '~/src'],
       multiRepoFolder: '~/git/multirepo_projects',
     });
+  });
+
+  it('shows setup on a new profile, and writes nothing until something is saved', () => {
+    const kv = mapStore();
+
+    expect(new PersistentSettingsStore(kv, cipher()).get().setupDone).toBe(false);
+    expect(kv.data.has('settings')).toBe(false);
+  });
+
+  it('keeps a profile saved before setup existed on the values it had, counts it as set up, and saves that once', () => {
+    const kv = mapStore({ settings: { theme: 'orchid', workspaceMap: { PLAT: '/tmp/src' } } });
+
+    const settings = new PersistentSettingsStore(kv, cipher()).get();
+
+    expect(settings).toMatchObject({
+      theme: 'orchid',
+      workspaceMap: { PLAT: '/tmp/src' },
+      terminalApp: 'herdr',
+      pickUpSkill: '/personal_scripts:pick-up-ticket',
+      reviewChannel: 'gg-devs',
+      repoFolders: ['~/git', '~/src', '~/git_personal'],
+      onCall: { channels: ['ask-grownups-growth-squad'], teams: [] },
+      ignoredReviewers: ['wott-pr-approver'],
+      setupDone: true,
+    });
+    const { hasApiKey: _key, hasJiraToken: _token, ...stored } = settings;
+    expect(kv.data.get('settings')).toEqual(stored);
+  });
+
+  it('fills a set-up profile from the new defaults, not the legacy ones', () => {
+    const kv = mapStore({ settings: { setupDone: true, theme: 'orchid' } });
+
+    expect(new PersistentSettingsStore(kv, cipher()).get()).toMatchObject({
+      theme: 'orchid',
+      terminalApp: 'native',
+      pickUpSkill: '',
+      reviewChannel: '',
+      setupDone: true,
+    });
+  });
+
+  it('persists setup as done, and back to not done for Run setup again', () => {
+    const kv = mapStore();
+    new PersistentSettingsStore(kv, cipher()).update(settingsPatchSchema.parse({ setupDone: true }));
+    expect(new PersistentSettingsStore(kv, cipher()).get().setupDone).toBe(true);
+
+    new PersistentSettingsStore(kv, cipher()).update(settingsPatchSchema.parse({ setupDone: false }));
+    expect(new PersistentSettingsStore(kv, cipher()).get().setupDone).toBe(false);
+  });
+
+  it('takes an empty pick-up skill for the built-in prompt, and refuses one with spaces', () => {
+    expect(settingsPatchSchema.parse({ pickUpSkill: '  ' })).toEqual({ pickUpSkill: '' });
+    expect(settingsPatchSchema.parse({ pickUpSkill: '/pick-up' })).toEqual({ pickUpSkill: '/pick-up' });
+    expect(() => settingsPatchSchema.parse({ pickUpSkill: 'pick up' })).toThrow();
   });
 
   it('persists the Start settings for the next launch', () => {
@@ -129,8 +183,8 @@ describe('PersistentSettingsStore', () => {
     ]);
   });
 
-  it('uses #gg-devs as the review channel until the owner names another', () => {
-    expect(new PersistentSettingsStore(mapStore(), cipher()).get().reviewChannel).toBe('gg-devs');
+  it('has no review channel on a new profile', () => {
+    expect(new PersistentSettingsStore(mapStore(), cipher()).get().reviewChannel).toBe('');
   });
 
   it('persists the review channel without a leading #, and refuses a name Slack would not take', () => {
@@ -226,11 +280,11 @@ describe('PersistentSettingsStore', () => {
     expect(settingsPatchSchema.parse({ slackCertaintyThreshold: 0 })).toEqual({ slackCertaintyThreshold: 0 });
   });
 
-  it('ignores reviews from wott-pr-approver unless the owner says otherwise', () => {
-    expect(new PersistentSettingsStore(mapStore(), cipher()).get().ignoredReviewers).toEqual(['wott-pr-approver']);
+  it('ignores no reviewers on a new profile', () => {
+    expect(new PersistentSettingsStore(mapStore(), cipher()).get().ignoredReviewers).toEqual([]);
   });
 
-  it('reads a stored file without the newer settings as the defaults', () => {
+  it('reads a stored file without the newer settings as the defaults it was saved under', () => {
     const {
       focus: _focus,
       onCall: _onCall,
@@ -243,15 +297,16 @@ describe('PersistentSettingsStore', () => {
       repoFolders: _folders,
       multiRepoFolder: _multi,
       slackCertaintyThreshold: _threshold,
+      setupDone: _setup,
       ...older
-    } = DEFAULT_SETTINGS;
+    } = LEGACY_DEFAULTS;
     const kv = mapStore({ settings: { ...older, workspaceMap: { PLAT: '/tmp/src' } } });
 
     expect(new PersistentSettingsStore(kv, cipher()).get()).toMatchObject({
       focus: [],
       collapsedGroups: [],
       reviewChannel: 'gg-devs',
-      onCall: DEFAULT_SETTINGS.onCall,
+      onCall: LEGACY_DEFAULTS.onCall,
       ignoredReviewers: ['wott-pr-approver'],
       terminalApp: 'herdr',
       pickUpSkill: '/personal_scripts:pick-up-ticket',
@@ -305,6 +360,7 @@ describe('PersistentSettingsStore', () => {
       planningFolder: '~/Documents/Sagelight Planning',
       priorities: { before: [], after: [] },
       statusTranslations: DEFAULT_SETTINGS.statusTranslations,
+      setupDone: true,
     };
     const jira = { jira: { site: null, email: null } };
     expect(store.get()).toEqual({ ...kept, ...start, ...jira, hasApiKey: false, hasJiraToken: false });

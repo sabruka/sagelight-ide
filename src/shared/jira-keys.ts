@@ -26,3 +26,21 @@ export function jiraKeysOf(item: IntakeItem, projects: ReadonlySet<string>): str
     .map(([key]) => key.toUpperCase());
   return [...new Set(keys)];
 }
+
+/** A key written in capitals, `PLAT-482`, not inside a longer word or number. */
+const UPPERCASE_KEY = /(?<![A-Za-z0-9])[A-Z][A-Z0-9_]*-\d+(?![0-9])/;
+
+/**
+ * The ticket a PR is for: the first key its title or branch names from a project in `projects`, else the first one
+ * written in capitals there, else null.
+ */
+export function ticketOfPullRequest(pr: IntakeItem, projects: ReadonlySet<string>): string | null {
+  const [known] = jiraKeysOf(pr, projects);
+  if (known !== undefined) return known;
+  const branch = typeof pr.metadata.branch === 'string' ? pr.metadata.branch : '';
+  return UPPERCASE_KEY.exec(pr.title)?.[0] ?? UPPERCASE_KEY.exec(branch)?.[0] ?? null;
+}
+
+/** The name of the Claude session reviewing a PR: `Review Request: PLAT-482`, else the PR, `Review Request: web#4`. */
+export const reviewSessionTitle = (pr: IntakeItem, projects: ReadonlySet<string>): string =>
+  `Review Request: ${ticketOfPullRequest(pr, projects) ?? pr.externalId}`;

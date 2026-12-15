@@ -8,7 +8,7 @@ import { Kbd } from '../../ui/Kbd';
 import { Menu, type MenuItem } from '../../ui/Menu';
 import { Popover } from '../../ui/Popover';
 import { formatWhen } from '../../ui/time';
-import { TERMINAL_APP_LABEL, type MoreAction } from './item-launch';
+import { LAUNCH_LABEL, TERMINAL_APP_LABEL, type MoreAction } from './item-launch';
 import { confirmQuestion, markReadyQuestion, MERGE_METHOD_PRESENTATION, type PullRequestAction } from './merge';
 import { SNOOZE_PRESETS, snoozeUntilDate } from './snooze';
 
@@ -217,12 +217,20 @@ const MORE_ACTION_ITEM = (action: MoreAction): Omit<MenuItem, 'onSelect'> => {
     case 'launch-with':
       return {
         id: `launch-with-${action.app}`,
-        label: `${action.purpose === 'qa' ? 'QA' : 'Start'} with ${TERMINAL_APP_LABEL[action.app]}`,
-        hint: 'Opens Claude there this time; Settings keeps your default',
+        label: `${LAUNCH_LABEL[action.purpose]} with ${TERMINAL_APP_LABEL[action.app]}`,
+        hint:
+          action.purpose === 'review'
+            ? 'Opens Claude there to review it; it posts nothing to GitHub until you say so'
+            : 'Opens Claude there this time; Settings keeps your default',
         icon: 'terminal',
       };
     case 'resume':
-      return { id: 'resume', label: 'Resume', hint: 'Switches to the Claude session open on it', icon: 'play' };
+      return {
+        id: 'resume',
+        label: action.purpose === 'review' ? 'Resume Review' : 'Resume',
+        hint: 'Switches to the Claude session open on it',
+        icon: 'play',
+      };
     case 'remove':
       return {
         id: 'remove',

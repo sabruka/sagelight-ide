@@ -10,7 +10,7 @@ import {
 } from '@shared/domain';
 import type { SettingsStore } from '../../domain/ports';
 import { CHANNEL, normalizeChannel } from '../../domain/pull-requests';
-import { DEFAULT_SETTINGS } from './defaults';
+import { DEFAULT_SETTINGS, LEGACY_DEFAULTS } from './defaults';
 import { IDE_STATUSES, IDE_STATUS_LABEL, type IdeStatus } from '@shared/statuses';
 
 /** The slice of electron-store the settings use; a Map-backed fake in tests. */
@@ -151,7 +151,10 @@ const fields = {
   pickUpSkill: z
     .string()
     .trim()
-    .regex(SKILL, 'A skill is a slash command with no spaces, such as /personal_scripts:pick-up-ticket.'),
+    .refine(
+      (value) => value === '' || SKILL.test(value),
+      'A skill is a slash command with no spaces, such as /pick-up-ticket. Leave it empty for the built-in prompt.',
+    ),
   qaPrompt: z
     .string()
     .trim()
@@ -191,6 +194,7 @@ const fields = {
     .toLowerCase()
     .regex(/^[^_\s/\\]{1,64}$/, 'A pet id has no spaces, slashes or underscores.')
     .nullable(),
+  setupDone: z.boolean(),
 };
 
 /** What the renderer may send to `settings.update`. */
@@ -200,32 +204,34 @@ export const settingsPatchSchema = z.object(fields).partial().strict();
  * What is on disk: a field that fails to parse falls back to its default instead of losing the rest. Keys the app no
  * longer reads, such as `agentsDir`, `projectsDir` or `customCommands`, are dropped.
  */
-const storedSchema = z.object({
-  models: fields.models.catch(DEFAULT_SETTINGS.models),
-  terminalApp: fields.terminalApp.catch(DEFAULT_SETTINGS.terminalApp),
-  pickUpSkill: fields.pickUpSkill.catch(DEFAULT_SETTINGS.pickUpSkill),
-  qaPrompt: fields.qaPrompt.catch(DEFAULT_SETTINGS.qaPrompt),
-  multiRepoFolder: fields.multiRepoFolder.catch(DEFAULT_SETTINGS.multiRepoFolder),
-  reviewChannel: fields.reviewChannel.catch(DEFAULT_SETTINGS.reviewChannel),
-  slackCertaintyThreshold: fields.slackCertaintyThreshold.catch(DEFAULT_SETTINGS.slackCertaintyThreshold),
-  repoFolders: fields.repoFolders.catch([...DEFAULT_SETTINGS.repoFolders]),
-  workspaceMap: fields.workspaceMap.catch(DEFAULT_SETTINGS.workspaceMap),
-  autoRefresh: fields.autoRefresh.catch(DEFAULT_SETTINGS.autoRefresh),
-  priorities: fields.priorities.catch({ before: [], after: [] }),
-  statusTranslations: z
-    .preprocess(splitToDo, fields.statusTranslations)
-    .catch(() => structuredClone(DEFAULT_SETTINGS.statusTranslations) as Record<IdeStatus, string[]>),
-  theme: fields.theme.catch(DEFAULT_SETTINGS.theme),
-  focus: fields.focus.catch([]),
-  collapsedGroups: fields.collapsedGroups.catch([]),
-  onCall: fields.onCall.catch({ channels: [...DEFAULT_SETTINGS.onCall.channels], teams: [] }),
-  ignoredReviewers: fields.ignoredReviewers.catch([...DEFAULT_SETTINGS.ignoredReviewers]),
-  jira: fields.jira.catch({ site: null, email: null }),
-  rowControls: fields.rowControls.catch({ ...DEFAULT_SETTINGS.rowControls }),
-  workspaceChime: fields.workspaceChime.catch(DEFAULT_SETTINGS.workspaceChime),
-  planningFolder: fields.planningFolder.catch(DEFAULT_SETTINGS.planningFolder),
-  pet: fields.pet.catch(DEFAULT_SETTINGS.pet),
-});
+const storedSchemaWith = (defaults: AppSettings) =>
+  z.object({
+    models: fields.models.catch(defaults.models),
+    terminalApp: fields.terminalApp.catch(defaults.terminalApp),
+    pickUpSkill: fields.pickUpSkill.catch(defaults.pickUpSkill),
+    qaPrompt: fields.qaPrompt.catch(defaults.qaPrompt),
+    multiRepoFolder: fields.multiRepoFolder.catch(defaults.multiRepoFolder),
+    reviewChannel: fields.reviewChannel.catch(defaults.reviewChannel),
+    slackCertaintyThreshold: fields.slackCertaintyThreshold.catch(defaults.slackCertaintyThreshold),
+    repoFolders: fields.repoFolders.catch([...defaults.repoFolders]),
+    workspaceMap: fields.workspaceMap.catch(defaults.workspaceMap),
+    autoRefresh: fields.autoRefresh.catch(defaults.autoRefresh),
+    priorities: fields.priorities.catch({ before: [], after: [] }),
+    statusTranslations: z
+      .preprocess(splitToDo, fields.statusTranslations)
+      .catch(() => structuredClone(defaults.statusTranslations) as Record<IdeStatus, string[]>),
+    theme: fields.theme.catch(defaults.theme),
+    focus: fields.focus.catch([]),
+    collapsedGroups: fields.collapsedGroups.catch([]),
+    onCall: fields.onCall.catch({ channels: [...defaults.onCall.channels], teams: [] }),
+    ignoredReviewers: fields.ignoredReviewers.catch([...defaults.ignoredReviewers]),
+    jira: fields.jira.catch({ site: null, email: null }),
+    rowControls: fields.rowControls.catch({ ...defaults.rowControls }),
+    workspaceChime: fields.workspaceChime.catch(defaults.workspaceChime),
+    planningFolder: fields.planningFolder.catch(defaults.planningFolder),
+    pet: fields.pet.catch(defaults.pet),
+    setupDone: fields.setupDone.catch(defaults.setupDone),
+  });
 
 type StoredSettings = Omit<AppSettings, 'hasApiKey' | 'hasJiraToken'>;
 
@@ -256,9 +262,16 @@ export class PersistentSettingsStore implements SettingsStore {
     private readonly kv: KeyValueStore,
     private readonly cipher: SecretCipher,
   ) {
-    const stored = storedSchema.safeParse(withOneReviewChannel(kv.get(SETTINGS_KEY) ?? {}));
+    const raw = kv.get(SETTINGS_KEY);
+    // A profile saved before first-run setup existed: keep every value it shows today, and count it as set up.
+    const preSetup = typeof raw === 'object' && raw !== null && !('setupDone' in raw);
+    const defaults = preSetup ? LEGACY_DEFAULTS : DEFAULT_SETTINGS;
+    const stored = storedSchemaWith(defaults).safeParse(withOneReviewChannel(raw ?? {}));
+    const { hasApiKey: _key, hasJiraToken: _token, ...fallback } = defaults;
+    const settings: StoredSettings = stored.success ? stored.data : fallback;
+    if (preSetup) kv.set(SETTINGS_KEY, settings);
     this.settings = {
-      ...(stored.success ? stored.data : DEFAULT_SETTINGS),
+      ...settings,
       hasApiKey: this.encrypted(API_KEY_KEY) !== null,
       hasJiraToken: this.encrypted(JIRA_TOKEN_KEY) !== null,
     };

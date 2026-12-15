@@ -24,7 +24,21 @@ if (!process.env.SAGELIGHT_REAL_PATH) {
   const bin = join(sandbox, 'bin');
   mkdirSync(join(sandbox, 'home'), { recursive: true });
   mkdirSync(bin, { recursive: true });
-  writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho "fake-claude $*"\nexec sleep 600\n', { mode: 0o755 });
+  // Prerequisites ask `claude --version` and `claude auth status`; anything else is a session that waits.
+  writeFileSync(
+    join(bin, 'claude'),
+    [
+      '#!/bin/sh',
+      'case "$1" in',
+      '  --version) echo "9.9.9 (Claude Code)"; exit 0;;',
+      '  auth) echo \'{"loggedIn":true}\'; exit 0;;',
+      'esac',
+      'echo "fake-claude $*"',
+      'exec sleep 600',
+      '',
+    ].join('\n'),
+    { mode: 0o755 },
+  );
   // Every launch runs a free GitHub refresh at startup. `gh api` answers offline: with the file named by
   // SAGELIGHT_FAKE_GH_FIXTURE, else an empty result. `gh pr` (merge) always succeeds without touching GitHub.
   // With SAGELIGHT_FAKE_GH_LOG set, each call appends its argv to that file as one line.

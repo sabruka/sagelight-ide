@@ -5,6 +5,7 @@ import { _electron as electron, expect, test, type ElectronApplication, type Pag
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { seedSetUpProfile } from './seed';
 
 const root = join(import.meta.dirname, '..', '..');
 const fixture = join(root, 'src', 'main', 'infra', 'github', 'fixtures', 'search.json');
@@ -34,6 +35,7 @@ test.describe.configure({ mode: 'serial' });
 
 test.beforeAll(async () => {
   scratch = mkdtempSync(join(tmpdir(), 'sagelight-merge-e2e-'));
+  seedSetUpProfile(join(scratch, 'profile'), { ignoredReviewers: ['wott-pr-approver'] });
   ghLog = join(scratch, 'gh.log');
   clipboardFile = join(scratch, 'clipboard.json');
   app = await electron.launch({
@@ -180,10 +182,13 @@ test('Close PR with Comment asks for the comment, then runs gh pr close <url> --
   expect(closes().at(-1)).toBe('pr close https://github.com/acme/web/pull/91 --comment Superseded by acme/web#95.');
 });
 
-test('someone else’s PR offers Copy Review Request Message but no close, and main refuses a close asked for anyway', async () => {
+test('someone else’s PR offers Review and Copy Review Request Message but no close, and main refuses a close asked for anyway', async () => {
   await select('Add retry budget to the invoice exporter');
   await plusOf('Add retry budget to the invoice exporter').click();
   await expect(page.getByRole('menu', { name: 'More actions' }).getByRole('menuitem')).toHaveText([
+    /^Review with iTerm/,
+    /^Review with Herdr/,
+    /^Review with Workspace/,
     /^Copy Review Request Message/,
   ]);
   await page.keyboard.press('Escape');

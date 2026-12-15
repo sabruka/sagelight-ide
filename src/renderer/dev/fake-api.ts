@@ -19,6 +19,7 @@ import type {
   SourceId,
 } from '@shared/domain';
 import type { SagelightApi, Unsubscribe } from '@shared/ipc';
+import { projectsOf, reviewSessionTitle } from '@shared/jira-keys';
 import { mergeAvailability, offersClose } from '../features/intake/merge';
 import { createFakePlanning } from './fake-planning';
 import {
@@ -210,6 +211,13 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
     publish();
   }
 
+  /** The launch's tab or Space name, as main gives it. */
+  function titleOf(item: IntakeItem, purpose: LaunchPlan['purpose']): string {
+    if (purpose === 'qa') return `QA ${item.externalId}`;
+    if (purpose === 'review') return reviewSessionTitle(item, projectsOf([...rows.values()].map((r) => r.item)));
+    return item.kind === 'jira' ? item.externalId : item.title;
+  }
+
   /** Pretends Claude picked a repo: the saved folder for the item's key, else `~/git/<repo or project>`. */
   function folderFor(item: IntakeItem): string | null {
     const mapped = item.workspaceKey ? settings.workspaceMap[item.workspaceKey] : undefined;
@@ -220,15 +228,19 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
 
   function plan(itemId: ItemId, purpose: LaunchPlan['purpose'], app?: TerminalApp): LaunchPlan {
     const { item } = row(itemId);
-    if (purpose === 'pick-up' ? item.kind !== 'jira' && item.kind !== 'slack' : item.kind !== 'jira') {
-      throw new Error(`Not offered on ${item.kind} items.`);
-    }
+    const offered =
+      purpose === 'pick-up'
+        ? item.kind === 'jira' || item.kind === 'slack'
+        : purpose === 'qa'
+          ? item.kind === 'jira'
+          : item.kind === 'github-pr' && item.metadata.role === 'review-requested';
+    if (!offered) throw new Error(`Not offered on ${item.kind} items.`);
     const folder = folderFor(item);
     const made: LaunchPlan = {
       token: `fake-launch-${++sequence}` as LaunchToken,
       itemId,
       purpose,
-      title: purpose === 'qa' ? `QA ${item.externalId}` : item.kind === 'jira' ? item.externalId : item.title,
+      title: titleOf(item, purpose),
       folder,
       folderLabel: folder?.replace(HOME, '~') ?? null,
       why: folder ? 'The fake planner matched the workspace key.' : 'The fake planner found nothing to match.',
@@ -418,7 +430,7 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
         if (!open[itemId]?.includes(purpose)) throw new Error('The Claude session has closed. Press Start again.');
         const { item } = row(itemId);
         console.info(`[fake api] would switch to ${settings.terminalApp}`, item.externalId);
-        return { app: settings.terminalApp, title: purpose === 'qa' ? `QA ${item.externalId}` : item.externalId };
+        return { app: settings.terminalApp, title: titleOf(item, purpose) };
       },
     },
     maintenance: {

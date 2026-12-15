@@ -4,6 +4,7 @@ import { _electron as electron, expect, test, type ElectronApplication, type Pag
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { seedSetUpProfile } from './seed';
 
 const root = join(import.meta.dirname, '..', '..');
 let userData: string;
@@ -13,6 +14,7 @@ const launch = () => electron.launch({ args: [root], env: { ...process.env, SAGE
 
 test.beforeEach(() => {
   userData = mkdtempSync(join(tmpdir(), 'sagelight-e2e-priorities-'));
+  seedSetUpProfile(userData);
 });
 
 test.afterEach(async () => {

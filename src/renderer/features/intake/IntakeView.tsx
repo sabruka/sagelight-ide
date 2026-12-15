@@ -53,6 +53,8 @@ import { useIntakeSettings } from './useIntakeSettings';
 import { useIntakeSnapshot } from './useIntakeSnapshot';
 import { useOpenSessions } from './useOpenSessions';
 
+/** A row with no Claude session open on it. */
+const NO_SESSIONS: readonly LaunchPurpose[] = [];
 const NO_FOLDER = 'No folder picked, so nothing started.';
 const opened = ({ app, title, folder }: LaunchResult): string =>
   `Opened ${title} in ${TERMINAL_APP_LABEL[app]}, in ${folder}.`;
@@ -545,6 +547,7 @@ function Intake({ snapshot, focus, collapsed, slack, rowControls, jiraSite, navi
                       working={working(entry)}
                       steppedAway={steppedAway(entry, sessions)}
                       primary={primaryOf(entry)}
+                      openPurposes={sessions[id] ?? NO_SESSIONS}
                       resume={resumeOf(entry)}
                       controls={rowControls}
                       jiraSite={jiraSite}

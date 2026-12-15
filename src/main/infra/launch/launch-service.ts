@@ -1,4 +1,4 @@
-// Start and QA: find the repo for an item, let the owner confirm it, then open Claude in their worker app. The worker
+// Start, QA and Review: find the repo for an item, let the owner confirm it, then open Claude in their worker app. The worker
 // app owns the session from there on; Sagelight only asks whether it is still open, for Resume.
 
 import {
@@ -19,7 +19,7 @@ import { JIRA_KEY } from '../../domain/metadata';
 import type { ItemLookup, LaunchAdvice, LaunchAdvisor, LocalRepo, SettingsStore } from '../../domain/ports';
 import { briefPrompt, renderBrief, writeBrief } from './briefs';
 import type { LaunchRecords } from './launch-records';
-import { jiraKeysOf, projectsOf } from '@shared/jira-keys';
+import { jiraKeysOf, projectsOf, reviewSessionTitle } from '@shared/jira-keys';
 import {
   createProjectFolder,
   findProjectFolders,
@@ -30,15 +30,35 @@ import {
 import { expandHome, tildify } from './repos';
 import { shortTitle, type SessionProbe, type TerminalAppLauncher } from './terminal-apps';
 
-/** Start covers Jira tickets (the owner's skill) and Slack messages (Claude's prompt); QA covers Jira. */
-export function offersLaunch(item: Pick<IntakeItem, 'kind'>, purpose: LaunchPurpose): boolean {
-  return purpose === 'pick-up' ? item.kind === 'jira' || item.kind === 'slack' : item.kind === 'jira';
+/**
+ * Start covers Jira tickets (the owner's skill) and Slack messages (Claude's prompt); QA covers Jira; Review covers PRs
+ * someone asked the owner to review.
+ */
+export function offersLaunch(item: Pick<IntakeItem, 'kind' | 'metadata'>, purpose: LaunchPurpose): boolean {
+  if (purpose === 'pick-up') return item.kind === 'jira' || item.kind === 'slack';
+  if (purpose === 'qa') return item.kind === 'jira';
+  return item.kind === 'github-pr' && item.metadata.role === 'review-requested';
 }
 
-const PURPOSE_LABEL: Record<LaunchPurpose, string> = { 'pick-up': 'Start', qa: 'QA' };
+const PURPOSE_LABEL: Record<LaunchPurpose, string> = { 'pick-up': 'Start', qa: 'QA', review: 'Review' };
 
 /** Where QA's prompt names the ticket. */
 export const TICKET_PLACEHOLDER = '<TICKET>';
+
+/** What Start asks Claude on a Jira ticket when no pick-up skill is set. */
+export const BUILT_IN_PICK_UP_PROMPT =
+  'Pick up <TICKET>: read the ticket, find the work it asks for in this repo, and propose a plan before changing anything.';
+
+/** A GitHub PR link and nothing more: Review's prompt carries it. */
+const GITHUB_PR_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/;
+
+/** What Review asks Claude about a PR. Claude posts nothing until the owner says so. */
+export const reviewPrompt = (url: string): string =>
+  `Review ${url}: read its description, the Jira ticket it names and its diff with gh, check the change does what they ask, then list what you would change, most serious first. Post nothing to GitHub until I say so.`;
+
+/** Start's prompt for a Jira ticket: the pick-up skill with the key after it, else the built-in prompt. */
+export const pickUpPrompt = (skill: string, key: string): string =>
+  skill.trim() === '' ? BUILT_IN_PICK_UP_PROMPT.replaceAll(TICKET_PLACEHOLDER, key) : `${skill} ${key}`;
 
 export interface LaunchServiceDeps {
   items: ItemLookup;
@@ -77,9 +97,17 @@ const ADVICE_TIMEOUT_MS = 90_000;
 
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-/** The tab or Space name. Herdr finds the session again by it, so it stays the same for an item and purpose. */
-export function launchTitle(item: IntakeItem, purpose: LaunchPurpose): string {
+/**
+ * The tab or Space name. Herdr finds the session again by it, so it stays the same for an item and purpose. A review
+ * is named for the ticket its PR names (`projects`: the Jira projects in Intake), else for the PR.
+ */
+export function launchTitle(
+  item: IntakeItem,
+  purpose: LaunchPurpose,
+  projects: ReadonlySet<string> = new Set(),
+): string {
   if (purpose === 'qa') return `QA ${item.externalId}`;
+  if (purpose === 'review') return reviewSessionTitle(item, projects);
   return item.kind === 'jira' ? item.externalId : item.title;
 }
 
@@ -113,24 +141,28 @@ export class LaunchService {
     if (!item) throw new Error(`That item is no longer in Intake.`);
     if (!offersLaunch(item, purpose)) throw new Error(`${PURPOSE_LABEL[purpose]} doesn't work on ${item.kind} items.`);
     const ticket = item.kind === 'jira';
-    // The key lands in Claude's prompt, so it must be a bare Jira key and nothing more.
+    // The key or link lands in Claude's prompt, so it must be a bare Jira key or PR link and nothing more.
     if (ticket && !JIRA_KEY.test(item.externalId)) throw new Error(`not a Jira key: ${item.externalId}`);
+    if (purpose === 'review' && !GITHUB_PR_URL.test(item.url)) throw new Error(`not a GitHub PR link: ${item.url}`);
 
     const settings = this.deps.settings.get();
     const token = this.deps.newToken();
-    const advice = await this.advise(item, purpose, !ticket);
+    const fromSlack = item.kind === 'slack';
+    const advice = await this.advise(item, purpose, fromSlack);
     const prompt =
       purpose === 'qa'
         ? settings.qaPrompt.replaceAll(TICKET_PLACEHOLDER, item.externalId)
-        : ticket
-          ? `${settings.pickUpSkill} ${item.externalId}`
-          : (advice.prompt ?? briefPrompt(writeBrief(this.deps.briefsDir, token, renderBrief(item))));
+        : purpose === 'review'
+          ? reviewPrompt(item.url)
+          : ticket
+            ? pickUpPrompt(settings.pickUpSkill, item.externalId)
+            : (advice.prompt ?? briefPrompt(writeBrief(this.deps.briefsDir, token, renderBrief(item))));
     const { folder, why, project } = this.placeOf(item, advice);
     const plan: LaunchPlan = {
       token,
       itemId,
       purpose,
-      title: launchTitle(item, purpose),
+      title: this.title(item, purpose),
       folder,
       folderLabel: folder === null ? null : tildify(folder, this.deps.home),
       why,
@@ -237,7 +269,8 @@ export class LaunchService {
       await this.deps.apps[app].focus(handle);
       return { app, title: probe.title };
     }
-    throw new Error(`The Claude session for ${launchTitle(item, purpose)} has closed. Press Start again.`);
+    const again = purpose === 'review' ? 'Review it again' : 'Press Start again';
+    throw new Error(`The Claude session for ${this.title(item, purpose)} has closed. ${again}.`);
   }
 
   /**
@@ -250,7 +283,7 @@ export class LaunchService {
     const named = new Map<string, { itemId: ItemId; purpose: LaunchPurpose }>();
     for (const item of items.values()) {
       for (const purpose of LAUNCH_PURPOSES.filter((p) => offersLaunch(item, p))) {
-        named.set(shortTitle(launchTitle(item, purpose)), { itemId: item.id, purpose });
+        named.set(shortTitle(this.title(item, purpose)), { itemId: item.id, purpose });
       }
     }
     const windows: OpenWindow[] = [];
@@ -262,7 +295,7 @@ export class LaunchService {
         const match = record ?? (title === null ? null : (named.get(title) ?? ticketWindow(title)));
         if (!match) continue;
         const item = items.get(match.itemId);
-        const shown = title ?? (item ? launchTitle(item, match.purpose) : match.itemId.replace(/^[a-z-]+:/, ''));
+        const shown = title ?? (item ? this.title(item, match.purpose) : match.itemId.replace(/^[a-z-]+:/, ''));
         windows.push({ app, handle, title: shown, itemId: match.itemId, purpose: match.purpose });
       }
     }
@@ -285,7 +318,12 @@ export class LaunchService {
       .all()
       .filter((record) => record.app === app && record.itemId === item.id && record.purpose === purpose)
       .flatMap((record) => (record.handle === null ? [] : [record.handle]));
-    return { key: probeKey(item.id, purpose), title: launchTitle(item, purpose), handles };
+    return { key: probeKey(item.id, purpose), title: this.title(item, purpose), handles };
+  }
+
+  /** `launchTitle`, with a review named for a ticket of any Jira project in Intake. */
+  private title(item: IntakeItem, purpose: LaunchPurpose): string {
+    return launchTitle(item, purpose, purpose === 'review' ? projectsOf(this.deps.allItems()) : new Set());
   }
 
   /**

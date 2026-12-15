@@ -8,6 +8,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SLACK_SHOWN, type IntakeSnapshot, type ItemId } from '@shared/domain';
+import { seedSetUpProfile } from './seed';
 
 const root = join(import.meta.dirname, '..', '..');
 const fixture = join(root, 'src', 'main', 'infra', 'github', 'fixtures', 'search.json');
@@ -34,6 +35,7 @@ test.describe.configure({ mode: 'serial' });
 test.beforeAll(async () => {
   scratch = mkdtempSync(join(tmpdir(), 'sagelight-intake-e2e-'));
   userData = join(scratch, 'profile');
+  seedSetUpProfile(userData);
   await launch();
 });
 

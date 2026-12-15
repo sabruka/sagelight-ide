@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { IntakeSnapshot } from '../../src/shared/domain';
 import { IPC } from '../../src/shared/ipc';
+import { seedSetUpProfile } from './seed';
 
 const root = join(import.meta.dirname, '..', '..');
 let app: ElectronApplication;
@@ -36,6 +37,7 @@ const nav = () => page.getByRole('navigation', { name: 'Primary' });
 
 test.beforeAll(async () => {
   userData = mkdtempSync(join(tmpdir(), 'sagelight-e2e-ui-'));
+  seedSetUpProfile(userData);
   app = await electron.launch({ args: [root], env: { ...process.env, SAGELIGHT_USER_DATA: userData } });
   page = await app.firstWindow();
   page.on('dialog', (dialog) => {

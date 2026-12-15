@@ -1,7 +1,9 @@
 // Seeds a throwaway profile's database with one stored refresh, so an e2e spec starts from a known Intake. Items are
 // invented; their summary carries an injection to prove nothing obeys it.
 
-import type { IntakeItem, ItemKind } from '../../src/shared/domain';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { AppSettings, IntakeItem, ItemKind } from '../../src/shared/domain';
 import { openDatabase } from '../../src/main/infra/sqlite/database';
 
 const SOURCE: Record<ItemKind, IntakeItem['sourceId']> = {
@@ -65,4 +67,14 @@ export function seedAdded(dbFile: string, items: readonly IntakeItem[], addedAt 
   } finally {
     db.close();
   }
+}
+
+/**
+ * A profile that has finished first-run setup, so the app opens on Intake with the new-install defaults, plus any
+ * settings given. A profile with a settings file but no `setupDone` counts as one from before setup, with the old
+ * defaults, and opens on Intake too.
+ */
+export function seedSetUpProfile(userData: string, settings: Partial<AppSettings> = {}): void {
+  mkdirSync(userData, { recursive: true });
+  writeFileSync(join(userData, 'settings.json'), JSON.stringify({ settings: { ...settings, setupDone: true } }));
 }
