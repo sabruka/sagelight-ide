@@ -7,24 +7,63 @@ AI-Assisted custom IDE.
 
 ## Install
 
-Sagelight runs on Apple Silicon Macs (M1 or later).
+Sagelight runs on Apple Silicon Macs (M1 or later). It ranks your Jira tickets and GitHub PRs in one list, **Intake**,
+and opens Claude Code on any of them in the right repo.
 
-1. Install [Claude Code](https://claude.com/claude-code) and the [GitHub CLI](https://cli.github.com). Run `claude` and
-   `gh auth login` in a terminal once each to log in.
-2. Download `Sagelight-IDE-<version>-arm64.dmg` from the latest
+### Before you install
+
+1. Install [Claude Code](https://claude.com/claude-code). Run `claude` in a terminal once and log in.
+2. Install the [GitHub CLI](https://cli.github.com) and run `gh auth login`.
+3. For Jira, either create an [Atlassian API token](https://id.atlassian.com/manage-profile/security/api-tokens) (setup
+   asks for it), or connect Atlassian under claude.ai → **Settings → Connectors** so Claude reads Jira for you. The
+   token is faster.
+
+### Download and install
+
+1. Download `Sagelight-IDE-<version>-arm64.dmg` from the latest
    [release](https://github.com/sabruka/sagelight-ide/releases/latest).
-3. Open the DMG and drag **Sagelight IDE** into **Applications**.
-4. Open Sagelight from Applications. macOS says **"Apple could not verify 'Sagelight IDE' is free of malware"**, because
+2. Open the DMG and drag **Sagelight IDE** into **Applications**.
+3. Open Sagelight from Applications. macOS says **"Apple could not verify 'Sagelight IDE' is free of malware"**, because
    Sagelight is not notarized by Apple. Click **Done**, then open **System Settings → Privacy & Security**, scroll to
    **Security**, and click **Open Anyway** next to "Sagelight IDE was blocked". Confirm with your password. You do this
    once; later launches open normally.
 
    From a terminal instead: `xattr -dr com.apple.quarantine "/Applications/Sagelight IDE.app"`, then open it.
-5. Sagelight opens on **Set up Sagelight**. It checks Claude Code and GitHub, asks for your Jira API token, where your
-   repos live, and how Start opens Claude. Skip anything for now; **Settings → Prerequisites → Run setup again** brings
-   it back.
 
-To update, download the new DMG and replace the app in Applications. Your settings stay in
+### Set up Sagelight
+
+The first launch opens **Set up Sagelight**. Each step checks or asks for one thing; **Skip for now** moves on.
+
+1. **Claude Code**: checks it is installed and logged in. **Check again** after you fix it.
+2. **GitHub**: checks `gh` is logged in.
+3. **Jira**: your site (`yourcompany.atlassian.net`), email and API token. **Test connection** confirms them.
+4. **Your code**: the folders your clones live in (default `~/git`, `~/src`). Sagelight finds the git repos one level
+   down. **Add folder…** picks another.
+5. **How Start opens Claude**: **Workspace** (a tab inside Sagelight), **Herdr** or **iTerm**, and an optional Claude
+   skill to run on a ticket. Left empty, Start asks Claude to read the ticket and propose a plan.
+6. **Done**: lists what is set up and what you skipped, with **Fix in Settings** beside each gap.
+
+**Skip setup** jumps straight to Intake. **Settings → Prerequisites → Run setup again** brings it back.
+
+### Use it
+
+1. Press **Refresh** at the top of **Intake**. Sagelight pulls your tickets and PRs and ranks them, most urgent first.
+   A green dot marks what you are working on.
+2. Select a row to see its buttons: one primary action, with a **+** beside it for the rest.
+3. Press **Start** on a ticket. Sagelight picks the repo and asks **Open Claude in ~/git/web?** **Yes** opens Claude
+   Code there on the ticket; **Select Path** picks another folder and remembers it for that project.
+4. On a PR someone asked you to review, open its **+** and pick **Review with Workspace** (or Herdr, or iTerm). Claude
+   opens on the PR in a session named **Review Request: PLAT-482** and lists what it would change. It posts nothing to
+   GitHub.
+5. Come back to an open session with **Resume** (or **Resume Review** under a PR's **+**).
+6. Merge an approved PR with **Merge**, or move a ticket along with the **+** (**Move to In QA**, **Assign To…**).
+7. Ask about your work in the **>** bar at the bottom (press `/`): "what is waiting on me?".
+
+The sections below cover each part in detail. Change anything later in **Settings**.
+
+### Update
+
+Download the new DMG and replace the app in Applications. Your settings and Intake stay in
 `~/Library/Application Support/Sagelight`.
 
 ## Development
@@ -127,12 +166,12 @@ with …**) at the end of the row's **+**; Settings keeps the default, and Resum
 
 1. Select the row and press **Start** or **QA**.
 2. Sagelight asks Claude which repo fits the item, from the git repos one level down in **Repo folders** (default
-   `~/git`, `~/src`, `~/git_personal`). Folders you picked before (**Saved folders**) are hints, and the fallback when
+   `~/git`, `~/src`). Folders you picked before (**Saved folders**) are hints, and the fallback when
    Claude can't run.
 3. The row asks **Open Claude in ~/git/web?** **Yes** opens it. **Select Path** picks another folder, saves it for the
    ticket's project, and opens Claude there. **No** drops it.
-4. Start on a Jira ticket runs the **Pick-up skill** with the key: `claude "/personal_scripts:pick-up-ticket PLAT-482"`
-   by default. QA runs the **QA prompt**, with `<TICKET>` replaced by the key. Start on a Slack message runs a prompt
+4. Start on a Jira ticket runs the **Pick-up skill** with the key, such as `claude "/my-skills:pick-up PLAT-482"`.
+   With no skill set, it asks Claude to read the ticket and propose a plan before changing anything. QA runs the **QA prompt**, with `<TICKET>` replaced by the key. Start on a Slack message runs a prompt
    Claude writes from the message; when Claude can't, the message goes to Claude in a brief file instead.
 
 **Work across repos.** When a ticket's PRs in Intake (or Claude's pick) span two or more repos, Start opens Claude in a
@@ -182,10 +221,16 @@ On macOS, the first iTerm launch asks you to let Sagelight control iTerm.
 
 ### PR rows
 
+A PR someone asked you to review offers **Review with iTerm**, **Review with Herdr** and **Review with Workspace** first
+in its **+**. Sagelight picks the PR's repo as Start does, then opens Claude on the PR in a session named for the ticket
+the PR names, **Review Request: PLAT-482** (or for the PR, **Review Request: acme/web#9**, when it names none). Claude
+reads the description, the ticket and the diff, and lists what it would change, most serious first; it posts nothing to
+GitHub until you say so. While the session is open, **Resume Review** takes the place of the three.
+
 A PR leads with **Merge**, with the repo's first allowed method; the **+** offers the other methods, **Copy Review
 Request Message** on every PR, and, on your own PR, **Close without merging**. Copy Review Request Message puts the PR
 title, linked to the PR, on your clipboard, and the row says where to paste it: your **Review channel** (Settings →
-GitHub, `#gg-devs` by default), or just Slack when none is set. You post it yourself, so it goes out as yours. When GitHub would
+GitHub, empty by default), or just Slack when none is set. You post it yourself, so it goes out as yours. When GitHub would
 refuse the merge, Merge is disabled and hovering it says why. Your own draft leads with **Mark Ready for Review**
 instead: after you confirm, Sagelight runs `gh pr ready` and copies the same review request message.
 
