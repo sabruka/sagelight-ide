@@ -16,7 +16,7 @@ import type { IntakeItem, IsoDate, ItemId, LaunchToken, SettingsPatch } from '@s
 import type { LaunchAdvice, LaunchAdviceRequest, LaunchAdvisor, LocalRepo } from '../../domain/ports';
 import { InMemorySettingsStore } from '../settings/in-memory-settings-store';
 import type { LaunchRecord, LaunchRecords } from './launch-records';
-import { LaunchService, reviewPrompt, type LaunchServiceDeps } from './launch-service';
+import { LaunchService, reviewPrompt, sessionName, type LaunchServiceDeps } from './launch-service';
 import {
   shortTitle,
   type OpenWindowHandle,
@@ -277,7 +277,7 @@ describe('LaunchService.plan', () => {
           token: 'tok-1',
           title: 'PLAT-482',
           folder: web,
-          argv: ['/usr/local/bin/claude', '--', '/start-ticket PLAT-482'],
+          argv: ['/usr/local/bin/claude', '--name', 'Sagelight IDE: To Do: PLAT-482', '--', '/start-ticket PLAT-482'],
         },
       },
     ]);
@@ -293,6 +293,8 @@ describe('LaunchService.plan', () => {
 
     expect(opened[0]?.launch.argv).toEqual([
       '/usr/local/bin/claude',
+      '--name',
+      'Sagelight IDE: To Do: PLAT-482',
       '--',
       'Pick up PLAT-482: read the ticket, find the work it asks for in this repo, and propose a plan before changing anything.',
     ]);
@@ -309,6 +311,10 @@ describe('LaunchService.plan', () => {
     await service.launch(plan.token);
 
     expect(plan.title).toBe(message.title);
+    expect(opened[0]?.launch.argv.slice(1, 3)).toEqual([
+      '--name',
+      `Sagelight IDE: Slack: ${shortTitle(message.title)}`,
+    ]);
     expect(requests[0]?.wantsPrompt).toBe(true);
     expect(opened[0]?.launch.argv.slice(-2)).toEqual([
       '--',
@@ -372,7 +378,12 @@ describe('LaunchService.plan', () => {
     expect(plan).toMatchObject({ purpose: 'qa', title: 'QA PLAT-482', folder: web });
     expect(requests[0]).toMatchObject({ purpose: 'qa', wantsPrompt: false });
     const argv = opened[0]?.launch.argv ?? [];
-    expect(argv.slice(1)).toEqual(['--', 'QA PLAT-482 on prod. PLAT-482 only.']);
+    expect(argv.slice(1)).toEqual([
+      '--name',
+      'Sagelight IDE: To Do: PLAT-482',
+      '--',
+      'QA PLAT-482 on prod. PLAT-482 only.',
+    ]);
   });
 
   it('opens in iTerm when Settings says so', async () => {
@@ -411,7 +422,12 @@ describe('LaunchService.plan', () => {
     expect(plan).toMatchObject({ purpose: 'review', title: 'Review Request: GG-31', folder: web, app: 'herdr' });
     expect(requests[0]).toMatchObject({ purpose: 'review', wantsPrompt: false });
     expect(opened[0]?.launch).toMatchObject({ title: 'Review Request: GG-31', folder: web });
-    expect(opened[0]?.launch.argv.slice(1)).toEqual(['--', reviewPrompt('https://github.com/acme/web/pull/9')]);
+    expect(opened[0]?.launch.argv.slice(1)).toEqual([
+      '--name',
+      'Sagelight IDE: Review Requested: GG-31',
+      '--',
+      reviewPrompt('https://github.com/acme/web/pull/9'),
+    ]);
   });
 
   it('names a review for the PR when it names no ticket, and refuses one nobody asked the owner for', async () => {
@@ -433,6 +449,33 @@ describe('LaunchService.plan', () => {
     const odd = { ...ticket, externalId: 'PLAT-1; rm -rf ~' };
     const { service } = setup(pickWeb, {}, { items: { get: () => odd } });
     await expect(service.plan(odd.id, 'pick-up')).rejects.toThrow('not a Jira key');
+  });
+});
+
+describe('sessionName', () => {
+  const none = new Set<string>();
+
+  it("names a ticket's session for its status as the launch is planned, else for Start or QA", () => {
+    expect(sessionName({ ...ticket, metadata: { status: 'In Progress' } }, 'pick-up', none)).toBe(
+      'Sagelight IDE: In Progress: PLAT-482',
+    );
+    expect(sessionName({ ...ticket, metadata: { status: 'In QA' } }, 'qa', none)).toBe(
+      'Sagelight IDE: In QA: PLAT-482',
+    );
+    expect(sessionName({ ...ticket, metadata: {} }, 'qa', none)).toBe('Sagelight IDE: QA: PLAT-482');
+  });
+
+  it("names a review for the PR's ticket, else for the PR", () => {
+    expect(sessionName(asked, 'review', none)).toBe('Sagelight IDE: Review Requested: GG-31');
+    expect(sessionName({ ...asked, title: 'Cache it', metadata: { role: 'review-requested' } }, 'review', none)).toBe(
+      'Sagelight IDE: Review Requested: acme/web#9',
+    );
+  });
+
+  it('keeps a status on one line', () => {
+    expect(sessionName({ ...ticket, metadata: { status: 'In\n  Review\u0007' } }, 'pick-up', none)).toBe(
+      'Sagelight IDE: In Review: PLAT-482',
+    );
   });
 });
 

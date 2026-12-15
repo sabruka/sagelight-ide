@@ -242,7 +242,13 @@ test('Enter, then Yes, opens a Herdr Space in the folder that runs the pick-up s
   // The sandbox's fake claude is first on PATH, so the Space runs it by its full path.
   expect(space.argv[0]).toMatch(/\/claude$/);
   // Sagelight blocks no tools: the owner's own Claude settings decide what the session may run.
-  expect(space.argv.slice(1)).toEqual(['--', '/personal_scripts:pick-up-ticket PLAT-482']);
+  // Claude names the session for the ticket's status as it opens; this seeded ticket has none, so for Start.
+  expect(space.argv.slice(1)).toEqual([
+    '--name',
+    'Sagelight IDE: Start: PLAT-482',
+    '--',
+    '/personal_scripts:pick-up-ticket PLAT-482',
+  ]);
 });
 
 test('Start on the Slack message finds no folder; Select Path opens Claude on a brief in the picked folder', async () => {
@@ -347,6 +353,7 @@ test('Review with Herdr on the + of a PR the owner is asked to review opens a Sp
   await expect(row(ASKED_PR).getByRole('status')).toHaveText(`Opened Review Request: GG-31 in Herdr, in ${checkout}.`);
   const space = lastSpace();
   expect(space).toMatchObject({ name: 'Review Request: GG-31', folder: checkout, focus: true });
+  expect(space.argv.slice(1, 3)).toEqual(['--name', 'Sagelight IDE: Review Requested: GG-31']);
   expect(space.argv.at(-1)).toMatch(/^Review https:\/\/github\.com\/acme\/shop\/pull\/12: /);
 
   // While the review runs, the + offers Resume Review in its place.
