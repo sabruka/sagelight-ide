@@ -19,7 +19,7 @@ import { JIRA_KEY } from '../../domain/metadata';
 import type { ItemLookup, LaunchAdvice, LaunchAdvisor, LocalRepo, SettingsStore } from '../../domain/ports';
 import { briefPrompt, renderBrief, writeBrief } from './briefs';
 import type { LaunchRecords } from './launch-records';
-import { jiraKeysOf, projectsOf, reviewSessionTitle } from '@shared/jira-keys';
+import { jiraKeysOf, projectsOf, reviewSessionTitle, ticketOfPullRequest } from '@shared/jira-keys';
 import {
   createProjectFolder,
   findProjectFolders,
@@ -89,6 +89,8 @@ interface Pending {
   plan: LaunchPlan;
   item: IntakeItem;
   prompt: string;
+  /** `sessionName` as the launch was planned. */
+  name: string;
 }
 
 /** Plans the owner walked away from are dropped, oldest first, past this many. */
@@ -109,6 +111,27 @@ export function launchTitle(
   if (purpose === 'qa') return `QA ${item.externalId}`;
   if (purpose === 'review') return reviewSessionTitle(item, projects);
   return item.kind === 'jira' ? item.externalId : item.title;
+}
+
+/** Control characters and runs of spaces, which a session name shows as one space. */
+const UNPRINTABLE = /[\u0000-\u001f\u007f\s]+/g;
+
+/**
+ * The name Claude Code shows for the session (`claude --name`: its prompt box, /resume picker and terminal title):
+ * `Sagelight IDE: In Progress: PLAT-482`, from the ticket's status as the launch is planned (Start or QA when it has
+ * none); `Sagelight IDE: Review Requested: PLAT-482` for a review, else the PR; `Sagelight IDE: Slack: <message>`.
+ * Unlike `launchTitle`, it may change between launches: nothing finds a session by it.
+ */
+export function sessionName(item: IntakeItem, purpose: LaunchPurpose, projects: ReadonlySet<string>): string {
+  const status = typeof item.metadata.status === 'string' ? item.metadata.status : '';
+  const oneLine = (text: string): string => text.replace(UNPRINTABLE, ' ').trim();
+  const [label, subject] =
+    purpose === 'review'
+      ? ['Review Requested', ticketOfPullRequest(item, projects) ?? item.externalId]
+      : item.kind === 'jira'
+        ? [oneLine(status) || PURPOSE_LABEL[purpose], item.externalId]
+        : ['Slack', shortTitle(oneLine(item.title))];
+  return `Sagelight IDE: ${label}: ${oneLine(subject)}`;
 }
 
 const probeKey = (itemId: ItemId, purpose: LaunchPurpose): string => `${purpose} ${itemId}`;
@@ -169,7 +192,7 @@ export class LaunchService {
       app: app ?? settings.terminalApp,
       project,
     };
-    this.remember({ plan, item, prompt });
+    this.remember({ plan, item, prompt, name: sessionName(item, purpose, projectsOf(this.deps.allItems())) });
     return plan;
   }
 
@@ -396,9 +419,9 @@ export class LaunchService {
       : { folder: null, why: `No project folder links ${repos}.`, project: { needed, canCreate: true } };
   }
 
-  private async open({ plan, prompt }: Pending, folder: string): Promise<LaunchResult> {
+  private async open({ plan, prompt, name }: Pending, folder: string): Promise<LaunchResult> {
     if (!this.deps.exists(folder)) throw new Error(`${tildify(folder, this.deps.home)} doesn't exist.`);
-    const argv = [this.deps.claudeBinary, '--', prompt];
+    const argv = [this.deps.claudeBinary, '--name', name, '--', prompt];
     const handle = await this.deps.apps[plan.app].open({ token: plan.token, title: plan.title, folder, argv });
     this.pending.delete(plan.token);
     this.deps.records.add({ itemId: plan.itemId, purpose: plan.purpose, app: plan.app, handle });

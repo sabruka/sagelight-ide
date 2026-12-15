@@ -183,6 +183,12 @@ it picks always wins over a plain repo, even for work in one repo.
 
 Sagelight blocks no tools in the sessions it opens: your own Claude settings decide what a session may run.
 
+Every session Sagelight opens is named with `claude --name`, so its prompt box, the `/resume` picker and the terminal
+title say what it is for: **Sagelight IDE: In Progress: PLAT-482**, with the ticket's Jira status as it opened (Start or
+QA when it has none); **Sagelight IDE: Review Requested: PLAT-482** for a review (or the PR, when it names no ticket);
+**Sagelight IDE: Slack: <message>** for a Slack message. The tab or Space keeps its own short name (`PLAT-482`), which
+Resume finds it by.
+
 **Resume** shows while the session is open, and switches to it. Intake checks every 10 seconds and whenever its window
 comes back to the front. In Herdr, a session is a Space with the name Sagelight gave it (`PLAT-482`, `QA PLAT-482`)
 running Claude Code. In iTerm, it is the tab Sagelight opened, while it still runs `claude`. In the Workspace, it is the
