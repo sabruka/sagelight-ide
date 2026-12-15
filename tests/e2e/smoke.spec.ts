@@ -35,7 +35,6 @@ test('renders the top bar and exposes every API area', async () => {
     'itemState',
     'launches',
     'maintenance',
-    'pets',
     'planning',
     'pullRequests',
     'settings',

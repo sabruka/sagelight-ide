@@ -63,3 +63,13 @@ for (const { label, id, painted, expected } of THEMES) {
     await expect(relaunched.getByRole('radio', { name: label })).toHaveAttribute('aria-checked', 'true');
   });
 }
+
+test('Appearance shows Pets as Coming Soon!, and no pet plays anywhere', async () => {
+  app = await launch();
+  const page = await app.firstWindow();
+  await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Settings' }).click();
+
+  await expect(page.getByRole('note', { name: 'Pets' })).toHaveText('PetsComing Soon!');
+  await expect(page.getByRole('combobox', { name: 'Pet' })).toHaveCount(0);
+  await expect(page.getByRole('complementary', { name: 'Pet' })).toHaveCount(0);
+});

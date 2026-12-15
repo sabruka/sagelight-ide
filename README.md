@@ -324,14 +324,7 @@ Your Claude transcripts in `~/.claude/projects` are never touched.
 
 ## Pets
 
-Pick a VPet in **Settings → Appearance → Pet** and it plays in the window's top-right corner, as tall as the top bar and the page header together, switching to a new action every
-few seconds; click it to make it switch now. The 68 pets of [rpi_vpet](../rpi_vpet) ship in `resources/pets`, ported by
-`node scripts/port-vpets.mjs ~/git_personal/rpi_vpet/pets`.
-
-A pet is just PNG frames named `<VPET>_<ACTION>_<FRAME>.png` (`flicker_dance_0.png`, `flicker_dance_1.png`…), played 250
-ms a frame. Add your own pets and actions to `~/Library/Application Support/Sagelight/pets/`, in any subfolder; they show
-up the next time you open Settings. An action there replaces the bundled one of the same name. `default` is the idle,
-which a pet that has one goes back to about half the time.
+Coming soon. **Settings → Appearance** shows a **Coming Soon!** banner where the pet picker was.
 
 ## Version History
 

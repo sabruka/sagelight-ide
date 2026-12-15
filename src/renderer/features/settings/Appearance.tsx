@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { THEME_IDS, type AppSettings, type ItemKind, type PetSummary, type ThemeId } from '@shared/domain';
+import { useState } from 'react';
+import { THEME_IDS, type AppSettings, type ItemKind, type ThemeId } from '@shared/domain';
 import { sagelight } from '../../api';
 import { useCurrentTheme } from '../../theme/current-theme';
 import { THEMES } from '../../theme/themes';
@@ -7,15 +7,14 @@ import { Icon } from '../../ui/Icon';
 import { errorMessage } from '../../ui/remote';
 import { TONE_BADGE, type Tone } from '../../ui/tone';
 import { KIND_PRESENTATION } from '../intake/presentation';
-import { useCurrentPet } from '../pet/current-pet';
-import { Field, inputClass, Section } from './fields';
+import { Section } from './fields';
 
 /** A card per theme. Picking one saves it, and the app switches when the save succeeds. */
 export function Appearance({ onSaved }: { onSaved: (settings: AppSettings) => void }) {
   const current = useCurrentTheme();
   const [error, setError] = useState<string | null>(null);
 
-  const save = async (patch: { theme: ThemeId } | { pet: string | null }) => {
+  const save = async (patch: { theme: ThemeId }) => {
     try {
       onSaved(await sagelight.settings.update(patch));
       setError(null);
@@ -51,43 +50,22 @@ export function Appearance({ onSaved }: { onSaved: (settings: AppSettings) => vo
           );
         })}
       </div>
-      <PetPicker onPick={(pet) => void save({ pet })} />
+      <PetsComingSoon />
     </Section>
   );
 }
 
-/** Every VPet found, read when Settings opens; picking one shows it in the top bar. */
-function PetPicker({ onPick }: { onPick: (pet: string | null) => void }) {
-  const current = useCurrentPet();
-  const [found, setFound] = useState<{ folder: string; pets: PetSummary[] } | null>(null);
-  useEffect(() => {
-    sagelight.pets.list().then(setFound, () => setFound({ folder: '', pets: [] }));
-  }, []);
-  const known = found?.pets.some((pet) => pet.id === current) ?? true;
+/** Where the VPets were: a small banner until they come back. */
+function PetsComingSoon() {
   return (
-    <Field
-      label="Pet"
-      description={
-        found?.folder
-          ? `A VPet in the top bar, doing something new every few seconds. Add your own pets and actions as <VPET>_<ACTION>_<FRAME>.png files in ${found.folder}.`
-          : 'A VPet in the top bar, doing something new every few seconds.'
-      }
+    <div
+      role="note"
+      aria-label="Pets"
+      className="mb-3 flex items-center gap-2 rounded-md px-3 py-2 ring-1 ring-line-soft ring-inset"
     >
-      <select
-        aria-label="Pet"
-        value={current ?? ''}
-        onChange={(event) => onPick(event.target.value === '' ? null : event.target.value)}
-        className={`${inputClass} w-64 pr-1`}
-      >
-        <option value="">None</option>
-        {found?.pets.map((pet) => (
-          <option key={pet.id} value={pet.id}>
-            {pet.name}
-          </option>
-        ))}
-        {!known && current && <option value={current}>{current.toUpperCase()} (missing)</option>}
-      </select>
-    </Field>
+      <span className="font-display font-semibold text-fg-strong">Pets</span>
+      <span className="rounded-sm bg-accent-600 px-1.5 text-micro text-on-accent">Coming Soon!</span>
+    </div>
   );
 }
 
