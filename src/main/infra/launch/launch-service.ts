@@ -114,7 +114,7 @@ export function launchTitle(
 }
 
 /** Control characters and runs of spaces, which a session name shows as one space. */
-const UNPRINTABLE = /[\u0000-\u001f\u007f\s]+/g;
+const UNPRINTABLE = /[\p{Cc}\s]+/gu;
 
 /**
  * The name Claude Code shows for the session (`claude --name`: its prompt box, /resume picker and terminal title):
