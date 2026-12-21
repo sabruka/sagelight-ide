@@ -8,6 +8,7 @@ import { Package } from './package';
 import type { DrawingProps, Paint, PetPose } from './parts';
 import { Puppy } from './puppy';
 import { Slime } from './slime';
+import { Slirdy } from './slirdy';
 
 export type { PetPose } from './parts';
 
@@ -35,7 +36,12 @@ export function useFrame(): 0 | 1 {
   return frame;
 }
 
-const DRAWINGS: Readonly<Record<PetId, ComponentType<DrawingProps>>> = { slime: Slime, puppy: Puppy, kitten: Kitten };
+const DRAWINGS: Readonly<Record<PetId, ComponentType<DrawingProps>>> = {
+  slime: Slime,
+  puppy: Puppy,
+  kitten: Kitten,
+  slirdy: Slirdy,
+};
 
 interface PlacedProps {
   /** Width and height, in CSS pixels or, inside another SVG, in its units. */

@@ -31,12 +31,12 @@ test('a pet picked in Settings idles in the corner, stays picked after a relaunc
 
   await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Settings' }).click();
   const picker = page.getByRole('radiogroup', { name: 'Pet' });
-  await expect(picker.getByRole('radio')).toHaveText(['None', 'Slime', 'Puppy', 'Kitten']);
+  await expect(picker.getByRole('radio')).toHaveText(['None', 'Slime', 'Puppy', 'Kitten', 'Slirdy']);
   await expect(picker.getByRole('radio', { name: 'None' })).toHaveAttribute('aria-checked', 'true');
-  await picker.getByRole('radio', { name: 'Kitten' }).click();
+  await picker.getByRole('radio', { name: 'Slirdy' }).click();
 
-  await expect(picker.getByRole('radio', { name: 'Kitten' })).toHaveAttribute('aria-checked', 'true');
-  await expect(corner.getByRole('button', { name: 'Kitten' })).toBeVisible();
+  await expect(picker.getByRole('radio', { name: 'Slirdy' })).toHaveAttribute('aria-checked', 'true');
+  await expect(corner.getByRole('button', { name: 'Slirdy' })).toBeVisible();
   // Drawn in black, white and grey only.
   const paints = await corner
     .locator('[fill], [stroke]')
@@ -53,7 +53,7 @@ test('a pet picked in Settings idles in the corner, stays picked after a relaunc
   app = await launch();
   const relaunched = await app.firstWindow();
   await expect(
-    relaunched.getByRole('complementary', { name: 'Pet' }).getByRole('button', { name: 'Kitten' }),
+    relaunched.getByRole('complementary', { name: 'Pet' }).getByRole('button', { name: 'Slirdy' }),
   ).toBeVisible();
   await relaunched.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Settings' }).click();
   await relaunched.getByRole('radiogroup', { name: 'Pet' }).getByRole('radio', { name: 'None' }).click();

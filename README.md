@@ -361,14 +361,20 @@ Your Claude transcripts in `~/.claude/projects` are never touched.
 
 ## Pets
 
-Pick a pet in **Settings → Appearance → Pet**: a slime with spindly arms, a puppy or a kitten, or None. It idles in
-black and white in the window's top-right corner, as tall as the top bar and the page header together; click it and it
-plays for a moment. In the Factory it does your work, in each work item's colours.
+Pick a pet in **Settings → Appearance → Pet**: a slime with spindly arms, a puppy, a kitten, the Slirdy (the nerdy slime
+girl from the VPets, in her oversized hoodie) or None. It idles in black and white in the window's top-right
+corner, as tall as the top bar and the page header together; click it and it plays for a moment. In the Factory it does
+your work, in each work item's colours.
 
 Each pet is drawn side-on in SVG, one file per pet in `src/renderer/features/pet/` (`slime.tsx`, `puppy.tsx`,
-`kitten.tsx`), with two frames each for IDLE, MOVE (walking with its arms out, carrying) and PLAY (batting at
-something), shown 400 ms a frame. Its white takes a work item's colour and
-its grey that colour's shade; black stays black. A pet picked before these three, such as a VPet, reads as None.
+`kitten.tsx`, `slirdy.tsx`), with two frames each for IDLE, MOVE (walking with its arms out, carrying) and PLAY (batting
+at something), shown 400 ms a frame. Its white takes a work item's colour and its grey that colour's shade; black stays
+black. A VPet picked before these four reads as None, except the VPet Slirdy, who comes back as this one.
+
+The Slirdy is not drawn by hand: she is her original pixel frames, traced and smoothed. `node
+scripts/trace-slirdy/trace.mjs` reads the frames in `scripts/trace-slirdy/frames/` and rewrites `slirdy.tsx`; change
+the script or the frames and rerun it rather than editing her paths. In her frames she stands as in the original, not
+side-on: she walks with one sleeve forward and plays by batting at the floor.
 
 ## Version History
 

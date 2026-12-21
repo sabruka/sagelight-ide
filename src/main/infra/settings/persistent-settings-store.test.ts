@@ -217,8 +217,8 @@ describe('PersistentSettingsStore', () => {
     const kv = mapStore();
     expect(new PersistentSettingsStore(kv, cipher()).get().pet).toBeNull();
 
-    new PersistentSettingsStore(kv, cipher()).update(settingsPatchSchema.parse({ pet: 'kitten' }));
-    expect(new PersistentSettingsStore(kv, cipher()).get().pet).toBe('kitten');
+    new PersistentSettingsStore(kv, cipher()).update(settingsPatchSchema.parse({ pet: 'slirdy' }));
+    expect(new PersistentSettingsStore(kv, cipher()).get().pet).toBe('slirdy');
 
     new PersistentSettingsStore(kv, cipher()).update(settingsPatchSchema.parse({ pet: null }));
     expect(new PersistentSettingsStore(kv, cipher()).get().pet).toBeNull();
