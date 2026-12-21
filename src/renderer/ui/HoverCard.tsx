@@ -11,7 +11,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react';
-import { isInside, isStrayPointer } from './pointer';
+import { isOver, isStrayPointer } from './pointer';
 
 const MARGIN_PX = 8;
 /** Between the trigger and the card. */
@@ -54,7 +54,8 @@ function place(panel: HTMLDivElement | null, align: 'start' | 'end') {
 
 /**
  * A small card that explains its trigger, in place of a native `title`. Opens on hover, focus and click; closes on
- * Escape, blur, a click outside, and a pointer leave. Stray leaves far outside the window are ignored (see pointer.ts).
+ * Escape, blur, a click outside, and a pointer leave, including onto a neighbour drawn over the trigger. Stray leaves far
+ * outside the window are ignored (see pointer.ts).
  */
 export function HoverCard({ content, children, align = 'start', disabled = false }: HoverCardProps) {
   // Hovered, focused or clicked; it shows unless disabled.
@@ -116,7 +117,7 @@ export function HoverCard({ content, children, align = 'start', disabled = false
       className="relative inline-flex"
       onPointerLeave={(event) => {
         const { clientX: x, clientY: y } = event;
-        if (!isInside(event.currentTarget, x, y) && !isStrayPointer(x, y)) close();
+        if (!isOver(event.currentTarget, x, y) && !isStrayPointer(x, y)) close();
       }}
     >
       {trigger}

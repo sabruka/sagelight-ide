@@ -131,6 +131,36 @@ test('hovering a pet shows at once its key, its status in Jira, its title and wh
   await expect(card).toContainText(/waiting on someone else/i);
 });
 
+test('moving from one pet onto another that overlaps it, as a walking pet does, swaps their cards', async () => {
+  const mine = task(`PLAT-2: ${MINE}, idle`);
+  const added = task(`Slack: ${ADDED}, idle`);
+  // Stand the Slack message's pet over half of PLAT-2's, as a pet walking past does.
+  const box = (await mine.boundingBox())!;
+  const before = await added.evaluate(
+    (button, { x, y }) => {
+      const spot = button.closest<HTMLElement>('.absolute')!;
+      const { left, top, zIndex } = spot.style;
+      const at = spot.getBoundingClientRect();
+      spot.style.left = `${parseFloat(left) + x - at.left}px`;
+      spot.style.top = `${parseFloat(top) + y - at.top}px`;
+      spot.style.zIndex = '30';
+      return { left, top, zIndex };
+    },
+    { x: box.x + box.width / 2, y: box.y },
+  );
+
+  await page.mouse.move(box.x + 4, box.y + box.height / 2);
+  await expect(page.getByRole('tooltip')).toContainText(MINE);
+  // Onto the other pet, still inside PLAT-2's box.
+  await page.mouse.move(box.x + box.width * 0.75, box.y + box.height / 2);
+  await expect(page.getByRole('tooltip')).toHaveCount(1);
+  await expect(page.getByRole('tooltip')).toContainText(ADDED);
+  await page.mouse.move(0, box.y + box.height / 2);
+  await added.evaluate((button, style) => {
+    Object.assign(button.closest<HTMLElement>('.absolute')!.style, style);
+  }, before);
+});
+
 test("clicking a pet offers its Intake row's actions, and Show in Intake selects that row", async () => {
   await openFactory();
   await task(`PLAT-2: ${MINE}, idle`).click();
