@@ -1,6 +1,6 @@
 import type { FlowStep, MoveTarget } from '@shared/statuses';
 import type { Nesting, SetEdge } from './related';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type {
   SprintPerson,
   BumpDirection,
@@ -200,17 +200,23 @@ export function IntakeRow(props: IntakeRowProps) {
 
   const toggle = (next: RowPanel) =>
     panel?.kind === next.kind ? actions.closePanel() : actions.openPanel(item.id, next);
+  // A + action that runs at once closes the menu and spins the + until it is done; a launch spins the primary instead
+  // ("Finding the repo…"). One that asks first opens its panel under the row in the menu's place. Picking an action
+  // and its start make the row busy in the same render, so a row no longer busy is done with it.
+  const [moreRunning, setMoreRunning] = useState(false);
+  if (moreRunning && !busy) setMoreRunning(false);
+
   const pickMore = (action: MoreAction) => {
+    const next = panelOf(action);
+    if (next) return actions.openPanel(item.id, next);
+    actions.closePanel();
+    setMoreRunning(true);
     if (action.type === 'remove') actions.removeAdded(entry);
     else if (action.type === 'resume') actions.primary(entry, { kind: 'resume', purpose: action.purpose });
     else if (action.type === 'copy-review-request') actions.copyReviewRequest(entry, item);
-    else if (action.type === 'close-wont-do') actions.openPanel(item.id, { kind: 'wont-do' });
-    else if (action.type === 'move-ticket' && action.assign) actions.openPanel(item.id, { kind: 'assign' });
     else if (action.type === 'move-ticket') actions.moveTicket(entry, action.to);
     else if (action.type === 'step-ticket') actions.stepTicket(entry, action.to);
-    else if (action.type === 'assign-ticket') actions.openPanel(item.id, { kind: 'assign-to' });
     else if (action.type === 'launch-with') actions.launchWith(entry, action.purpose, action.app);
-    else actions.openPanel(item.id, { kind: 'pr-confirm', action });
   };
 
   return (
@@ -428,6 +434,7 @@ export function IntakeRow(props: IntakeRowProps) {
                   actions={moreActions(item, primary, entry.addedAt, jiraSite, openPurposes)}
                   open={panel?.kind === 'more'}
                   disabled={busy}
+                  pending={moreRunning && !planning}
                   onToggle={() => toggle({ kind: 'more' })}
                   onClose={actions.closePanel}
                   onPick={(action) => pickMore(action)}
@@ -564,6 +571,23 @@ const cannotNest = (keys: readonly string[]) =>
 
 /** How many outline colours the themes define (`--set-0`…`--set-5`); sets past that reuse them. */
 const SET_COLORS = 6;
+
+/** The panel a + action asks in before it runs, or null when it runs at once. */
+function panelOf(action: MoreAction): RowPanel | null {
+  switch (action.type) {
+    case 'close-wont-do':
+      return { kind: 'wont-do' };
+    case 'assign-ticket':
+      return { kind: 'assign-to' };
+    case 'move-ticket':
+      return action.assign ? { kind: 'assign' } : null;
+    case 'merge':
+    case 'close':
+      return { kind: 'pr-confirm', action };
+    default:
+      return null;
+  }
+}
 
 const PURPOSE_HINT: Record<LaunchPurpose, string> = {
   'pick-up': 'open Claude on',

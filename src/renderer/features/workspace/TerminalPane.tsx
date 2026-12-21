@@ -1,9 +1,11 @@
 import { useEffect, useRef } from 'react';
 import { FitAddon } from '@xterm/addon-fit';
+import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import { sagelight } from '../../api';
 import { isShiftEnter, NEW_LINE } from './keys';
+import { openLink } from './links';
 
 /** Every theme's code font is not monospaced; a terminal's must be. */
 const FONT = "ui-monospace, 'SF Mono', Menlo, Consolas, monospace";
@@ -26,6 +28,8 @@ export function TerminalPane({ terminalId, title, alive }: { terminalId: string;
       cursorBlink: true,
       scrollback: 5000,
       allowProposedApi: false,
+      // Links the program marks as such (OSC 8). xterm's own handler asks with confirm() and then opens a blank window.
+      linkHandler: { activate: (event, uri) => openLink(event, uri) },
       theme: {
         background,
         foreground: cssVar(element, '--fg'),
@@ -35,6 +39,8 @@ export function TerminalPane({ terminalId, title, alive }: { terminalId: string;
     });
     const fit = new FitAddon();
     terminal.loadAddon(fit);
+    // Plain URLs in the output.
+    terminal.loadAddon(new WebLinksAddon((event, uri) => openLink(event, uri)));
     terminal.open(element);
 
     // Output that arrives before the redraw answers is already in it: main sends the answer after that output.

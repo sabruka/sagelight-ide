@@ -245,13 +245,15 @@ interface MoreMenuProps {
   actions: readonly MoreAction[];
   open: boolean;
   disabled: boolean;
+  /** An action picked here is running: the + spins in place of its plus. */
+  pending?: boolean;
   onToggle: () => void;
   onClose: () => void;
   onPick: (action: MoreAction) => void;
 }
 
 /** The + joined to the primary: the row's other actions. Disabled, saying so on hover, when there are none. */
-export function MoreMenu({ actions, open, disabled, onToggle, onClose, onPick }: MoreMenuProps) {
+export function MoreMenu({ actions, open, disabled, pending = false, onToggle, onClose, onPick }: MoreMenuProps) {
   const plus = 'rounded-l-none';
   if (actions.length === 0) {
     return (
@@ -271,9 +273,11 @@ export function MoreMenu({ actions, open, disabled, onToggle, onClose, onPick }:
       onClose={onClose}
       anchor={
         <Button
-          icon="plus"
+          icon={pending ? 'refresh' : 'plus'}
+          spinning={pending}
           aria-label="More actions"
-          title="More actions"
+          aria-busy={pending || undefined}
+          title={pending ? 'Working…' : 'More actions'}
           aria-expanded={open}
           disabled={disabled}
           onClick={onToggle}

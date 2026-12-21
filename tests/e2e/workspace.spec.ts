@@ -209,6 +209,40 @@ test('+ Terminal opens a shell in the Space folder beside Claude', async () => {
   await expect(terminal('Terminal 1')).not.toContainText('plain^[');
   await page.keyboard.press('Control+C');
 
+  // Cmd+click (Ctrl+click off macOS) opens a link in the browser: a plain URL, and one the program marks (OSC 8). A plain
+  // click opens nothing.
+  const opened = () =>
+    existsSync(join(userData, 'desktop-calls.jsonl'))
+      ? readFileSync(join(userData, 'desktop-calls.jsonl'), 'utf8')
+          .split('\n')
+          .filter(Boolean)
+          .map((line) => JSON.parse(line) as { type: string; url?: string })
+          .filter((call) => call.type === 'openExternal')
+          .map((call) => call.url)
+      : [];
+  await page.keyboard.type(
+    "clear; echo https://example.com/plain-link; printf '\\e]8;;https://example.com/osc-link\\e\\\\marked-link\\e]8;;\\e\\\\\\n'",
+  );
+  await page.keyboard.press('Enter');
+  // xterm's screen layer takes the clicks, so these click at the line's place rather than on it.
+  const line = (text: string) =>
+    terminal('Terminal 1').locator('.xterm-rows > div', { hasText: new RegExp(`^\\s*${text}\\s*$`) });
+  await expect(line('marked-link')).toBeVisible();
+  await line('https://example.com/plain-link').click({ position: { x: 30, y: 5 }, force: true });
+  await line('marked-link').click({ position: { x: 30, y: 5 }, force: true });
+  expect(opened()).toEqual([]);
+  for (const [text, url] of [
+    ['https://example.com/plain-link', 'https://example.com/plain-link'],
+    ['marked-link', 'https://example.com/osc-link'],
+  ] as const) {
+    // xterm finds the link under the pointer as it moves, so hover first, then click until it has found it.
+    await line(text).hover({ position: { x: 30, y: 5 }, force: true });
+    await expect(async () => {
+      await line(text).click({ position: { x: 30, y: 5 }, modifiers: ['ControlOrMeta'], force: true });
+      expect(opened()).toContain(url);
+    }).toPass({ timeout: 5000 });
+  }
+
   // Back on Claude, its output is still there.
   await page.getByRole('tab', { name: 'Claude' }).click();
   await expect(terminal('Claude')).toContainText('you said hello there');

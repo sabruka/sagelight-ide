@@ -33,6 +33,8 @@ export interface FakeJira {
   requests: { method: string; path: string; body: unknown }[];
   /** While set, every route answers this status. */
   failWith: number | null;
+  /** While set, every route waits for it before it answers: what a slow Jira looks like. */
+  held: Promise<void> | null;
   transitions: Map<string, { id: string; name: string; to: string }[]>;
   pages: Map<string, FakePage>;
   close(): Promise<void>;
@@ -114,7 +116,16 @@ export async function startFakeJira(): Promise<FakeJira> {
   const transitions = new Map<string, { id: string; name: string; to: string }[]>();
   const requests: FakeJira['requests'] = [];
   const pages = new Map<string, FakePage>();
-  const fake: FakeJira = { url: '', issues, requests, failWith: null, transitions, pages, close: async () => {} };
+  const fake: FakeJira = {
+    url: '',
+    issues,
+    requests,
+    failWith: null,
+    held: null,
+    transitions,
+    pages,
+    close: async () => {},
+  };
 
   const send = (res: ServerResponse, status: number, body?: unknown) => {
     res.writeHead(status, { 'content-type': 'application/json' });
@@ -161,6 +172,7 @@ export async function startFakeJira(): Promise<FakeJira> {
       const method = req.method ?? 'GET';
       const body = await readBody(req);
       requests.push({ method, path: url.pathname, body });
+      if (fake.held) await fake.held;
       if (fake.failWith !== null) return send(res, fake.failWith, { errorMessages: ['Failing on purpose.'] });
 
       const path = url.pathname;

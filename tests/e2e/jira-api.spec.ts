@@ -183,7 +183,17 @@ test('the + steps a Backlog ticket to Selected for Development and back through 
   };
   let items = await menu();
   await expect(items.filter({ hasText: /^Move/ })).toHaveText([/^Move to Selected for Development/]);
+  // While Jira takes its time, the menu is gone and the + spins.
+  let answer = () => {};
+  fake.held = new Promise((resolve) => (answer = resolve));
   await items.filter({ hasText: 'Move to Selected for Development' }).click();
+  await expect(page.getByRole('menu')).toBeHidden();
+  const plus = waiting().getByRole('button', { name: 'More actions' });
+  await expect(plus).toHaveAttribute('aria-busy', 'true');
+  await expect(plus).toBeDisabled();
+  fake.held = null;
+  answer();
+  await expect(plus).not.toHaveAttribute('aria-busy');
 
   await expect(waiting().getByRole('status')).toHaveText('Moved PLAT-502 to Selected for Development.');
   const steps = () =>
