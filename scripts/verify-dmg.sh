@@ -17,6 +17,10 @@ app="$mount/Sagelight IDE.app"
 
 codesign --verify --deep --strict "$app"
 
+# Without its execute bit, every Workspace terminal fails with "posix_spawnp failed"; the self-test opens none.
+helper="$app/Contents/Resources/app.asar.unpacked/node_modules/node-pty/prebuilds/darwin-arm64/spawn-helper"
+[ -x "$helper" ] || { echo "verify-dmg: node-pty's spawn-helper is not executable, so Workspace terminals can't start" >&2; exit 1; }
+
 if ! SAGELIGHT_SELFTEST=1 SAGELIGHT_BACKGROUND=1 SAGELIGHT_USER_DATA="$work/profile" \
   SAGELIGHT_SELFTEST_LOG="$work/selftest.log" "$app/Contents/MacOS/Sagelight IDE" >"$work/app.log" 2>&1; then
   cat "$work/selftest.log" "$work/app.log" 2>/dev/null >&2 || true
@@ -24,5 +28,5 @@ if ! SAGELIGHT_SELFTEST=1 SAGELIGHT_BACKGROUND=1 SAGELIGHT_USER_DATA="$work/prof
   exit 1
 fi
 
-echo "verify-dmg: signature valid, self-test passed"
+echo "verify-dmg: signature valid, spawn-helper executable, self-test passed"
 shasum -a 256 "$dmg"

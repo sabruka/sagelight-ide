@@ -1,4 +1,4 @@
-// npm postinstall. node-pty's prebuilt `spawn-helper` ships without its execute bit, and without it every Workspace
+// npm postinstall, and run by the Makefile after npm ci (an npm set to ignore-scripts skips postinstall). node-pty's prebuilt `spawn-helper` ships without its execute bit, and without it every Workspace
 // terminal fails with "posix_spawnp failed".
 import { chmodSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
