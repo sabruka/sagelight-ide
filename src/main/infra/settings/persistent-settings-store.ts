@@ -11,6 +11,7 @@ import {
 import type { SettingsStore } from '../../domain/ports';
 import { CHANNEL, normalizeChannel } from '../../domain/pull-requests';
 import { DEFAULT_SETTINGS, LEGACY_DEFAULTS } from './defaults';
+import { FACTORY_STEPS, type FactoryStep } from '@shared/factory';
 import { PET_IDS } from '@shared/pets';
 import { IDE_STATUSES, IDE_STATUS_LABEL, type IdeStatus } from '@shared/statuses';
 
@@ -146,6 +147,13 @@ const jira = z.object({
     .transform((value) => (value === '' ? null : value)),
 });
 
+/** A spot on the Factory's floor: fractions of its width and height. */
+const factoryPoint = z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).strict();
+
+/** Each Factory area's centre, keyed by step; `point` reads each one. */
+const factoryLayoutOf = <T extends z.ZodType>(point: (step: FactoryStep) => T) =>
+  z.object(Object.fromEntries(FACTORY_STEPS.map((step) => [step, point(step)])) as Record<FactoryStep, T>);
+
 const fields = {
   models: z.object({ fetch: z.string().min(1), rank: z.string().min(1) }),
   terminalApp: z.enum(TERMINAL_APPS),
@@ -189,6 +197,7 @@ const fields = {
   workspaceChime: z.boolean(),
   planningFolder: z.string().trim().min(1, 'Name the folder Planning keeps its projects in.').max(1000),
   pet: z.enum(PET_IDS).nullable(),
+  factoryLayout: factoryLayoutOf(() => factoryPoint).strict(),
   setupDone: z.boolean(),
 };
 
@@ -225,6 +234,10 @@ const storedSchemaWith = (defaults: AppSettings) =>
     workspaceChime: fields.workspaceChime.catch(defaults.workspaceChime),
     planningFolder: fields.planningFolder.catch(defaults.planningFolder),
     pet: fields.pet.catch(defaults.pet),
+    // A step missing or out of the floor goes back to where it starts; the others stay where the owner put them.
+    factoryLayout: factoryLayoutOf((step) => factoryPoint.catch({ ...defaults.factoryLayout[step] })).catch(() =>
+      structuredClone(defaults.factoryLayout),
+    ),
     setupDone: fields.setupDone.catch(defaults.setupDone),
   });
 

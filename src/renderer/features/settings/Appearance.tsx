@@ -9,8 +9,7 @@ import { errorMessage } from '../../ui/remote';
 import { TONE_BADGE, type Tone } from '../../ui/tone';
 import { KIND_PRESENTATION } from '../intake/presentation';
 import { useCurrentPet } from '../pet/current-pet';
-import { PetSprite, useFrame } from '../pet/PetSprite';
-import { SPRITES } from '../pet/sprites';
+import { PetFigure, useFrame } from '../pet/figures';
 import { Field, Section } from './fields';
 
 /** A card per theme. Picking one saves it, and the app switches when the save succeeds. */
@@ -91,7 +90,7 @@ function PetPicker({ onPick }: { onPick: (pet: PetId | null) => void }) {
                   <Icon name="x" size={16} />
                 </span>
               ) : (
-                <PetSprite sprite={SPRITES[id].idle[frame]} size={48} />
+                <PetFigure pet={id} pose="idle" frame={frame} size={48} />
               )}
               <span className="flex items-center gap-1 text-meta text-fg-strong">
                 {name}

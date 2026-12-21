@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentState, IntakeEntry, IsoDate, ItemId, OpenSessions, WorkspaceSpace } from '@shared/domain';
 import { testEntry } from '../intake/test-entries';
-import { FACTORY_STEPS, factoryScene, type FactoryScene } from './scene';
+import { FACTORY_STEPS } from '@shared/factory';
+import { factoryScene, type FactoryScene } from './scene';
 
 const AT = '2026-12-21T09:00:00.000Z' as IsoDate;
 
@@ -82,6 +83,38 @@ describe('factoryScene', () => {
 
     expect(shown(scene)).toEqual(['development PLAT-1 idle']);
     expect(scene.development[0]!.title).toBe('jira PLAT-1');
+    // Each member keeps its own actions: the ticket first, then its PRs in Intake's order.
+    expect(scene.development[0]!.members.map((member) => member.item.id)).toEqual([
+      'jira:PLAT-1',
+      'github-pr:acme/web#7',
+      'github-pr:acme/api#3',
+    ]);
+  });
+
+  it("says where each task stands: the ticket's Jira status, a lone PR's state on GitHub, nothing for Slack", () => {
+    const added = { ...testEntry('slack', 'C1-1'), addedAt: AT };
+    const scene = sceneOf([
+      ticket('PLAT-1', 'Code Review'),
+      pr('acme/web#2', { branch: 'PLAT-1' }),
+      pr('acme/web#3', { draft: true }),
+      pr('acme/web#4'),
+      pr('acme/web#5', { approvals: 1, reviewDecision: 'approved' }),
+      pr('acme/web#6', { reviewDecision: 'changes-requested' }),
+      pr('acme/web#7', { role: 'review-requested' }),
+      added,
+    ]);
+
+    const status = (key: string) =>
+      Object.values(scene)
+        .flat()
+        .find((task) => task.key === key)!.status;
+    expect(status('PLAT-1')).toBe('Code Review');
+    expect(status('acme/web#3')).toBe('Draft PR');
+    expect(status('acme/web#4')).toBe('Waiting on review');
+    expect(status('acme/web#5')).toBe('Approved');
+    expect(status('acme/web#6')).toBe('Changes requested');
+    expect(status('acme/web#7')).toBe('Review requested');
+    expect(status('slack:C1-1')).toBeNull();
   });
 
   it('makes a PR naming no ticket its own task: In Review, or In Development while it is a draft', () => {

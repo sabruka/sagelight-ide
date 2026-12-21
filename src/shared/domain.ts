@@ -242,6 +242,7 @@ export interface OnCallSettings {
   teams: readonly string[];
 }
 
+import type { FactoryLayout } from './factory';
 import type { PetId } from './pets';
 import type { StatusTranslations } from './statuses';
 
@@ -319,6 +320,8 @@ export interface AppSettings {
   planningFolder: string;
   /** The pet in the window's corner and the Factory's workers; null shows none in the corner. */
   pet: PetId | null;
+  /** Where the owner dragged each of the Factory's areas. */
+  factoryLayout: FactoryLayout;
   /** The one Jira Cloud site and the account email the REST API is called as; null until set. */
   jira: JiraSettings;
   /** False until first-run setup is finished or skipped; the window shows setup instead of the app while false. */

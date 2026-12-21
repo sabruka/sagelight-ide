@@ -218,3 +218,28 @@ export function primaryPresentation(action: PrimaryAction, item: IntakeItem): { 
       return { label: 'Remove from Intake', icon: 'x' };
   }
 }
+
+const PURPOSE_HINT: Record<LaunchPurpose, string> = {
+  'pick-up': 'open Claude on',
+  qa: 'open Claude to QA',
+  review: 'open Claude to review',
+};
+
+/** What the primary does, for its tooltip and the Factory's menu: "open Claude on PLAT-482". */
+export function primaryHint(action: PrimaryAction, item: IntakeItem): string {
+  const subject = item.kind === 'jira' ? item.externalId : 'this message';
+  switch (action.kind) {
+    case 'merge':
+      return `merge ${action.pr.externalId}`;
+    case 'merge-blocked':
+      return action.reason;
+    case 'mark-ready':
+      return `mark ${action.pr.externalId} ready for review`;
+    case 'resume':
+      return `switch to the Claude session open on ${subject}`;
+    case 'launch':
+      return `${PURPOSE_HINT[action.purpose]} ${subject}`;
+    case 'remove':
+      return `it is finished: take ${subject} out of Intake`;
+  }
+}

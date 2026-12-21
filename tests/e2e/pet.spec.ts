@@ -37,11 +37,17 @@ test('a pet picked in Settings idles in the corner, stays picked after a relaunc
 
   await expect(picker.getByRole('radio', { name: 'Kitten' })).toHaveAttribute('aria-checked', 'true');
   await expect(corner.getByRole('button', { name: 'Kitten' })).toBeVisible();
-  // Drawn in pixels: black, white and grey only.
-  const fills = await corner
-    .locator('rect')
-    .evaluateAll((rects) => [...new Set(rects.map((r) => r.getAttribute('fill')))]);
-  expect(fills.sort()).toEqual(['#111111', '#9ca3af', '#ffffff']);
+  // Drawn in black, white and grey only.
+  const paints = await corner
+    .locator('[fill], [stroke]')
+    .evaluateAll((shapes) => [
+      ...new Set(shapes.flatMap((shape) => [shape.getAttribute('fill'), shape.getAttribute('stroke')])),
+    ]);
+  expect(paints.filter((paint) => paint !== null && paint !== 'none').sort()).toEqual([
+    '#111111',
+    '#9ca3af',
+    '#ffffff',
+  ]);
   await app.close();
 
   app = await launch();

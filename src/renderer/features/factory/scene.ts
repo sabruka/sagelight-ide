@@ -3,13 +3,10 @@
 // rules are tested without the view.
 
 import type { IntakeEntry, IntakeItem, ItemId, OpenSessions, WorkspaceSpace } from '@shared/domain';
+import type { FactoryStep } from '@shared/factory';
 import { jiraKeysOf, projectsOf } from '@shared/jira-keys';
 import { ideStatusOf, type IdeStatus } from '@shared/statuses';
 import { heldBySomeoneElse, ticketStarted } from '@shared/tickets';
-
-/** The Factory's areas, left to right. */
-export const FACTORY_STEPS = ['awaiting', 'development', 'qa', 'review', 'shipped'] as const;
-export type FactoryStep = (typeof FACTORY_STEPS)[number];
 
 export const STEP_NAMES: Readonly<Record<FactoryStep, string>> = {
   awaiting: 'Awaiting Development',
@@ -36,10 +33,14 @@ export interface FactoryTask {
   /** What the task is called where it shows: its key, or "Slack" for a message, whose key means nothing to the owner. */
   name: string;
   title: string;
+  /** The ticket's status in Jira, or the PR's state when there is no ticket; null for a Slack message. */
+  status: string | null;
   step: FactoryStep;
   colour: TaskColour;
   /** Null: a package. Nobody has picked the task up, or it shipped. */
   worker: WorkerActivity | null;
+  /** Its Intake entries, each with its own actions: the ticket first, then its PRs; or the Slack message. */
+  members: readonly IntakeEntry[];
 }
 
 /** Each step's tasks, in Intake's order. */
@@ -75,8 +76,8 @@ const STEP_OF_CATEGORY: Readonly<Record<string, FactoryStep>> = {
 interface Work {
   kind: 'work';
   key: string;
-  ticket: IntakeItem | null;
-  prs: IntakeItem[];
+  ticket: IntakeEntry | null;
+  prs: IntakeEntry[];
 }
 
 interface Message {
@@ -100,17 +101,20 @@ export function factoryScene({ entries, spaces, sessions }: FactoryInput): Facto
   };
   const shown = entries.filter((entry) => entry.visibility.state === 'active');
   for (const task of tasksOf(shown, projectsOf(entries.map((entry) => entry.item)))) {
-    const members = task.kind === 'message' ? [task.entry.item] : [...(task.ticket ? [task.ticket] : []), ...task.prs];
-    const agent = agentOn(members, spaces, sessions);
+    const members = task.kind === 'message' ? [task.entry] : [...(task.ticket ? [task.ticket] : []), ...task.prs];
+    const items = members.map((member) => member.item);
+    const agent = agentOn(items, spaces, sessions);
     const step = stepOf(task, agent);
     if (step === null) continue;
     scene[step].push({
       key: task.key,
       name: task.kind === 'message' ? 'Slack' : task.key,
-      title: members[0]!.title,
+      title: items[0]!.title,
+      status: task.kind === 'message' ? null : statusOf(task),
       step,
       colour: colourOf(task.key),
       worker: workerOf(step, agent, task.kind === 'work' && waitsOnOthers(task, step)),
+      members,
     });
   }
   return scene;
@@ -133,8 +137,8 @@ function tasksOf(entries: readonly IntakeEntry[], projects: ReadonlySet<string>)
     const key = keys.find((named) => tickets.has(named)) ?? keys[0] ?? item.externalId;
     const found = tasks.get(key);
     const work: Work = found?.kind === 'work' ? found : { kind: 'work', key, ticket: null, prs: [] };
-    if (item.kind === 'jira') work.ticket = item;
-    else work.prs.push(item);
+    if (item.kind === 'jira') work.ticket = entry;
+    else work.prs.push(entry);
     tasks.set(key, work);
   }
   return [...tasks.values()];
@@ -146,7 +150,8 @@ function stepOf(task: Task, agent: Agent): FactoryStep | null {
     const { pin, addedAt } = task.entry;
     return (pin?.pinned ?? addedAt !== null) || agent !== null ? 'development' : 'awaiting';
   }
-  const { ticket, prs } = task;
+  const ticket = task.ticket?.item ?? null;
+  const prs = task.prs.map((pr) => pr.item);
   if (ticket === null) return prs.every((pr) => mine(pr) && pr.metadata.draft === true) ? 'development' : 'review';
   const status = ideStatusOf(ticket);
   if (status !== null) return STEP_OF_STATUS[status];
@@ -169,8 +174,18 @@ function workerOf(step: FactoryStep, agent: Agent, waiting: boolean): WorkerActi
  * reviewers: no approval and no changes asked for.
  */
 function waitsOnOthers({ ticket, prs }: Work, step: FactoryStep): boolean {
-  if (ticket !== null && heldBySomeoneElse(ticket)) return true;
-  return step === 'review' && prs.length > 0 && prs.every(waitsOnReviewers);
+  if (ticket !== null && heldBySomeoneElse(ticket.item)) return true;
+  return step === 'review' && prs.length > 0 && prs.every((pr) => waitsOnReviewers(pr.item));
+}
+
+/** The ticket's own status in Jira; for PRs alone, the first one's state on GitHub. */
+function statusOf({ ticket, prs }: Work): string | null {
+  if (ticket !== null) return typeof ticket.item.metadata.status === 'string' ? ticket.item.metadata.status : null;
+  const pr = prs[0]!.item;
+  if (pr.metadata.draft === true) return 'Draft PR';
+  if (pr.metadata.reviewDecision === 'changes-requested') return 'Changes requested';
+  if (typeof pr.metadata.approvals === 'number' && pr.metadata.approvals > 0) return 'Approved';
+  return mine(pr) ? 'Waiting on review' : 'Review requested';
 }
 
 const mine = (pr: IntakeItem): boolean => pr.metadata.role === 'author';

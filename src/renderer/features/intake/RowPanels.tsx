@@ -154,7 +154,8 @@ const MOVE_LABEL: Record<MoveTarget, string> = {
 /** Why a flow step is greyed out. */
 const REQUIRES_JIRA_API = 'Requires Jira API setup (Settings → Jira)';
 
-const MORE_ACTION_ITEM = (action: MoreAction): Omit<MenuItem, 'onSelect'> => {
+/** How a + action reads in a menu: its label, what it does, and its icon. */
+export const moreActionItem = (action: MoreAction): Omit<MenuItem, 'onSelect'> => {
   switch (action.type) {
     case 'merge':
       return {
@@ -287,7 +288,7 @@ export function MoreMenu({ actions, open, disabled, pending = false, onToggle, o
     >
       <Menu
         label="More actions"
-        items={actions.map((action) => ({ ...MORE_ACTION_ITEM(action), onSelect: () => onPick(action) }))}
+        items={actions.map((action) => ({ ...moreActionItem(action), onSelect: () => onPick(action) }))}
       />
     </Popover>
   );
@@ -323,7 +324,7 @@ function ConfirmBar({ label, question, busyLabel, icon, variant, busy, onConfirm
       aria-label={label}
       onKeyDown={onKeyDown}
       onClick={(event) => event.stopPropagation()}
-      className="flex items-center gap-2 pt-1 pb-1.5 pl-7"
+      className="flex items-center gap-2 pt-1 pb-1.5"
     >
       <Icon name={icon} size={13} className={variant === 'danger' ? 'text-bad' : 'text-accent-300'} />
       <span className="min-w-0 truncate text-meta text-fg-strong">{question}</span>
@@ -394,7 +395,7 @@ function CloseConfirm({ question, busy, onConfirm, onCancel }: CloseConfirmProps
       aria-label={label}
       onKeyDown={onKeyDown}
       onClick={(event) => event.stopPropagation()}
-      className="grid gap-1.5 pt-1 pb-1.5 pl-7"
+      className="grid gap-1.5 pt-1 pb-1.5"
     >
       <div className="flex items-center gap-2">
         <Icon name={icon} size={13} className="text-bad" />
@@ -482,7 +483,7 @@ export function WontDoConfirm({ ticket, busy, onConfirm, onCancel }: WontDoConfi
         onCancel();
       }}
       onClick={(event) => event.stopPropagation()}
-      className="grid gap-1.5 pt-1 pb-1.5 pl-7"
+      className="grid gap-1.5 pt-1 pb-1.5"
     >
       <div className="flex items-center gap-2">
         <Icon name="x" size={13} className="text-bad" />
@@ -583,7 +584,7 @@ export function LaunchConfirm({ plan, busy, onChoose }: LaunchConfirmProps) {
       aria-label="Confirm the folder"
       onKeyDown={onKeyDown}
       onClick={(event) => event.stopPropagation()}
-      className="grid gap-0.5 pt-1 pb-1.5 pl-7"
+      className="grid gap-0.5 pt-1 pb-1.5"
     >
       <div className="flex items-center gap-2">
         <Icon name="folder" size={13} className="shrink-0 text-accent-300" />
@@ -708,7 +709,7 @@ export function AssignPicker(props: AssignPickerProps) {
         onCancel();
       }}
       onClick={(event) => event.stopPropagation()}
-      className="grid gap-1.5 pt-1 pb-1.5 pl-7"
+      className="grid gap-1.5 pt-1 pb-1.5"
     >
       <div className="flex items-center gap-2">
         <Icon name={moving ? 'send' : 'user'} size={13} className="text-accent-300" />

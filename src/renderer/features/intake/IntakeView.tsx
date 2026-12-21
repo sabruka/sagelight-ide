@@ -1,4 +1,3 @@
-import { IDE_STATUS_LABEL, STEP_LABEL } from '@shared/statuses';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { projectsOf } from '@shared/jira-keys';
 import {
@@ -6,11 +5,7 @@ import {
   type IntakeEntry,
   type IntakeSnapshot,
   type ItemId,
-  type LaunchPlan,
   type LaunchPurpose,
-  type TerminalApp,
-  type LaunchResult,
-  type ResumeResult,
   type RowControls,
   type SourceId,
 } from '@shared/domain';
@@ -39,11 +34,13 @@ import {
 } from './focus';
 import { FocusBar } from './FocusBar';
 import { IntakeHeader } from './IntakeHeader';
-import { IntakeRow, type RowActions, type RowNotice, type RowPanel } from './IntakeRow';
-import { parentResume, primaryAction, TERMINAL_APP_LABEL, type ParentResume, type PrimaryAction } from './item-launch';
+import { useItemActions, type RowPanel } from './item-actions';
+import { IntakeRow, type RowActions } from './IntakeRow';
+import { parentResume, primaryAction, type ParentResume, type PrimaryAction } from './item-launch';
 import { gatherGroups, nestingOf, relatedSets, setEdge } from './related';
 import { KeyHints } from './KeyHints';
 import { PromptBar } from './PromptBar';
+import { forgetShownInIntake, shownInIntake } from './show-in-intake';
 import { commandForKey, type IntakeCommand } from './keymap';
 import { GROUP_PRESENTATION } from './presentation';
 import { countHidden, DEFAULT_FILTERS, isHidden, selectVisibleEntries, type IntakeFilters } from './selectors';
@@ -55,12 +52,6 @@ import { useOpenSessions } from './useOpenSessions';
 
 /** A row with no Claude session open on it. */
 const NO_SESSIONS: readonly LaunchPurpose[] = [];
-const NO_FOLDER = 'No folder picked, so nothing started.';
-const opened = ({ app, title, folder }: LaunchResult): string =>
-  `Opened ${title} in ${TERMINAL_APP_LABEL[app]}, in ${folder}.`;
-const resumed = ({ app, title }: ResumeResult): string => `Switched to ${title} in ${TERMINAL_APP_LABEL[app]}.`;
-/** Where to paste a copied review request: the review channel, when one is set. */
-const pasteIn = (channel: string): string => (channel === '' ? 'Paste it in Slack.' : `Paste it in #${channel}.`);
 
 /** A text field or menu owns every key; a focused button or link owns Enter and Space. */
 function ownsKey(event: KeyboardEvent): boolean {
@@ -125,13 +116,10 @@ interface IntakeProps extends ViewProps {
 function Intake({ snapshot, focus, collapsed, slack, rowControls, jiraSite, navigate }: IntakeProps) {
   const now = useNow();
   const [filters, setFilters] = useState<IntakeFilters>(DEFAULT_FILTERS);
-  const [selectedId, setSelectedId] = useState<ItemId | null>(null);
+  // Another view's Show in Intake picks the row Intake opens on.
+  const [selectedId, setSelectedId] = useState<ItemId | null>(shownInIntake);
   const [hoveredId, setHoveredId] = useState<ItemId | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<ItemId>>(() => new Set());
-  const [open, setOpen] = useState<{ itemId: ItemId; panel: RowPanel } | null>(null);
-  const [notice, setNotice] = useState<RowNotice | null>(null);
-  const [busyId, setBusyId] = useState<ItemId | null>(null);
-  const [planningId, setPlanningId] = useState<ItemId | null>(null);
   // Rows being read again at their source. Apart from busyId: a Claude read takes a while, and must not hold up the
   // other rows' actions.
   const [refreshingIds, setRefreshingIds] = useState<ReadonlySet<ItemId>>(() => new Set());
@@ -178,26 +166,25 @@ function Intake({ snapshot, focus, collapsed, slack, rowControls, jiraSite, navi
     sagelight.intake.refreshSource(sourceId).catch((error: unknown) => setRefreshError(errorMessage(error)));
   };
 
-  /**
-   * Runs one row action. Success closes the row's panel and shows the line the action returns, if any. Failure keeps
-   * the panel and shows the error on the row.
-   */
-  async function run(entry: IntakeEntry, action: () => Promise<string | null>, thenSelect?: ItemId) {
-    if (busyId) return;
-    const id = entry.item.id;
-    setBusyId(id);
-    setNotice(null);
-    try {
-      const done = await action();
-      setOpen(null);
-      setNotice(done === null ? null : { itemId: id, tone: 'info', text: done });
-      if (thenSelect) setSelectedId(thenSelect);
-    } catch (error) {
-      setNotice({ itemId: id, tone: 'error', text: errorMessage(error) });
-    } finally {
-      setBusyId(null);
-    }
-  }
+  /** For actions that move the row out of the current list: selection moves to its neighbour. */
+  const neighbourOf = (entry: IntakeEntry): ItemId | undefined => {
+    const index = ordered.indexOf(entry);
+    return (ordered[index + 1] ?? ordered[index - 1])?.item.id;
+  };
+
+  const {
+    open,
+    notice,
+    setNotice,
+    busyId,
+    planningId,
+    run,
+    actions: itemActions,
+  } = useItemActions({
+    recheck,
+    select: setSelectedId,
+    neighbourOf,
+  });
 
   /** Reads one row's item again; a failure shows on the row. A row that no longer needs the owner leaves. */
   async function refreshItem(entry: IntakeEntry) {
@@ -218,37 +205,8 @@ function Intake({ snapshot, focus, collapsed, slack, rowControls, jiraSite, navi
     }
   }
 
-  /** Start and QA: find the folder, then ask the owner to confirm it on the row. */
-  async function planLaunch(entry: IntakeEntry, purpose: LaunchPurpose, app?: TerminalApp) {
-    if (busyId) return;
-    const itemId = entry.item.id;
-    const found: { plan?: LaunchPlan } = {};
-    setPlanningId(itemId);
-    await run(entry, async () => {
-      found.plan = await sagelight.launches.plan({ itemId, purpose, ...(app ? { app } : {}) });
-      return null;
-    });
-    setPlanningId(null);
-    if (found.plan) {
-      setSelectedId(itemId);
-      setOpen({ itemId, panel: { kind: 'launch', plan: found.plan } });
-    }
-  }
-
-  /** For actions that move the row out of the current list: selection moves to its neighbour. */
-  const neighbourOf = (entry: IntakeEntry): ItemId | undefined => {
-    const index = ordered.indexOf(entry);
-    return (ordered[index + 1] ?? ordered[index - 1])?.item.id;
-  };
-
-  /** Opens Claude, then asks the worker app again, so the row turns to Resume. */
-  const launched = async (result: Promise<LaunchResult | null>): Promise<string> => {
-    const done = await result;
-    recheck();
-    return done ? opened(done) : NO_FOLDER;
-  };
-
   const actions: RowActions = {
+    ...itemActions,
     select: setSelectedId,
     hover: setHoveredId,
     toggleDetails: (id) => {
@@ -259,11 +217,6 @@ function Intake({ snapshot, focus, collapsed, slack, rowControls, jiraSite, navi
         return next;
       });
     },
-    openPanel: (id, panel) => {
-      setSelectedId(id);
-      setOpen({ itemId: id, panel });
-    },
-    closePanel: () => setOpen(null),
     bump: (entry, direction, reason, toEdge) =>
       void run(entry, async () => {
         await sagelight.feedback.bump({ itemId: entry.item.id, direction, reason, toEdge });
@@ -296,129 +249,11 @@ function Intake({ snapshot, focus, collapsed, slack, rowControls, jiraSite, navi
         },
         neighbourOf(entry),
       ),
-    primary: (entry, action) => {
-      const itemId = entry.item.id;
-      if (action.kind === 'launch') void planLaunch(entry, action.purpose);
-      else if (action.kind === 'merge') {
-        actions.openPanel(itemId, {
-          kind: 'pr-confirm',
-          action: { type: 'merge', method: action.method },
-          // A ticket's linked PR; the row's own PR needs no `pr`, so it leaves the list once merged.
-          pr: action.pr.id === itemId ? undefined : action.pr,
-        });
-      } else if (action.kind === 'mark-ready') {
-        actions.openPanel(itemId, { kind: 'ready-confirm', pr: action.pr });
-      } else if (action.kind === 'merge-blocked') {
-        // Disabled: its hover card says why.
-      } else if (action.kind === 'remove') {
-        actions.removeAdded(entry);
-      } else {
-        void run(entry, async () => {
-          try {
-            return resumed(await sagelight.launches.resume({ itemId, purpose: action.purpose }));
-          } finally {
-            recheck();
-          }
-        });
-      }
-    },
-    resumeParent: (entry, { ticket, purpose }) =>
-      void run(entry, async () => {
-        try {
-          return resumed(await sagelight.launches.resume({ itemId: ticket.id, purpose }));
-        } finally {
-          recheck();
-        }
-      }),
-    confirmLaunch: (entry, plan, choice) => {
-      if (choice === 'no') {
-        setOpen(null);
-        sagelight.launches.discard(plan.token).catch(() => {});
-      } else if (choice === 'yes') {
-        void run(entry, () => launched(sagelight.launches.launch(plan.token)));
-      } else if (typeof choice === 'object') {
-        void run(entry, () => launched(sagelight.launches.createProject({ token: plan.token, name: choice.create })));
-      } else {
-        void run(entry, () => launched(sagelight.launches.launchElsewhere(plan.token)));
-      }
-    },
-    pullRequest: (entry, action, pr) => {
-      const target = pr ?? entry.item;
-      void run(
-        entry,
-        async () => {
-          const itemId = target.id;
-          if (action.type === 'close') {
-            const { comment } = action;
-            await sagelight.pullRequests.close(comment === undefined ? { itemId } : { itemId, comment });
-            return comment === undefined
-              ? `Closed ${target.externalId} without merging.`
-              : `Closed ${target.externalId} with your comment.`;
-          }
-          await sagelight.pullRequests.merge({ itemId, method: action.method });
-          return `Merged ${target.externalId}.`;
-        },
-        // The row's own PR leaves the list; a ticket stays where it is.
-        pr ? undefined : neighbourOf(entry),
-      );
-    },
-    markReady: (entry, pr) =>
-      void run(entry, async () => {
-        const { channel } = await sagelight.pullRequests.markReady({ itemId: pr.id });
-        return `Marked ${pr.externalId} ready and copied a review request message. ${pasteIn(channel)}`;
-      }),
-    closeWontDo: (entry, comment) =>
-      void run(
-        entry,
-        async () => {
-          await sagelight.tickets.closeWontDo({ itemId: entry.item.id, comment });
-          return null;
-        },
-        neighbourOf(entry),
-      ),
-    moveTicket: (entry, to, assignee) =>
-      void run(entry, async () => {
-        const assign = assignee === undefined ? {} : { assignee: assignee && { accountId: assignee.accountId } };
-        await sagelight.tickets.moveTicket({ itemId: entry.item.id, to, ...assign });
-        const moved = `Moved ${entry.item.externalId} to ${IDE_STATUS_LABEL[to]}`;
-        if (assignee === undefined) return `${moved}.`;
-        return assignee ? `${moved} and assigned it to ${assignee.displayName}.` : `${moved} and unassigned it.`;
-      }),
-    stepTicket: (entry, to) =>
-      void run(entry, async () => {
-        await sagelight.tickets.stepTicket({ itemId: entry.item.id, to });
-        return `Moved ${entry.item.externalId} to ${STEP_LABEL[to]}.`;
-      }),
-    assignTicket: (entry, assignee) =>
-      void run(entry, async () => {
-        await sagelight.tickets.assignTicket({
-          itemId: entry.item.id,
-          assignee: assignee && { accountId: assignee.accountId },
-        });
-        const key = entry.item.externalId;
-        return assignee ? `Assigned ${key} to ${assignee.displayName}.` : `Unassigned ${key}.`;
-      }),
-    sprintPeople: (entry) => sagelight.tickets.sprintPeople({ itemId: entry.item.id }),
-    launchWith: (entry, purpose, app) => void planLaunch(entry, purpose, app),
-    copyReviewRequest: (entry, pr) =>
-      void run(entry, async () => {
-        const { channel } = await sagelight.pullRequests.copyReviewRequest({ itemId: pr.id });
-        return `Copied a review request for ${pr.externalId}. ${pasteIn(channel)}`;
-      }),
     setPinned: (entry, pinned) =>
       void run(entry, async () => {
         await sagelight.intake.setPinned({ itemId: entry.item.id, pinned });
         return null;
       }),
-    removeAdded: (entry) =>
-      void run(
-        entry,
-        async () => {
-          await sagelight.intake.removeAdded(entry.item.id);
-          return null;
-        },
-        neighbourOf(entry),
-      ),
     openLink: (entry) =>
       void run(entry, async () => {
         await sagelight.intake.openExternal(entry.item.id);
@@ -430,7 +265,6 @@ function Intake({ snapshot, focus, collapsed, slack, rowControls, jiraSite, navi
         return null;
       }),
     refreshItem: (entry) => void refreshItem(entry),
-    dismissNotice: () => setNotice(null),
   };
 
   const step = (delta: number) => {
@@ -465,6 +299,16 @@ function Intake({ snapshot, focus, collapsed, slack, rowControls, jiraSite, navi
     refresh,
     ask: () => promptRef.current?.focus(),
   };
+
+  // Opened on a row another view asked for: show it even when its group is collapsed, and ask once only.
+  useEffect(() => {
+    const id = shownInIntake();
+    forgetShownInIntake();
+    const group = groups.find((shown) => shown.collapsed && shown.entries.some((entry) => entry.item.id === id));
+    if (group) collapsed.toggle(group.id);
+    // Once, as Intake opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

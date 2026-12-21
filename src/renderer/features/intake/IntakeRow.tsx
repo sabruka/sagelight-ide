@@ -1,125 +1,45 @@
-import type { FlowStep, MoveTarget } from '@shared/statuses';
 import type { Nesting, SetEdge } from './related';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type {
-  SprintPerson,
-  BumpDirection,
-  IntakeEntry,
-  IntakeItem,
-  ItemId,
-  LaunchPlan,
-  LaunchPurpose,
-  RowControls,
-  TerminalApp,
-} from '@shared/domain';
+import type { BumpDirection, IntakeEntry, IntakeItem, ItemId, LaunchPurpose, RowControls } from '@shared/domain';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { HoverCard } from '../../ui/HoverCard';
 import { Icon } from '../../ui/Icon';
-import { InlineError } from '../../ui/InlineError';
 import { formatRelative } from '../../ui/time';
 import { isPinned, PINNED_CERTAINTY } from './focus';
+import { ItemNotice, ItemPanel, type ItemActions, type RowNotice, type RowPanel } from './item-actions';
 import {
   moreActions,
+  primaryHint,
   primaryPresentation,
   type MoreAction,
   type ParentResume,
   type PrimaryAction,
 } from './item-launch';
 import { titleWithShortcut } from './keymap';
-import { unansweredComments, type PullRequestAction } from './merge';
+import { unansweredComments } from './merge';
 import { approversLabel, isReadyToPickUp, metadataHighlights, readApprovers, readUnanswered } from './metadata';
 import { describeHidden, DIRECTION_PRESENTATION, HORIZON_LABEL, KIND_PRESENTATION, rowTitle } from './presentation';
-import {
-  BUMP_HINTS,
-  LaunchConfirm,
-  MoreMenu,
-  PARK_HINTS,
-  PullRequestConfirm,
-  ReadyConfirm,
-  WontDoConfirm,
-  AssignPicker,
-  ReasonInput,
-  SnoozeMenu,
-  type LaunchChoice,
-} from './RowPanels';
+import { BUMP_HINTS, MoreMenu, PARK_HINTS, ReasonInput, SnoozeMenu } from './RowPanels';
 import { isHidden } from './selectors';
 
-/** What can be open on a row. One at a time, so two panels never fight over focus. */
-export type RowPanel =
-  | { kind: 'bump'; direction: BumpDirection }
-  | { kind: 'park' }
-  | { kind: 'snooze' }
-  /** The + menu next to the primary. */
-  | { kind: 'more' }
-  /** `pr` is the ticket's linked PR when Merge PR on a ticket row asked; else the row's own PR. */
-  | { kind: 'pr-confirm'; action: PullRequestAction; pr?: IntakeItem }
-  /** Mark Ready for Review on the owner's draft. */
-  | { kind: 'ready-confirm'; pr: IntakeItem }
-  /** Close Ticket as Won't Do: asks for the comment first. */
-  | { kind: 'wont-do' }
-  /** Move to In QA and Assign: asks who, from the sprint board, first. */
-  | { kind: 'assign' }
-  /** Assign To…: asks who, from the sprint board, or Unassigned. */
-  | { kind: 'assign-to' }
-  /** Start or QA found a folder: the owner confirms it before Claude opens. */
-  | { kind: 'launch'; plan: LaunchPlan };
-
-export interface RowNotice {
-  itemId: ItemId;
-  tone: 'error' | 'info';
-  text: string;
-}
-
-/** Everything a row can ask Intake to do. */
-export interface RowActions {
+/** Everything a row can ask Intake to do: what any view can do to an item, and what only Intake's rows do. */
+export interface RowActions extends ItemActions {
   select: (id: ItemId) => void;
   /** The pointer is over this row. */
   hover: (id: ItemId) => void;
   toggleDetails: (id: ItemId) => void;
-  openPanel: (id: ItemId, panel: RowPanel) => void;
-  /** Forgets an item the owner added through the prompt bar. */
-  removeAdded: (entry: IntakeEntry) => void;
   /** Pins the row to Pinned, or unpins it. */
   setPinned: (entry: IntakeEntry, pinned: boolean) => void;
-  closePanel: () => void;
   bump: (entry: IntakeEntry, direction: BumpDirection, reason: string, toEdge: boolean) => void;
   park: (entry: IntakeEntry, reason: string | null) => void;
   snooze: (entry: IntakeEntry, until: Date) => void;
   restore: (entry: IntakeEntry) => void;
-  /** Runs the row's primary action. */
-  primary: (entry: IntakeEntry, action: PrimaryAction) => void;
-  /** A nested PR's Resume: switches to the Claude session open on its parent ticket. */
-  resumeParent: (entry: IntakeEntry, resume: ParentResume) => void;
-  /** The owner's answer to "Open Claude in …?". */
-  confirmLaunch: (entry: IntakeEntry, plan: LaunchPlan, choice: LaunchChoice) => void;
-  /** Merges or closes the row's PR, or the ticket's linked `pr`, once the owner has confirmed. */
-  pullRequest: (entry: IntakeEntry, action: PullRequestAction, pr?: IntakeItem) => void;
-  /** Marks the owner's draft ready and copies a review request message, once the owner has confirmed. */
-  markReady: (entry: IntakeEntry, pr: IntakeItem) => void;
-  /** Posts the owner's comment on the ticket, then closes it as Won't Do. */
-  closeWontDo: (entry: IntakeEntry, comment: string) => void;
-  /**
-   * Moves the ticket one step: In Progress to In Review, or In Review to In QA, assigned to `assignee` when given, or
-   * to nobody when null.
-   */
-  moveTicket: (entry: IntakeEntry, to: MoveTarget, assignee?: SprintPerson | null) => void;
-  /** A step along the flow, forward or back, through the Jira API only. */
-  stepTicket: (entry: IntakeEntry, to: FlowStep) => void;
-  /** Assign To…: hands the ticket to `assignee`, or to nobody when null, without moving it. */
-  assignTicket: (entry: IntakeEntry, assignee: SprintPerson | null) => void;
-  /** Who is on the ticket's sprint board, for Move to In QA and Assign, and Assign To…. */
-  sprintPeople: (entry: IntakeEntry) => Promise<SprintPerson[]>;
-  /** Copy Review Request Message: copies the PR title linked to the PR, to paste in Slack. */
-  copyReviewRequest: (entry: IntakeEntry, pr: IntakeItem) => void;
-  /** Start or QA in the named worker app instead of the one in Settings. */
-  launchWith: (entry: IntakeEntry, purpose: LaunchPurpose, app: TerminalApp) => void;
   openLink: (entry: IntakeEntry) => void;
   /** Opens the Slack message that asked for the PR's review. */
   openReviewRequest: (entry: IntakeEntry) => void;
   /** Reads this one item again at its source, without refreshing the rest. */
   refreshItem: (entry: IntakeEntry) => void;
-  dismissNotice: () => void;
 }
 
 interface IntakeRowProps {
@@ -207,16 +127,7 @@ export function IntakeRow(props: IntakeRowProps) {
   if (moreRunning && !busy) setMoreRunning(false);
 
   const pickMore = (action: MoreAction) => {
-    const next = panelOf(action);
-    if (next) return actions.openPanel(item.id, next);
-    actions.closePanel();
-    setMoreRunning(true);
-    if (action.type === 'remove') actions.removeAdded(entry);
-    else if (action.type === 'resume') actions.primary(entry, { kind: 'resume', purpose: action.purpose });
-    else if (action.type === 'copy-review-request') actions.copyReviewRequest(entry, item);
-    else if (action.type === 'move-ticket') actions.moveTicket(entry, action.to);
-    else if (action.type === 'step-ticket') actions.stepTicket(entry, action.to);
-    else if (action.type === 'launch-with') actions.launchWith(entry, action.purpose, action.app);
+    if (actions.more(entry, action)) setMoreRunning(true);
   };
 
   return (
@@ -484,81 +395,9 @@ export function IntakeRow(props: IntakeRowProps) {
         />
       )}
 
-      {panel?.kind === 'launch' && (
-        <LaunchConfirm
-          plan={panel.plan}
-          busy={busy}
-          onChoose={(choice) => actions.confirmLaunch(entry, panel.plan, choice)}
-        />
-      )}
+      <ItemPanel entry={entry} panel={panel} busy={busy} actions={actions} className="pl-7" />
 
-      {panel?.kind === 'pr-confirm' && (
-        <PullRequestConfirm
-          item={panel.pr ?? item}
-          action={panel.action}
-          busy={busy}
-          onConfirm={(comment) =>
-            actions.pullRequest(
-              entry,
-              comment === undefined || panel.action.type !== 'close' ? panel.action : { type: 'close', comment },
-              panel.pr,
-            )
-          }
-          onCancel={actions.closePanel}
-        />
-      )}
-
-      {panel?.kind === 'assign' && (
-        <AssignPicker
-          ticket={item}
-          mode="move"
-          busy={busy}
-          load={() => actions.sprintPeople(entry)}
-          onPick={(person) => actions.moveTicket(entry, 'in-qa', person)}
-          onCancel={actions.closePanel}
-        />
-      )}
-
-      {panel?.kind === 'assign-to' && (
-        <AssignPicker
-          ticket={item}
-          mode="assign"
-          busy={busy}
-          load={() => actions.sprintPeople(entry)}
-          onPick={(person) => actions.assignTicket(entry, person)}
-          onCancel={actions.closePanel}
-        />
-      )}
-
-      {panel?.kind === 'wont-do' && (
-        <WontDoConfirm
-          ticket={item}
-          busy={busy}
-          onConfirm={(comment) => actions.closeWontDo(entry, comment)}
-          onCancel={actions.closePanel}
-        />
-      )}
-
-      {panel?.kind === 'ready-confirm' && (
-        <ReadyConfirm
-          pr={panel.pr}
-          busy={busy}
-          onConfirm={() => actions.markReady(entry, panel.pr)}
-          onCancel={actions.closePanel}
-        />
-      )}
-
-      {notice &&
-        (notice.tone === 'error' ? (
-          <div className="pb-2 pl-7">
-            <InlineError title="That didn't work" message={notice.text} onDismiss={actions.dismissNotice} />
-          </div>
-        ) : (
-          <div role="status" className="flex items-center gap-1.5 pb-1.5 pl-7 text-micro text-accent-300">
-            <Icon name="check" size={12} />
-            {notice.text}
-          </div>
-        ))}
+      {notice && <ItemNotice notice={notice} onDismiss={actions.dismissNotice} className="pl-7" />}
 
       {expanded && <Details entry={entry} now={now} />}
     </li>
@@ -572,29 +411,6 @@ const cannotNest = (keys: readonly string[]) =>
 /** How many outline colours the themes define (`--set-0`…`--set-5`); sets past that reuse them. */
 const SET_COLORS = 6;
 
-/** The panel a + action asks in before it runs, or null when it runs at once. */
-function panelOf(action: MoreAction): RowPanel | null {
-  switch (action.type) {
-    case 'close-wont-do':
-      return { kind: 'wont-do' };
-    case 'assign-ticket':
-      return { kind: 'assign-to' };
-    case 'move-ticket':
-      return action.assign ? { kind: 'assign' } : null;
-    case 'merge':
-    case 'close':
-      return { kind: 'pr-confirm', action };
-    default:
-      return null;
-  }
-}
-
-const PURPOSE_HINT: Record<LaunchPurpose, string> = {
-  'pick-up': 'open Claude on',
-  qa: 'open Claude to QA',
-  review: 'open Claude to review',
-};
-
 interface PrimaryButtonProps {
   action: PrimaryAction;
   item: IntakeItem;
@@ -603,25 +419,6 @@ interface PrimaryButtonProps {
   onRun: () => void;
   /** The + joined to its right. */
   more: ReactNode;
-}
-
-/** What the primary does, for its tooltip. */
-function primaryHint(action: PrimaryAction, item: IntakeItem): string {
-  const subject = item.kind === 'jira' ? item.externalId : 'this message';
-  switch (action.kind) {
-    case 'merge':
-      return `merge ${action.pr.externalId}`;
-    case 'merge-blocked':
-      return action.reason;
-    case 'mark-ready':
-      return `mark ${action.pr.externalId} ready for review`;
-    case 'resume':
-      return `switch to the Claude session open on ${subject}`;
-    case 'launch':
-      return `${PURPOSE_HINT[action.purpose]} ${subject}`;
-    case 'remove':
-      return `it is finished: take ${subject} out of Intake`;
-  }
 }
 
 /** The row's primary action, "Label ▷", with the + joined to its right. */

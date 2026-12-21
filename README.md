@@ -310,8 +310,7 @@ in one of five states: **Not Started** (grey), **In Progress** (yellow), **Block
 ## Factory
 
 The **Factory** tab, between Planning and Workspace Maintenance, shows your work as pets moving through the team's flow:
-five circles, **Awaiting Development → In Development → In QA → In Review → Shipped**. Hover a pet or a package to see
-its key, title and what it is doing.
+five circles, **Awaiting Development → In Development → In QA → In Review → Shipped**, spread round the floor as a loop.
 
 1. **Work items**: each Jira ticket with the PRs naming its key, each PR naming no ticket, and each Slack message. Alerts
    stay out, and so does anything you parked or snoozed. Each one gets a colour of its own, picked from its key, so it
@@ -328,6 +327,16 @@ its key, title and what it is doing.
    - **waiting on someone else**, idling by its box: someone else holds the ticket, or all that's left is your PR
      waiting on reviewers (no approval, no changes asked for);
    - **idle** by its box: it's yours, with no session open.
+
+4. **Hover** a pet or a package (or tab to it) to see at once its key, its status in Jira (a PR on its own: its state
+   on GitHub), its title and what its pet is doing. A carrying pet stops while you point at it.
+5. **Click** a pet or a package for the actions its row in Intake offers, in the same order: the primary (Start, QA,
+   Resume, Merge…), then everything under its **+**, then **Show in Intake**, which opens Intake on its row. A ticket
+   with PRs has a section for each, the ticket first. Each action works as it does in Intake: Start and QA ask you to
+   confirm the folder, a merge or Won't Do asks first, a spinner shows while it runs, and what happened shows
+   underneath. Escape or a click outside closes it, dropping anything it was asking.
+6. **Move an area** by dragging its name; its circle and tasks come with it, and it stays where you drop it, across
+   restarts and window sizes. **Reset layout** in the header puts every area back.
 
 The pets are the one you picked in **Settings → Appearance → Pet**, or the slime with None. With reduced motion on,
 carrying pets stay at their own area.
@@ -356,8 +365,9 @@ Pick a pet in **Settings → Appearance → Pet**: a slime with spindly arms, a 
 black and white in the window's top-right corner, as tall as the top bar and the page header together; click it and it
 plays for a moment. In the Factory it does your work, in each work item's colours.
 
-Each pet is 24 × 24 pixel art in `src/renderer/features/pet/sprites.ts`, two frames each for IDLE, MOVE (walking with
-its arms out, carrying) and PLAY (batting at something), shown 400 ms a frame. Its white takes a work item's colour and
+Each pet is drawn side-on in SVG, one file per pet in `src/renderer/features/pet/` (`slime.tsx`, `puppy.tsx`,
+`kitten.tsx`), with two frames each for IDLE, MOVE (walking with its arms out, carrying) and PLAY (batting at
+something), shown 400 ms a frame. Its white takes a work item's colour and
 its grey that colour's shade; black stays black. A pet picked before these three, such as a VPet, reads as None.
 
 ## Version History

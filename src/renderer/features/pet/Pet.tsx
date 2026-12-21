@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { PET_NAMES, type PetId } from '@shared/pets';
-import { PetSprite, useFrame } from './PetSprite';
-import { SPRITES } from './sprites';
+import { PetFigure, useFrame } from './figures';
 
 /** How long the pet plays after a click. */
 const PLAY_MS = 2_400;
@@ -31,7 +30,7 @@ export function Pet({ id, size }: PetProps) {
       onClick={() => setPlaying(true)}
       className="flex shrink-0 items-center justify-center rounded"
     >
-      <PetSprite sprite={SPRITES[id][playing ? 'play' : 'idle'][frame]} size={size} />
+      <PetFigure pet={id} pose={playing ? 'play' : 'idle'} frame={frame} size={size} />
     </button>
   );
 }

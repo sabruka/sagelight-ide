@@ -1,5 +1,6 @@
 // Invented seed data for the dev fake. Every name, repo and ticket here is made up.
 
+import { DEFAULT_FACTORY_LAYOUT } from '@shared/factory';
 import { DEFAULT_STATUS_TRANSLATIONS } from '@shared/statuses';
 import {
   itemId,
@@ -623,6 +624,7 @@ export const seedSettings = (scenario: FakeScenario): AppSettings => ({
   workspaceChime: true,
   planningFolder: '~/Documents/Sagelight Planning',
   pet: null,
+  factoryLayout: DEFAULT_FACTORY_LAYOUT,
   jira: { site: null, email: null },
   setupDone: true,
   hasApiKey: false,

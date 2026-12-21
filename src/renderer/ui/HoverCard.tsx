@@ -30,6 +30,8 @@ interface HoverCardProps {
   /** The trigger. It must be focusable. */
   children: ReactElement<TriggerProps>;
   align?: 'start' | 'end';
+  /** Keeps the card shut, as while a menu opened from the trigger shows in its place. */
+  disabled?: boolean;
 }
 
 /**
@@ -54,12 +56,14 @@ function place(panel: HTMLDivElement | null, align: 'start' | 'end') {
  * A small card that explains its trigger, in place of a native `title`. Opens on hover, focus and click; closes on
  * Escape, blur, a click outside, and a pointer leave. Stray leaves far outside the window are ignored (see pointer.ts).
  */
-export function HoverCard({ content, children, align = 'start' }: HoverCardProps) {
-  const [open, setOpen] = useState(false);
+export function HoverCard({ content, children, align = 'start', disabled = false }: HoverCardProps) {
+  // Hovered, focused or clicked; it shows unless disabled.
+  const [asked, setAsked] = useState(false);
+  const open = asked && !disabled;
   const root = useRef<HTMLSpanElement>(null);
   const card = useRef<HTMLDivElement | null>(null);
   const id = useId();
-  const close = useCallback(() => setOpen(false), []);
+  const close = useCallback(() => setAsked(false), []);
 
   useEffect(() => {
     if (!open) return;
@@ -89,11 +93,11 @@ export function HoverCard({ content, children, align = 'start' }: HoverCardProps
     'aria-describedby': open ? id : undefined,
     onPointerEnter: (event: PointerEvent) => {
       children.props.onPointerEnter?.(event);
-      setOpen(true);
+      setAsked(true);
     },
     onFocus: (event: FocusEvent) => {
       children.props.onFocus?.(event);
-      setOpen(true);
+      setAsked(true);
     },
     onBlur: (event: FocusEvent) => {
       children.props.onBlur?.(event);
@@ -102,7 +106,7 @@ export function HoverCard({ content, children, align = 'start' }: HoverCardProps
     },
     onClick: (event: MouseEvent) => {
       children.props.onClick?.(event);
-      setOpen(true);
+      setAsked(true);
     },
   });
 

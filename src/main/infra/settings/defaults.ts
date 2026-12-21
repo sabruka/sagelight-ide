@@ -1,4 +1,5 @@
 import type { AppSettings } from '@shared/domain';
+import { DEFAULT_FACTORY_LAYOUT } from '@shared/factory';
 import { DEFAULT_STATUS_TRANSLATIONS } from '@shared/statuses';
 
 /** What a new profile starts with: nothing that assumes the owner's team, tools or skills. */
@@ -27,6 +28,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   workspaceChime: true,
   planningFolder: '~/Documents/Sagelight Planning',
   pet: null,
+  factoryLayout: DEFAULT_FACTORY_LAYOUT,
   jira: { site: null, email: null },
   setupDone: false,
   hasApiKey: false,

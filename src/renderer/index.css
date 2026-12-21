@@ -250,27 +250,44 @@ pre,
   }
 }
 
-/* A Factory pet carrying boxes: it walks `--walk` to the right and back, turning to face the way it goes. */
+/*
+ * A Factory pet carrying boxes (Task.tsx): it walks to `--to-x`, `--to-y` in its area and back, facing the way it goes.
+ * Its figure facing out shows on the way there, the one facing back on the way back. It stands still while the owner
+ * points at it, focuses it or has its actions open, so they stay by it.
+ */
 [data-walk] {
   animation: factory-walk var(--walk-time) linear infinite;
 }
-[data-turn] {
-  animation: factory-turn var(--walk-time) step-end infinite;
+[data-walk] [data-facing='out'] {
+  animation: factory-out var(--walk-time) step-end infinite;
+}
+[data-walk] [data-facing='back'] {
+  visibility: hidden;
+  animation: factory-back var(--walk-time) step-end infinite;
+}
+[data-walk]:is(:hover, :focus-within, [data-held]),
+[data-walk]:is(:hover, :focus-within, [data-held]) [data-facing] {
+  animation-play-state: paused;
 }
 @keyframes factory-walk {
   50% {
-    transform: translateX(var(--walk));
+    left: var(--to-x);
+    top: var(--to-y);
   }
 }
-@keyframes factory-turn {
-  50%,
-  100% {
-    transform: scaleX(-1);
+@keyframes factory-out {
+  50% {
+    visibility: hidden;
+  }
+}
+@keyframes factory-back {
+  50% {
+    visibility: visible;
   }
 }
 @media (prefers-reduced-motion: reduce) {
   [data-walk],
-  [data-turn] {
+  [data-walk] [data-facing] {
     animation: none;
   }
 }

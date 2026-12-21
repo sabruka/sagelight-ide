@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AppSettings } from '@shared/domain';
+import { DEFAULT_FACTORY_LAYOUT } from '@shared/factory';
 import { DEFAULT_SETTINGS, LEGACY_DEFAULTS } from './defaults';
 import {
   PersistentSettingsStore,
@@ -229,6 +230,37 @@ describe('PersistentSettingsStore', () => {
     expect(new PersistentSettingsStore(kv, cipher()).get()).toMatchObject({ pet: null, theme: 'orchid' });
   });
 
+  it('lays the Factory out as a loop until the owner drags an area, and keeps where it was dropped', () => {
+    const kv = mapStore();
+    expect(new PersistentSettingsStore(kv, cipher()).get().factoryLayout).toEqual(DEFAULT_FACTORY_LAYOUT);
+
+    const moved = { ...DEFAULT_FACTORY_LAYOUT, qa: { x: 0.4, y: 0.9 } };
+    new PersistentSettingsStore(kv, cipher()).update(settingsPatchSchema.parse({ factoryLayout: moved }));
+    expect(new PersistentSettingsStore(kv, cipher()).get().factoryLayout).toEqual(moved);
+
+    expect(() => settingsPatchSchema.parse({ factoryLayout: { ...moved, qa: { x: 1.5, y: 0.5 } } })).toThrow();
+    expect(() => settingsPatchSchema.parse({ factoryLayout: { qa: { x: 0.5, y: 0.5 } } })).toThrow();
+  });
+
+  it('puts back only the Factory areas a saved layout lost or placed off the floor', () => {
+    const { shipped: _shipped, ...rest } = DEFAULT_FACTORY_LAYOUT;
+    const saved = {
+      ...rest,
+      awaiting: { x: 0.3, y: 0.3 },
+      qa: { x: 2, y: 0.5 },
+      review: 'middle',
+      gone: { x: 0, y: 0 },
+    };
+    const kv = mapStore({ settings: { setupDone: true, factoryLayout: saved } });
+
+    expect(new PersistentSettingsStore(kv, cipher()).get().factoryLayout).toEqual({
+      ...DEFAULT_FACTORY_LAYOUT,
+      awaiting: { x: 0.3, y: 0.3 },
+    });
+    const broken = mapStore({ settings: { setupDone: true, factoryLayout: 'loop' } });
+    expect(new PersistentSettingsStore(broken, cipher()).get().factoryLayout).toEqual(DEFAULT_FACTORY_LAYOUT);
+  });
+
   it('shows every row button until the owner hides one, and keeps the choice', () => {
     const kv = mapStore();
     expect(new PersistentSettingsStore(kv, cipher()).get().rowControls).toEqual({
@@ -360,6 +392,7 @@ describe('PersistentSettingsStore', () => {
       qaPrompt: DEFAULT_SETTINGS.qaPrompt,
       repoFolders: ['~/git', '~/src', '~/git_personal'],
       pet: null,
+      factoryLayout: DEFAULT_FACTORY_LAYOUT,
       rowControls: { bump: true, park: true, pin: true, snooze: true },
       workspaceChime: true,
       planningFolder: '~/Documents/Sagelight Planning',
