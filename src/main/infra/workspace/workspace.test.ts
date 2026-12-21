@@ -1,6 +1,9 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { WorkspaceSnapshot } from '@shared/domain';
-import { InMemorySpaceStore, Workspace, type Pty, type PtySpawn } from './workspace';
+import type { ItemId, WorkspaceSnapshot } from '@shared/domain';
+import { InMemorySpaceStore, JsonSpaceStore, Workspace, type Pty, type PtySpawn, type StoredSpace } from './workspace';
 
 /** A pty that records what it was asked and lets the test print, exit, and see input. */
 class FakePty implements Pty {
@@ -123,16 +126,24 @@ describe('Workspace', () => {
     expect(spaceId).toBeTruthy();
   });
 
-  it('remembers where each Space was, so after a restart it is listed as ended and resumable', () => {
+  it('remembers where each Space was and its item, so after a restart it is listed as ended and resumable', () => {
     const store = new InMemorySpaceStore();
     const first = setup(store);
-    const spaceId = first.workspace.openClaude(launch);
+    const spaceId = first.workspace.openClaude({ ...launch, itemId: 'jira:PLAT-482' as ItemId });
     first.workspace.dispose();
     expect(first.ptys[0]!.killed).toBe(true);
 
     const { workspace } = setup(store);
     expect(workspace.snapshot().spaces).toEqual([
-      { id: spaceId, name: 'PLAT-482', folder: '/Users/me/git/web', agent: 'ended', resumable: true, tabs: [] },
+      {
+        id: spaceId,
+        name: 'PLAT-482',
+        folder: '/Users/me/git/web',
+        agent: 'ended',
+        resumable: true,
+        tabs: [],
+        itemId: 'jira:PLAT-482',
+      },
     ]);
     expect(workspace.has(spaceId)).toBe(true);
   });
@@ -188,5 +199,24 @@ describe('Workspace', () => {
     expect(ptys[0]!.killed).toBe(true);
     expect(workspace.snapshot().spaces).toEqual([]);
     expect(store.load()).toEqual([]);
+  });
+});
+
+describe('JsonSpaceStore', () => {
+  it("keeps each Space's item through the file, and reads a Space saved before Spaces kept one", () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sagelight-spaces-'));
+    try {
+      const file = join(dir, 'spaces.json');
+      const old: StoredSpace = { id: 's1', name: 'PLAT-1', folder: '/git/web', sessionId: 'c1', agent: 'done' };
+      writeFileSync(file, JSON.stringify([old]));
+      const store = new JsonSpaceStore(file);
+      expect(store.load()).toEqual([old]);
+
+      const opened: StoredSpace = { ...old, id: 's2', itemId: 'jira:PLAT-2' as ItemId };
+      store.save([...store.load(), opened]);
+      expect(new JsonSpaceStore(file).load()).toEqual([old, opened]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

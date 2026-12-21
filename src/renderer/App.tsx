@@ -4,7 +4,6 @@ import { TopBar } from './shell/TopBar';
 import { VIEWS } from './shell/views';
 import { Pet } from './features/pet/Pet';
 import { useCurrentPet, usePetFromSettings } from './features/pet/current-pet';
-import { PETS_SHOWN } from '@shared/domain';
 import { useThemeFromSettings } from './theme/current-theme';
 import { sagelight } from './api';
 import { selectSpace } from './features/workspace/workspace-store';
@@ -19,8 +18,7 @@ export function App() {
   const ActiveView = VIEWS[active].Component;
   useThemeFromSettings();
   usePetFromSettings();
-  const picked = useCurrentPet();
-  const pet = PETS_SHOWN ? picked : null;
+  const pet = useCurrentPet();
   const gate = useSetupGate();
 
   useEffect(() => {

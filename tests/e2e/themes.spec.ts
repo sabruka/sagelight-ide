@@ -2,7 +2,6 @@ import { _electron as electron, expect, test, type ElectronApplication, type Pag
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PETS_SHOWN } from '../../src/shared/domain';
 import { seedSetUpProfile } from './seed';
 
 const root = join(import.meta.dirname, '..', '..');
@@ -64,15 +63,3 @@ for (const { label, id, painted, expected } of THEMES) {
     await expect(relaunched.getByRole('radio', { name: label })).toHaveAttribute('aria-checked', 'true');
   });
 }
-
-test('with pets off, Appearance shows Pets as Coming Soon!, and no pet plays even when one was picked', async () => {
-  test.skip(PETS_SHOWN, 'Pets are on');
-  seedSetUpProfile(userData, { pet: 'flicker' });
-  app = await launch();
-  const page = await app.firstWindow();
-  await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Settings' }).click();
-
-  await expect(page.getByRole('note', { name: 'Pets' })).toHaveText('PetsComing Soon!');
-  await expect(page.getByRole('combobox', { name: 'Pet' })).toHaveCount(0);
-  await expect(page.getByRole('complementary', { name: 'Pet' })).toHaveCount(0);
-});

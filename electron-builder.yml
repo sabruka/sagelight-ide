@@ -13,8 +13,6 @@ asarUnpack:
 extraResources:
   - from: resources/agents
     to: agents
-  - from: resources/pets
-    to: pets
   # The window icon on Windows and Linux. The bundle icons (.icns, .ico) come from build/icon.png by default.
   - from: resources/icon.png
     to: icon.png

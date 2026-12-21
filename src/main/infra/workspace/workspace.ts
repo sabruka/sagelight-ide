@@ -6,7 +6,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
-import type { AgentState, WorkspaceSnapshot, WorkspaceSpace } from '@shared/domain';
+import type { AgentState, ItemId, WorkspaceSnapshot, WorkspaceSpace } from '@shared/domain';
 import { agentStateFor, claudeArgv, hookSettings } from './claude-hooks';
 
 export interface Pty {
@@ -32,6 +32,11 @@ const storedSchema = z.object({
   sessionId: z.string(),
   /** Its Claude's state when last seen; `ended` once it exits or its tab closes. Absent in files from before. */
   agent: z.enum(['idle', 'working', 'waiting', 'done', 'ended']).optional(),
+  /** The item Start opened it for. Absent in files from before. */
+  itemId: z
+    .string()
+    .transform((id) => id as ItemId)
+    .optional(),
 });
 export type StoredSpace = z.infer<typeof storedSchema>;
 
@@ -98,6 +103,7 @@ interface Space {
   name: string;
   folder: string;
   sessionId: string;
+  itemId?: ItemId;
   /** The argv Start gave, kept for its binary. */
   binary: string;
   agent: AgentState;
@@ -134,17 +140,19 @@ export class Workspace {
         agent: space.agent,
         resumable: true,
         tabs: space.terminals.map(({ id, kind, title, alive }) => ({ id, kind, title, alive })),
+        itemId: space.itemId,
       })),
     };
   }
 
-  /** Opens Start's Claude in a new Space. Returns the Space's id. */
-  openClaude(launch: { title: string; folder: string; argv: readonly string[] }): string {
+  /** Opens Start's Claude in a new Space, for the item when given. Returns the Space's id. */
+  openClaude(launch: { itemId?: ItemId; title: string; folder: string; argv: readonly string[] }): string {
     const space: Space = {
       id: this.deps.newId(),
       name: launch.title,
       folder: launch.folder,
       sessionId: this.deps.newId(),
+      itemId: launch.itemId,
       binary: launch.argv[0] ?? 'claude',
       agent: 'working',
       remembered: undefined,
@@ -306,7 +314,8 @@ export class Workspace {
     this.deps.store.save(
       this.spaces.map((space) => {
         const agent = this.claudeOf(space) ? space.agent : (space.remembered ?? 'ended');
-        return { id: space.id, name: space.name, folder: space.folder, sessionId: space.sessionId, agent };
+        const { id, name, folder, sessionId, itemId } = space;
+        return { id, name, folder, sessionId, agent, itemId };
       }),
     );
   }

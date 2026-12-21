@@ -212,16 +212,21 @@ describe('PersistentSettingsStore', () => {
     expect(store.get()).not.toHaveProperty('prRequestChannel');
   });
 
-  it('shows no pet until the owner picks one, keeps the pick by id, and clears it with null', () => {
+  it('shows no pet until the owner picks one, keeps the pick, and clears it with null', () => {
     const kv = mapStore();
     expect(new PersistentSettingsStore(kv, cipher()).get().pet).toBeNull();
 
-    new PersistentSettingsStore(kv, cipher()).update(settingsPatchSchema.parse({ pet: ' Flicker ' }));
-    expect(new PersistentSettingsStore(kv, cipher()).get().pet).toBe('flicker');
+    new PersistentSettingsStore(kv, cipher()).update(settingsPatchSchema.parse({ pet: 'kitten' }));
+    expect(new PersistentSettingsStore(kv, cipher()).get().pet).toBe('kitten');
 
     new PersistentSettingsStore(kv, cipher()).update(settingsPatchSchema.parse({ pet: null }));
     expect(new PersistentSettingsStore(kv, cipher()).get().pet).toBeNull();
-    expect(() => settingsPatchSchema.parse({ pet: 'flicker_default' })).toThrow();
+    expect(() => settingsPatchSchema.parse({ pet: 'flicker' })).toThrow();
+  });
+
+  it('reads a pet saved before the slime, puppy and kitten, such as a VPet, as none', () => {
+    const kv = mapStore({ settings: { setupDone: true, pet: 'flicker', theme: 'orchid' } });
+    expect(new PersistentSettingsStore(kv, cipher()).get()).toMatchObject({ pet: null, theme: 'orchid' });
   });
 
   it('shows every row button until the owner hides one, and keeps the choice', () => {

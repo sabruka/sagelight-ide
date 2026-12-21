@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { LaunchToken } from '@shared/domain';
+import type { ItemId, LaunchToken } from '@shared/domain';
 import {
   claudeTerminals,
   HerdrApp,
@@ -24,6 +24,7 @@ const DANGEROUS = `it's $(rm -rf ~) "quoted"\nsecond line`;
 
 const launch = (overrides: Partial<TerminalLaunch> = {}): TerminalLaunch => ({
   token: 'tok-1' as LaunchToken,
+  itemId: 'jira:PLAT-482' as ItemId,
   title: 'PLAT-482',
   folder: "/Users/me/git/o'brien app",
   argv: ['/usr/local/bin/claude', '--disallowedTools=Bash(git push:*)', '--', DANGEROUS],

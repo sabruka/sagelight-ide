@@ -1,5 +1,5 @@
 /** The top bar tabs, in order. Cmd/Ctrl+digit opens the tab at that position. */
-export const VIEW_IDS = ['intake', 'workspace', 'planning', 'maintenance', 'settings'] as const;
+export const VIEW_IDS = ['intake', 'workspace', 'planning', 'factory', 'maintenance', 'settings'] as const;
 export type ViewId = (typeof VIEW_IDS)[number];
 
 /** What the shell gives every view. */

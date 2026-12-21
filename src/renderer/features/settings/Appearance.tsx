@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { PETS_SHOWN, THEME_IDS, type AppSettings, type ItemKind, type PetSummary, type ThemeId } from '@shared/domain';
+import { useState } from 'react';
+import { THEME_IDS, type AppSettings, type ItemKind, type ThemeId } from '@shared/domain';
+import { PET_IDS, PET_NAMES, type PetId } from '@shared/pets';
 import { sagelight } from '../../api';
 import { useCurrentTheme } from '../../theme/current-theme';
 import { THEMES } from '../../theme/themes';
@@ -8,14 +9,16 @@ import { errorMessage } from '../../ui/remote';
 import { TONE_BADGE, type Tone } from '../../ui/tone';
 import { KIND_PRESENTATION } from '../intake/presentation';
 import { useCurrentPet } from '../pet/current-pet';
-import { Field, inputClass, Section } from './fields';
+import { PetSprite, useFrame } from '../pet/PetSprite';
+import { SPRITES } from '../pet/sprites';
+import { Field, Section } from './fields';
 
 /** A card per theme. Picking one saves it, and the app switches when the save succeeds. */
 export function Appearance({ onSaved }: { onSaved: (settings: AppSettings) => void }) {
   const current = useCurrentTheme();
   const [error, setError] = useState<string | null>(null);
 
-  const save = async (patch: { theme: ThemeId } | { pet: string | null }) => {
+  const save = async (patch: { theme: ThemeId } | { pet: PetId | null }) => {
     try {
       onSaved(await sagelight.settings.update(patch));
       setError(null);
@@ -51,56 +54,53 @@ export function Appearance({ onSaved }: { onSaved: (settings: AppSettings) => vo
           );
         })}
       </div>
-      {PETS_SHOWN ? <PetPicker onPick={(pet) => void save({ pet })} /> : <PetsComingSoon />}
+      <PetPicker onPick={(pet) => void save({ pet })} />
     </Section>
   );
 }
 
-/** In place of the picker while pets are off (`PETS_SHOWN`). */
-function PetsComingSoon() {
-  return (
-    <div
-      role="note"
-      aria-label="Pets"
-      className="mb-3 flex items-center gap-2 rounded-md px-3 py-2 ring-1 ring-line-soft ring-inset"
-    >
-      <span className="font-display font-semibold text-fg-strong">Pets</span>
-      <span className="rounded-sm bg-accent-600 px-1.5 text-micro text-on-accent">Coming Soon!</span>
-    </div>
-  );
-}
+const PET_CHOICES: readonly (PetId | null)[] = [null, ...PET_IDS];
 
-/** Every VPet found, read when Settings opens; picking one shows it in the top bar. */
-function PetPicker({ onPick }: { onPick: (pet: string | null) => void }) {
+/** A card per pet, each idling in black and white, and None. The pick sits in the window's corner and works the Factory. */
+function PetPicker({ onPick }: { onPick: (pet: PetId | null) => void }) {
   const current = useCurrentPet();
-  const [found, setFound] = useState<{ folder: string; pets: PetSummary[] } | null>(null);
-  useEffect(() => {
-    sagelight.pets.list().then(setFound, () => setFound({ folder: '', pets: [] }));
-  }, []);
-  const known = found?.pets.some((pet) => pet.id === current) ?? true;
+  const frame = useFrame();
   return (
     <Field
       label="Pet"
-      description={
-        found?.folder
-          ? `A VPet in the top bar, doing something new every few seconds. Add your own pets and actions as <VPET>_<ACTION>_<FRAME>.png files in ${found.folder}.`
-          : 'A VPet in the top bar, doing something new every few seconds.'
-      }
+      description="Idles in the window's corner; click it to play. In the Factory it carries your tasks, slime with None."
     >
-      <select
-        aria-label="Pet"
-        value={current ?? ''}
-        onChange={(event) => onPick(event.target.value === '' ? null : event.target.value)}
-        className={`${inputClass} w-64 pr-1`}
-      >
-        <option value="">None</option>
-        {found?.pets.map((pet) => (
-          <option key={pet.id} value={pet.id}>
-            {pet.name}
-          </option>
-        ))}
-        {!known && current && <option value={current}>{current.toUpperCase()} (missing)</option>}
-      </select>
+      <div role="radiogroup" aria-label="Pet" className="flex flex-wrap gap-2">
+        {PET_CHOICES.map((id) => {
+          const checked = id === current;
+          const name = id === null ? 'None' : PET_NAMES[id];
+          return (
+            <button
+              key={name}
+              type="button"
+              role="radio"
+              aria-checked={checked}
+              aria-label={name}
+              onClick={() => onPick(id)}
+              className={`grid w-20 justify-items-center gap-1 rounded-md p-2 ring-inset transition-colors ${
+                checked ? 'bg-raised ring-2 ring-accent-500' : 'ring-1 ring-line-soft hover:bg-hover'
+              }`}
+            >
+              {id === null ? (
+                <span aria-hidden="true" className="flex size-12 items-center justify-center text-fg-faint">
+                  <Icon name="x" size={16} />
+                </span>
+              ) : (
+                <PetSprite sprite={SPRITES[id].idle[frame]} size={48} />
+              )}
+              <span className="flex items-center gap-1 text-meta text-fg-strong">
+                {name}
+                {checked && <Icon name="check" size={12} className="text-accent-300" />}
+              </span>
+            </button>
+          );
+        })}
+      </div>
     </Field>
   );
 }

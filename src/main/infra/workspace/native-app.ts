@@ -14,8 +14,8 @@ export class NativeWorkspaceApp implements TerminalAppLauncher {
     private readonly reveal: (spaceId: string) => void,
   ) {}
 
-  async open({ title, folder, argv }: TerminalLaunch): Promise<string> {
-    const spaceId = this.workspace.openClaude({ title, folder, argv });
+  async open({ itemId, title, folder, argv }: TerminalLaunch): Promise<string> {
+    const spaceId = this.workspace.openClaude({ itemId, title, folder, argv });
     this.reveal(spaceId);
     return spaceId;
   }

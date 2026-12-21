@@ -263,7 +263,7 @@ describe('LaunchService.plan', () => {
     expect(opened).toEqual([]);
   });
 
-  it('opens Claude in the planned folder on yes, running the configured skill with no tool block', async () => {
+  it('opens Claude for the item in the planned folder on yes, running the configured skill with no tool block', async () => {
     const { service, opened } = setup(pickWeb, { pickUpSkill: '/start-ticket' });
     const plan = await service.plan(ticket.id, 'pick-up');
 
@@ -275,6 +275,7 @@ describe('LaunchService.plan', () => {
         app: 'herdr',
         launch: {
           token: 'tok-1',
+          itemId: ticket.id,
           title: 'PLAT-482',
           folder: web,
           argv: ['/usr/local/bin/claude', '--name', 'Sagelight IDE: To Do: PLAT-482', '--', '/start-ticket PLAT-482'],

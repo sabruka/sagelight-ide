@@ -5,10 +5,12 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { z } from 'zod';
-import type { LaunchToken, TerminalApp } from '@shared/domain';
+import type { ItemId, LaunchToken, TerminalApp } from '@shared/domain';
 
 export interface TerminalLaunch {
   token: LaunchToken;
+  /** The item Claude starts on. */
+  itemId: ItemId;
   /** The tab or Space name. */
   title: string;
   folder: string;

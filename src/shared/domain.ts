@@ -23,12 +23,6 @@ export const SOURCE_IDS = ['jira', 'slack', 'github', 'alerts'] as const;
  * the owner adds still show. It was off while Slack review requests outranked all other work (README, "Slack is off").
  */
 export const SLACK_SHOWN = false;
-
-/**
- * Off: no VPet plays in the window's corner, and Settings → Appearance shows Pets as Coming Soon! in place of the
- * picker. The pets themselves, the owner's pets folder and a pet already picked all stay, for when it is back on.
- */
-export const PETS_SHOWN = false;
 export type SourceId = (typeof SOURCE_IDS)[number];
 
 export type Horizon = 'short' | 'long';
@@ -248,6 +242,7 @@ export interface OnCallSettings {
   teams: readonly string[];
 }
 
+import type { PetId } from './pets';
 import type { StatusTranslations } from './statuses';
 
 /** What the owner wants first (`before`) and last (`after`), in order, around the Basic Prioritization Algorithm. */
@@ -322,8 +317,8 @@ export interface AppSettings {
   workspaceChime: boolean;
   /** Where Planning keeps one JSON file per project (`~` allowed). */
   planningFolder: string;
-  /** The VPet in the top bar, by its id (`flicker`); null shows none. */
-  pet: string | null;
+  /** The pet in the window's corner and the Factory's workers; null shows none in the corner. */
+  pet: PetId | null;
   /** The one Jira Cloud site and the account email the REST API is called as; null until set. */
   jira: JiraSettings;
   /** False until first-run setup is finished or skipped; the window shows setup instead of the app while false. */
@@ -345,21 +340,6 @@ export const JIRA_SITE = /^https:\/\/[a-z0-9-]+\.atlassian\.net$/i;
 
 /** What Settings → Test connection reports. */
 export type JiraConnection = { ok: true; displayName: string } | { ok: false; message: string };
-
-// ---------- Pets ----------
-
-/** A VPet found as `<VPET>_<ACTION>_<FRAME>.png` files in the bundled pets or the owner's own pets folder. */
-export interface PetSummary {
-  /** The `<VPET>` part, lowercase. */
-  id: string;
-  /** How the game writes it: the id in capitals. */
-  name: string;
-  /** Every `<ACTION>` it has frames for, sorted. */
-  actions: readonly string[];
-}
-
-/** Each action's frames, in order, as PNG data URLs. */
-export type PetFrames = Readonly<Record<string, readonly string[]>>;
 
 export type SettingsPatch = Partial<Omit<AppSettings, 'hasApiKey' | 'hasJiraToken'>>;
 
@@ -465,6 +445,8 @@ export interface WorkspaceSpace {
   /** Claude can be reopened on its conversation with `claude --resume`. */
   resumable: boolean;
   tabs: WorkspaceTab[];
+  /** The Intake item Start opened it for; absent on a Space from before Spaces kept it. */
+  itemId?: ItemId;
 }
 
 export interface WorkspaceSnapshot {

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { LaunchToken } from '@shared/domain';
+import type { ItemId, LaunchToken } from '@shared/domain';
 import { NativeWorkspaceApp, type WorkspaceControl } from './native-app';
 
 function fakeWorkspace(known: string[]) {
   const calls: string[] = [];
   const workspace: WorkspaceControl = {
-    openClaude: ({ title, folder, argv }) => {
-      calls.push(`open ${title} ${folder} ${argv.join(' ')}`);
+    openClaude: ({ itemId, title, folder, argv }) => {
+      calls.push(`open ${itemId} ${title} ${folder} ${argv.join(' ')}`);
       return 'space-1';
     },
     has: (id) => known.includes(id),
@@ -27,20 +27,21 @@ function fakeWorkspace(known: string[]) {
 }
 
 describe('NativeWorkspaceApp', () => {
-  it('opens Claude in a new Space and shows it, returning the Space as the handle', async () => {
+  it('opens Claude in a new Space for the item and shows it, returning the Space as the handle', async () => {
     const { workspace, calls } = fakeWorkspace([]);
     const revealed: string[] = [];
     const app = new NativeWorkspaceApp(workspace, (id) => revealed.push(id));
 
     const handle = await app.open({
       token: 't' as LaunchToken,
+      itemId: 'jira:PLAT-482' as ItemId,
       title: 'PLAT-482',
       folder: '/git/web',
       argv: ['/bin/claude', '--', 'Fix it'],
     });
 
     expect(handle).toBe('space-1');
-    expect(calls).toEqual(['open PLAT-482 /git/web /bin/claude -- Fix it']);
+    expect(calls).toEqual(['open jira:PLAT-482 PLAT-482 /git/web /bin/claude -- Fix it']);
     expect(revealed).toEqual(['space-1']);
   });
 

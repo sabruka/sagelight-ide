@@ -1,0 +1,217 @@
+import { describe, expect, it } from 'vitest';
+import type { AgentState, IntakeEntry, IsoDate, ItemId, OpenSessions, WorkspaceSpace } from '@shared/domain';
+import { testEntry } from '../intake/test-entries';
+import { FACTORY_STEPS, factoryScene, type FactoryScene } from './scene';
+
+const AT = '2026-12-21T09:00:00.000Z' as IsoDate;
+
+const ticket = (key: string, status: string, metadata: IntakeEntry['item']['metadata'] = {}) =>
+  testEntry('jira', key, { metadata: { status, assignment: 'assigned', ...metadata } });
+
+/** The owner's own open PR, waiting on reviewers, unless the metadata says otherwise. */
+const pr = (id: string, metadata: IntakeEntry['item']['metadata'] = {}) =>
+  testEntry('github-pr', id, {
+    metadata: {
+      role: 'author',
+      draft: false,
+      approvals: 0,
+      reviewDecision: 'review-required',
+      branch: '',
+      ...metadata,
+    },
+  });
+
+const space = (itemId: string, agent: AgentState): WorkspaceSpace => ({
+  id: `space ${itemId}`,
+  name: itemId,
+  folder: '/Users/me/git/web',
+  agent,
+  resumable: true,
+  tabs: [],
+  itemId: itemId as ItemId,
+});
+
+const sceneOf = (
+  entries: readonly IntakeEntry[],
+  { spaces = [], sessions = {} }: { spaces?: WorkspaceSpace[]; sessions?: OpenSessions } = {},
+) => factoryScene({ entries, spaces, sessions });
+
+/** Each task as `step key worker`, steps left to right. */
+const shown = (scene: FactoryScene) =>
+  FACTORY_STEPS.flatMap((step) => scene[step].map((task) => `${step} ${task.key} ${task.worker ?? 'package'}`));
+
+describe('factoryScene', () => {
+  it("puts each ticket at the step its status names, and leaves Won't Do and Icebox out", () => {
+    const scene = sceneOf([
+      ticket('PLAT-1', 'Backlog'),
+      ticket('PLAT-2', 'Selected for Development'),
+      ticket('PLAT-3', 'In Progress'),
+      ticket('PLAT-4', 'In QA'),
+      ticket('PLAT-5', 'In Review'),
+      ticket('PLAT-6', 'Done'),
+      ticket('PLAT-7', "Won't Do"),
+      ticket('PLAT-8', 'Icebox'),
+    ]);
+
+    expect(shown(scene)).toEqual([
+      'awaiting PLAT-1 package',
+      'awaiting PLAT-2 package',
+      'development PLAT-3 idle',
+      'qa PLAT-4 idle',
+      'review PLAT-5 idle',
+      'shipped PLAT-6 package',
+    ]);
+  });
+
+  it('reads a translated status, and one Sagelight has no meaning for by its Jira category', () => {
+    const scene = sceneOf([
+      ticket('PLAT-1', 'Code Review'),
+      ticket('PLAT-2', 'Refined', { statusCategory: 'to-do' }),
+      ticket('PLAT-3', 'Blocked', { statusCategory: 'in-progress' }),
+    ]);
+
+    expect(shown(scene)).toEqual(['awaiting PLAT-2 package', 'development PLAT-3 idle', 'review PLAT-1 idle']);
+  });
+
+  it('gathers a ticket and the PRs naming its key into one task, named and placed by the ticket', () => {
+    const scene = sceneOf([
+      pr('acme/web#7', { branch: 'plat-1-retry' }),
+      ticket('PLAT-1', 'In Progress'),
+      pr('acme/api#3', { branch: 'PLAT-1/api' }),
+    ]);
+
+    expect(shown(scene)).toEqual(['development PLAT-1 idle']);
+    expect(scene.development[0]!.title).toBe('jira PLAT-1');
+  });
+
+  it('makes a PR naming no ticket its own task: In Review, or In Development while it is a draft', () => {
+    const scene = sceneOf([
+      ticket('PLAT-1', 'Done'),
+      pr('acme/web#7', { reviewDecision: 'approved', approvals: 1 }),
+      pr('acme/web#8', { draft: true }),
+      pr('acme/web#9', { role: 'review-requested' }),
+      pr('acme/web#10', { branch: 'PLAT-99-new-thing', approvals: 1, reviewDecision: 'approved' }),
+    ]);
+
+    expect(shown(scene)).toEqual([
+      'development acme/web#8 idle',
+      'review acme/web#7 idle',
+      'review acme/web#9 idle',
+      'review PLAT-99 idle',
+      'shipped PLAT-1 package',
+    ]);
+    expect(scene.review.find((task) => task.key === 'PLAT-99')!.title).toBe('github-pr acme/web#10');
+  });
+
+  it('waits on someone else for a ticket another holds, or a task whose only work is PRs waiting on reviewers', () => {
+    const scene = sceneOf([
+      ticket('PLAT-1', 'In QA', { assignedTo: 'Dana Reyes' }),
+      ticket('PLAT-2', 'In Review'),
+      pr('acme/web#2', { branch: 'PLAT-2' }),
+      pr('acme/web#3'),
+      pr('acme/web#4', { approvals: 1, reviewDecision: 'approved' }),
+      pr('acme/web#5', { reviewDecision: 'changes-requested' }),
+      ticket('PLAT-6', 'In Progress'),
+      pr('acme/web#6', { branch: 'PLAT-6' }),
+    ]);
+
+    expect(shown(scene)).toEqual([
+      'development PLAT-6 idle',
+      'qa PLAT-1 waiting-on-others',
+      'review PLAT-2 waiting-on-others',
+      'review acme/web#3 waiting-on-others',
+      'review acme/web#4 idle',
+      'review acme/web#5 idle',
+    ]);
+  });
+
+  it("carries while a Workspace agent works on any of the task's items, and plays while one is open but not working", () => {
+    const entries = [
+      ticket('PLAT-1', 'In Progress'),
+      ticket('PLAT-2', 'In Review'),
+      pr('acme/web#2', { branch: 'PLAT-2' }),
+      ticket('PLAT-3', 'In QA', { assignedTo: 'Dana Reyes' }),
+      ticket('PLAT-4', 'Backlog'),
+      ticket('PLAT-5', 'In Progress'),
+    ];
+    const scene = sceneOf(entries, {
+      spaces: [
+        space('jira:PLAT-1', 'working'),
+        space('github-pr:acme/web#2', 'working'),
+        space('jira:PLAT-3', 'waiting'),
+        space('jira:PLAT-4', 'done'),
+        space('jira:PLAT-5', 'idle'),
+      ],
+    });
+
+    expect(shown(scene)).toEqual([
+      'awaiting PLAT-4 playing',
+      'development PLAT-1 carrying',
+      'development PLAT-5 playing',
+      'qa PLAT-3 playing',
+      'review PLAT-2 carrying',
+    ]);
+  });
+
+  it('plays for a session iTerm or Herdr says is open, but not for a Space whose Claude ended', () => {
+    const scene = sceneOf([ticket('PLAT-1', 'In Progress'), ticket('PLAT-2', 'In Progress')], {
+      spaces: [space('jira:PLAT-2', 'ended')],
+      sessions: { ['jira:PLAT-1' as ItemId]: ['pick-up'], ['jira:PLAT-2' as ItemId]: ['pick-up'] },
+    });
+
+    expect(shown(scene)).toEqual(['development PLAT-1 playing', 'development PLAT-2 idle']);
+  });
+
+  it('keeps a shipped task a package, even with an agent on it', () => {
+    const scene = sceneOf([ticket('PLAT-1', 'Done')], { spaces: [space('jira:PLAT-1', 'working')] });
+
+    expect(shown(scene)).toEqual(['shipped PLAT-1 package']);
+  });
+
+  it('works a Slack message the owner added, pinned or opened a session on; any other waits as a package', () => {
+    const added = { ...testEntry('slack', 'C1-1'), addedAt: AT };
+    const pinned = { ...testEntry('slack', 'C1-2'), pin: { pinned: true, at: AT } };
+    const opened = testEntry('slack', 'C1-3');
+    const other = testEntry('slack', 'C1-4');
+    const scene = sceneOf([added, pinned, opened, other], { sessions: { ['slack:C1-3' as ItemId]: ['pick-up'] } });
+
+    expect(shown(scene)).toEqual([
+      'awaiting slack:C1-4 package',
+      'development slack:C1-1 idle',
+      'development slack:C1-2 idle',
+      'development slack:C1-3 playing',
+    ]);
+    expect(scene.development[0]!.title).toBe('slack C1-1');
+  });
+
+  it('leaves out alerts, GitHub issues, and every item the owner parked or snoozed', () => {
+    const scene = sceneOf([
+      testEntry('alert', 'dd-1'),
+      testEntry('github-issue', 'acme/web#1'),
+      testEntry('jira', 'PLAT-1', {
+        metadata: { status: 'In Progress' },
+        visibility: { state: 'parked', at: AT, reason: null, fingerprint: 'x' },
+      }),
+      testEntry('github-pr', 'acme/web#2', {
+        metadata: { role: 'author' },
+        visibility: { state: 'snoozed', at: AT, until: AT },
+      }),
+      ticket('PLAT-3', 'In Progress'),
+    ]);
+
+    expect(shown(scene)).toEqual(['development PLAT-3 idle']);
+  });
+
+  it('gives each task a colour from its key, the body and its darker shade sharing a hue, the same every time', () => {
+    const first = sceneOf([ticket('PLAT-1', 'In Progress'), ticket('PLAT-2', 'In Progress')]).development;
+    const again = sceneOf([ticket('PLAT-2', 'In Progress'), ticket('PLAT-1', 'Done')]);
+
+    const [one, two] = first;
+    const hue = /^hsl\((\d+) 70% 62%\)$/.exec(one!.colour.body)?.[1];
+    expect(hue).toBeDefined();
+    expect(one!.colour.shade).toBe(`hsl(${hue} 55% 38%)`);
+    expect(again.shipped[0]!.colour).toEqual(one!.colour);
+    expect(again.development[0]!.colour).toEqual(two!.colour);
+    expect(two!.colour).not.toEqual(one!.colour);
+  });
+});

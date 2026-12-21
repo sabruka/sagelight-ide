@@ -250,6 +250,31 @@ pre,
   }
 }
 
+/* A Factory pet carrying boxes: it walks `--walk` to the right and back, turning to face the way it goes. */
+[data-walk] {
+  animation: factory-walk var(--walk-time) linear infinite;
+}
+[data-turn] {
+  animation: factory-turn var(--walk-time) step-end infinite;
+}
+@keyframes factory-walk {
+  50% {
+    transform: translateX(var(--walk));
+  }
+}
+@keyframes factory-turn {
+  50%,
+  100% {
+    transform: scaleX(-1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-walk],
+  [data-turn] {
+    animation: none;
+  }
+}
+
 /* Planning's board: React Flow's base styles, painted with the theme. */
 .plan-board .react-flow__handle {
   width: 8px;

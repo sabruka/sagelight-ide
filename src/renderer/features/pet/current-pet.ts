@@ -1,13 +1,14 @@
 import { useEffect, useSyncExternalStore } from 'react';
+import type { PetId } from '@shared/pets';
 import { sagelight } from '../../api';
 
-let current: string | null = null;
+let current: PetId | null = null;
 const listeners = new Set<() => void>();
 
-/** The pet in the top bar. Settings owns the saved value; this mirrors it, so a pick shows at once. */
+/** The picked pet. Settings owns the saved value; this mirrors it, so a pick shows at once. */
 export const currentPet = {
-  get: (): string | null => current,
-  set(pet: string | null): void {
+  get: (): PetId | null => current,
+  set(pet: PetId | null): void {
     if (pet === current) return;
     current = pet;
     for (const listener of listeners) listener();
@@ -18,7 +19,7 @@ export const currentPet = {
   },
 };
 
-export function useCurrentPet(): string | null {
+export function useCurrentPet(): PetId | null {
   return useSyncExternalStore(currentPet.subscribe, currentPet.get);
 }
 

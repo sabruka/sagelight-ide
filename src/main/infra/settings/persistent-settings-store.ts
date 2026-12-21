@@ -11,6 +11,7 @@ import {
 import type { SettingsStore } from '../../domain/ports';
 import { CHANNEL, normalizeChannel } from '../../domain/pull-requests';
 import { DEFAULT_SETTINGS, LEGACY_DEFAULTS } from './defaults';
+import { PET_IDS } from '@shared/pets';
 import { IDE_STATUSES, IDE_STATUS_LABEL, type IdeStatus } from '@shared/statuses';
 
 /** The slice of electron-store the settings use; a Map-backed fake in tests. */
@@ -187,13 +188,7 @@ const fields = {
   rowControls: z.object({ bump: z.boolean(), park: z.boolean(), pin: z.boolean(), snooze: z.boolean() }).strict(),
   workspaceChime: z.boolean(),
   planningFolder: z.string().trim().min(1, 'Name the folder Planning keeps its projects in.').max(1000),
-  /** A pet's id: the `<VPET>` of its frame files, which has no `_`. */
-  pet: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .regex(/^[^_\s/\\]{1,64}$/, 'A pet id has no spaces, slashes or underscores.')
-    .nullable(),
+  pet: z.enum(PET_IDS).nullable(),
   setupDone: z.boolean(),
 };
 

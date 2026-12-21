@@ -422,7 +422,8 @@ export class LaunchService {
   private async open({ plan, prompt, name }: Pending, folder: string): Promise<LaunchResult> {
     if (!this.deps.exists(folder)) throw new Error(`${tildify(folder, this.deps.home)} doesn't exist.`);
     const argv = [this.deps.claudeBinary, '--name', name, '--', prompt];
-    const handle = await this.deps.apps[plan.app].open({ token: plan.token, title: plan.title, folder, argv });
+    const { token, itemId, title } = plan;
+    const handle = await this.deps.apps[plan.app].open({ token, itemId, title, folder, argv });
     this.pending.delete(plan.token);
     this.deps.records.add({ itemId: plan.itemId, purpose: plan.purpose, app: plan.app, handle });
     return { app: plan.app, title: plan.title, folder: tildify(folder, this.deps.home) };

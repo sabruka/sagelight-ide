@@ -53,13 +53,14 @@ test.afterAll(async () => {
 
 const tab = (label: string) => nav().getByRole('button', { name: label, exact: true });
 
-test('the app opens on Intake, under a top bar with the Intake, Workspace, Planning, Workspace Maintenance and Settings tabs, no sidebar and no terminal panel', async () => {
+test('the app opens on Intake, under a top bar with the Intake, Workspace, Planning, Factory, Workspace Maintenance and Settings tabs, no sidebar and no terminal panel', async () => {
   await expect(page.getByRole('heading', { level: 1, name: 'Intake' })).toBeVisible();
   await expect(tab('Intake')).toHaveAttribute('aria-current', 'page');
   await expect(nav().getByRole('button')).toHaveText([
     'Intake',
     'Workspace',
     'Planning',
+    'Factory',
     'Workspace Maintenance',
     'Settings',
   ]);
@@ -95,16 +96,19 @@ test('the top bar tabs switch views by click and by Cmd/Ctrl+digit', async () =>
   await expect(page.getByRole('heading', { level: 1, name: 'Planning' })).toBeVisible();
   await expect(tab('Planning')).toHaveAttribute('aria-current', 'page');
   await page.keyboard.press('ControlOrMeta+4');
+  await expect(page.getByRole('heading', { level: 1, name: 'Factory' })).toBeVisible();
+  await expect(tab('Factory')).toHaveAttribute('aria-current', 'page');
+  await page.keyboard.press('ControlOrMeta+5');
   await expect(page.getByRole('heading', { level: 1, name: 'Workspace Maintenance' })).toBeVisible();
   await expect(tab('Workspace Maintenance')).toHaveAttribute('aria-current', 'page');
-  await page.keyboard.press('ControlOrMeta+5');
+  await page.keyboard.press('ControlOrMeta+6');
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
   await expect(tab('Settings')).toHaveAttribute('aria-current', 'page');
   await page.keyboard.press('ControlOrMeta+1');
   await expect(page.getByRole('heading', { level: 1, name: 'Intake' })).toBeVisible();
   await expect(tab('Intake')).toHaveAttribute('aria-current', 'page');
   // A digit with no tab does nothing.
-  await page.keyboard.press('ControlOrMeta+6');
+  await page.keyboard.press('ControlOrMeta+7');
   await expect(page.getByRole('heading', { level: 1, name: 'Intake' })).toBeVisible();
 });
 

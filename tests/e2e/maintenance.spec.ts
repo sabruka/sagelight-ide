@@ -102,11 +102,12 @@ test.afterAll(async () => {
   rmSync(scratch, { recursive: true, force: true });
 });
 
-test('the tab sits after Intake, Workspace and Planning', async () => {
+test('the tab sits after Intake, Workspace, Planning and Factory', async () => {
   await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('button')).toHaveText([
     'Intake',
     'Workspace',
     'Planning',
+    'Factory',
     'Workspace Maintenance',
     'Settings',
   ]);

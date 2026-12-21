@@ -307,9 +307,34 @@ in one of five states: **Not Started** (grey), **In Progress** (yellow), **Block
 5. **Files**: each project is `<EPIC>_<snake_case_title>.json` in **Settings → Planning** (`~/Documents/Sagelight
    Planning` by default); attaching an epic renames the file. **Delete project** removes the file after a confirm.
 
+## Factory
+
+The **Factory** tab, between Planning and Workspace Maintenance, shows your work as pets moving through the team's flow:
+five circles, **Awaiting Development → In Development → In QA → In Review → Shipped**. Hover a pet or a package to see
+its key, title and what it is doing.
+
+1. **Work items**: each Jira ticket with the PRs naming its key, each PR naming no ticket, and each Slack message. Alerts
+   stay out, and so does anything you parked or snoozed. Each one gets a colour of its own, picked from its key, so it
+   keeps it across restarts; its pet wears that colour.
+2. **Where it stands**: a ticket sits where its status says: Backlog and Selected for Development in Awaiting
+   Development, In Progress in In Development, In QA, In Review, and Done in Shipped. Won't Do and Icebox leave. A PR
+   on its own is In Review, or In Development while it is a draft. A Slack message you added or pinned, or have a
+   session open on, is In Development; any other waits in Awaiting Development.
+3. **What its pet does**:
+   - a brown **package**: nobody has picked it up yet, or it shipped;
+   - **carrying**: a Workspace Claude is working on it, so its pet walks boxes over to the next area and back;
+   - **playing**: a session is open on it but its Claude isn't working (waiting on you, done or idle), or it is open in
+     iTerm or Herdr, which only say a session is open;
+   - **waiting on someone else**, idling by its box: someone else holds the ticket, or all that's left is your PR
+     waiting on reviewers (no approval, no changes asked for);
+   - **idle** by its box: it's yours, with no session open.
+
+The pets are the one you picked in **Settings → Appearance → Pet**, or the slime with None. With reduced motion on,
+carrying pets stay at their own area.
+
 ## Workspace Maintenance
 
-The **Workspace Maintenance** tab, next to Intake, shows what Claude leaves on disk, and clears the old parts:
+The **Workspace Maintenance** tab, after the Factory, shows what Claude leaves on disk, and clears the old parts:
 
 1. **Claude worktrees**: the git worktrees Claude made in your repo folders (Settings → Start), with each one's branch,
    when it was last used and its size, and the total. A worktree counts as Claude's when it lives under
@@ -327,18 +352,13 @@ Your Claude transcripts in `~/.claude/projects` are never touched.
 
 ## Pets
 
-**Pets are off for now.** `PETS_SHOWN` in `src/shared/domain.ts` turns them off: no pet plays, and **Settings →
-Appearance** shows a **Coming Soon!** banner in place of the picker. The pets still ship, and a pet already picked comes
-back when the flag is on. What follows describes them on.
+Pick a pet in **Settings → Appearance → Pet**: a slime with spindly arms, a puppy or a kitten, or None. It idles in
+black and white in the window's top-right corner, as tall as the top bar and the page header together; click it and it
+plays for a moment. In the Factory it does your work, in each work item's colours.
 
-Pick a VPet in **Settings → Appearance → Pet** and it plays in the window's top-right corner, as tall as the top bar and the page header together, switching to a new action every
-few seconds; click it to make it switch now. The 68 pets of [rpi_vpet](../rpi_vpet) ship in `resources/pets`, ported by
-`node scripts/port-vpets.mjs ~/git_personal/rpi_vpet/pets`.
-
-A pet is just PNG frames named `<VPET>_<ACTION>_<FRAME>.png` (`flicker_dance_0.png`, `flicker_dance_1.png`…), played 250
-ms a frame. Add your own pets and actions to `~/Library/Application Support/Sagelight/pets/`, in any subfolder; they show
-up the next time you open Settings. An action there replaces the bundled one of the same name. `default` is the idle,
-which a pet that has one goes back to about half the time.
+Each pet is 24 × 24 pixel art in `src/renderer/features/pet/sprites.ts`, two frames each for IDLE, MOVE (walking with
+its arms out, carrying) and PLAY (batting at something), shown 400 ms a frame. Its white takes a work item's colour and
+its grey that colour's shade; black stays black. A pet picked before these three, such as a VPet, reads as None.
 
 ## Version History
 
