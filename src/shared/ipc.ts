@@ -14,6 +14,8 @@ import type {
   LaunchToken,
   MergeMethod,
   OpenSessions,
+  PetFrames,
+  PetSummary,
   ClearResult,
   CloseWindowsResult,
   FinishedWindow,
@@ -179,6 +181,7 @@ export interface SagelightApi {
   pullRequests: PullRequestsApi;
   launches: LaunchesApi;
   settings: SettingsApi;
+  pets: PetsApi;
   tickets: TicketsApi;
   maintenance: MaintenanceApi;
   workspace: WorkspaceApi;
@@ -287,6 +290,14 @@ export interface TicketsApi {
   sprintPeople(input: { itemId: ItemId }): Promise<SprintPerson[]>;
 }
 
+/** The VPets in the bundled pets and the owner's own pets folder, read afresh on each call. */
+export interface PetsApi {
+  /** Every pet, and the folder where the owner adds their own `<VPET>_<ACTION>_<FRAME>.png` files. */
+  list(): Promise<{ folder: string; pets: PetSummary[] }>;
+  /** A pet's frames by action; empty for a pet that is not there. */
+  frames(id: string): Promise<PetFrames>;
+}
+
 /** Every IPC channel name lives here so main and preload cannot drift. */
 export const IPC = {
   intake: {
@@ -336,6 +347,10 @@ export const IPC = {
     testJira: 'settings:testJira',
     checkPrerequisites: 'settings:checkPrerequisites',
     pickFolder: 'settings:pickFolder',
+  },
+  pets: {
+    list: 'pets:list',
+    frames: 'pets:frames',
   },
   tickets: {
     closeWontDo: 'tickets:closeWontDo',

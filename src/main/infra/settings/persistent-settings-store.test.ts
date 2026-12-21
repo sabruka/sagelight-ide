@@ -212,6 +212,18 @@ describe('PersistentSettingsStore', () => {
     expect(store.get()).not.toHaveProperty('prRequestChannel');
   });
 
+  it('shows no pet until the owner picks one, keeps the pick by id, and clears it with null', () => {
+    const kv = mapStore();
+    expect(new PersistentSettingsStore(kv, cipher()).get().pet).toBeNull();
+
+    new PersistentSettingsStore(kv, cipher()).update(settingsPatchSchema.parse({ pet: ' Flicker ' }));
+    expect(new PersistentSettingsStore(kv, cipher()).get().pet).toBe('flicker');
+
+    new PersistentSettingsStore(kv, cipher()).update(settingsPatchSchema.parse({ pet: null }));
+    expect(new PersistentSettingsStore(kv, cipher()).get().pet).toBeNull();
+    expect(() => settingsPatchSchema.parse({ pet: 'flicker_default' })).toThrow();
+  });
+
   it('shows every row button until the owner hides one, and keeps the choice', () => {
     const kv = mapStore();
     expect(new PersistentSettingsStore(kv, cipher()).get().rowControls).toEqual({
@@ -342,6 +354,7 @@ describe('PersistentSettingsStore', () => {
       pickUpSkill: '/personal_scripts:pick-up-ticket',
       qaPrompt: DEFAULT_SETTINGS.qaPrompt,
       repoFolders: ['~/git', '~/src', '~/git_personal'],
+      pet: null,
       rowControls: { bump: true, park: true, pin: true, snooze: true },
       workspaceChime: true,
       planningFolder: '~/Documents/Sagelight Planning',

@@ -187,6 +187,13 @@ const fields = {
   rowControls: z.object({ bump: z.boolean(), park: z.boolean(), pin: z.boolean(), snooze: z.boolean() }).strict(),
   workspaceChime: z.boolean(),
   planningFolder: z.string().trim().min(1, 'Name the folder Planning keeps its projects in.').max(1000),
+  /** A pet's id: the `<VPET>` of its frame files, which has no `_`. */
+  pet: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[^_\s/\\]{1,64}$/, 'A pet id has no spaces, slashes or underscores.')
+    .nullable(),
   setupDone: z.boolean(),
 };
 
@@ -222,6 +229,7 @@ const storedSchemaWith = (defaults: AppSettings) =>
     rowControls: fields.rowControls.catch({ ...defaults.rowControls }),
     workspaceChime: fields.workspaceChime.catch(defaults.workspaceChime),
     planningFolder: fields.planningFolder.catch(defaults.planningFolder),
+    pet: fields.pet.catch(defaults.pet),
     setupDone: fields.setupDone.catch(defaults.setupDone),
   });
 

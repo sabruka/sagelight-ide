@@ -9,6 +9,7 @@ import { intake } from './intake';
 import { itemState } from './itemState';
 import { launches } from './launches';
 import { pullRequests } from './pullRequests';
+import { pets } from './pets';
 import { settings } from './settings';
 import { tickets } from './tickets';
 import { maintenance } from './maintenance';
@@ -23,6 +24,7 @@ const api: SagelightApi = {
   pullRequests,
   launches,
   settings,
+  pets,
   tickets,
   maintenance,
   workspace,

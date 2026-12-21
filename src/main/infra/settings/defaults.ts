@@ -26,6 +26,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   rowControls: { bump: true, park: true, pin: true, snooze: true },
   workspaceChime: true,
   planningFolder: '~/Documents/Sagelight Planning',
+  pet: null,
   jira: { site: null, email: null },
   setupDone: false,
   hasApiKey: false,

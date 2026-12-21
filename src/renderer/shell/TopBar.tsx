@@ -11,7 +11,8 @@ interface TopBarProps {
 }
 
 /**
- * The app's name on the left, then one tab per view. The Workspace tab glows yellow while a Space's Claude waits on the owner, else green while a Space finished since the
+ * The app's name on the left, then one tab per view. The pet's corner tile (App) keeps the right edge clear. The
+ * Workspace tab glows yellow while a Space's Claude waits on the owner, else green while a Space finished since the
  * owner last looked at the Workspace.
  */
 export function TopBar({ active, onSelect }: TopBarProps) {
@@ -21,7 +22,7 @@ export function TopBar({ active, onSelect }: TopBarProps) {
   return (
     <header
       data-surface="chrome"
-      className="flex h-10 shrink-0 items-stretch gap-4 border-b border-line-soft bg-panel pr-3 pl-3"
+      className="flex h-10 shrink-0 items-stretch gap-4 border-b border-line-soft bg-panel pr-[calc(var(--pet-gutter,0px)+12px)] pl-3"
     >
       <div className="flex items-center gap-2">
         <svg viewBox="0 0 1254 1254" width={16} height={16} aria-hidden="true" className="shrink-0 text-accent-400">

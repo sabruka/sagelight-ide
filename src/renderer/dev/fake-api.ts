@@ -502,6 +502,10 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
           { accountId: 'acct-sam', displayName: 'Sam Quinn' },
         ]),
     },
+    pets: {
+      list: () => reply({ folder: '~/Library/Application Support/Sagelight/pets', pets: [] }),
+      frames: () => reply({}),
+    },
     settings: {
       get: () => reply(settings),
       update: async (patch) => {
