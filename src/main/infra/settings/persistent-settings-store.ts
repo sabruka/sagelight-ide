@@ -12,7 +12,7 @@ import type { SettingsStore } from '../../domain/ports';
 import { CHANNEL, normalizeChannel } from '../../domain/pull-requests';
 import { DEFAULT_SETTINGS, LEGACY_DEFAULTS } from './defaults';
 import { FACTORY_STEPS, type FactoryStep } from '@shared/factory';
-import { PET_IDS } from '@shared/pets';
+import { availablePets, LOCKED_PETS, PET_IDS } from '@shared/pets';
 import { IDE_STATUSES, IDE_STATUS_LABEL, type IdeStatus } from '@shared/statuses';
 
 /** The slice of electron-store the settings use; a Map-backed fake in tests. */
@@ -201,8 +201,14 @@ const fields = {
   setupDone: z.boolean(),
 };
 
-/** What the renderer may send to `settings.update`. */
+/** What the renderer may send to `settings.update`. The unlocked pets are not in it: only a key adds to them. */
 export const settingsPatchSchema = z.object(fields).partial().strict();
+
+/** The locked pets a key unlocked, in PET_IDS order. Anything else stored there, unknown or never locked, drops out. */
+const unlockedPets = z
+  .array(z.unknown())
+  .transform((list) => PET_IDS.filter((id) => LOCKED_PETS.has(id) && list.includes(id)))
+  .catch([]);
 
 /**
  * What is on disk: a field that fails to parse falls back to its default instead of losing the rest. Keys the app no
@@ -234,6 +240,7 @@ const storedSchemaWith = (defaults: AppSettings) =>
     workspaceChime: fields.workspaceChime.catch(defaults.workspaceChime),
     planningFolder: fields.planningFolder.catch(defaults.planningFolder),
     pet: fields.pet.catch(defaults.pet),
+    unlockedPets,
     // A step missing or out of the floor goes back to where it starts; the others stay where the owner put them.
     factoryLayout: factoryLayoutOf((step) => factoryPoint.catch({ ...defaults.factoryLayout[step] })).catch(() =>
       structuredClone(defaults.factoryLayout),
@@ -242,6 +249,12 @@ const storedSchemaWith = (defaults: AppSettings) =>
   });
 
 type StoredSettings = Omit<AppSettings, 'hasApiKey' | 'hasJiraToken'>;
+
+/** A locked pet the owner has not unlocked reads as None. */
+function withPickablePet(settings: StoredSettings): StoredSettings {
+  const { pet, unlockedPets } = settings;
+  return pet === null || availablePets(unlockedPets).includes(pet) ? settings : { ...settings, pet: null };
+}
 
 /**
  * A file from before the PR request channel and the review channels became one `reviewChannel`: the PR request channel
@@ -276,7 +289,7 @@ export class PersistentSettingsStore implements SettingsStore {
     const defaults = preSetup ? LEGACY_DEFAULTS : DEFAULT_SETTINGS;
     const stored = storedSchemaWith(defaults).safeParse(withOneReviewChannel(raw ?? {}));
     const { hasApiKey: _key, hasJiraToken: _token, ...fallback } = defaults;
-    const settings: StoredSettings = stored.success ? stored.data : fallback;
+    const settings = withPickablePet(stored.success ? stored.data : fallback);
     if (preSetup) kv.set(SETTINGS_KEY, settings);
     this.settings = {
       ...settings,
@@ -292,7 +305,7 @@ export class PersistentSettingsStore implements SettingsStore {
   update(patch: SettingsPatch): AppSettings {
     const { hasApiKey, hasJiraToken, ...current } = this.settings;
     const defined = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
-    const next: StoredSettings = { ...current, ...defined };
+    const next = withPickablePet({ ...current, ...defined });
     this.kv.set(SETTINGS_KEY, next);
     return this.changed({ ...next, hasApiKey, hasJiraToken });
   }

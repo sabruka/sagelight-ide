@@ -1,38 +1,54 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { PET_IDS } from '@shared/pets';
-import { PackageFigure, PetFigure, type PetPose } from './figures';
+import { GREYSCALE, PACKAGE_PALETTE, PackageFigure, paletteOfHue, PET_POSES, PetFigure, type Palette } from './figures';
 
-const POSES: readonly PetPose[] = ['idle', 'move', 'play'];
-const TASK = { body: 'hsl(200 70% 62%)', shade: 'hsl(200 55% 38%)' };
+const TASK = paletteOfHue(200);
 
 /** Every colour a drawing paints with, fills and outlines alike. */
 const paints = (markup: string): Set<string> =>
   new Set([...markup.matchAll(/(?:fill|stroke)="([^"]+)"/g)].map(([, colour]) => colour!).filter((c) => c !== 'none'));
 
+const slots = (palette: Palette): Set<string> => new Set(Object.values(palette));
+
 describe('PetFigure', () => {
-  const drawn = PET_IDS.flatMap((pet) =>
-    POSES.map((pose) => ({
+  const drawn = PET_IDS.map((pet) => ({
+    pet,
+    poses: PET_POSES.map((pose) => ({
       name: `${pet} ${pose}`,
       frames: [0, 1].map((frame) =>
         renderToStaticMarkup(<PetFigure pet={pet} pose={pose} frame={frame as 0 | 1} size={54} palette={TASK} />),
       ),
     })),
+  }));
+  const poses = drawn.flatMap(({ poses }) => poses);
+
+  it.each(poses.map(({ name, frames }) => [name, frames] as const))(
+    'paints %s in its palette alone: every fill and outline is one of the five paints',
+    (_, frames) => {
+      for (const markup of frames) expect([...paints(markup)].filter((paint) => !slots(TASK).has(paint))).toEqual([]);
+    },
   );
 
-  it("paints every pet in the palette's body and shade and one ink, nothing else", () => {
-    const used = new Set(drawn.flatMap(({ frames }) => frames.flatMap((markup) => [...paints(markup)])));
-    expect(used).toContain(TASK.body);
-    expect(used).toContain(TASK.shade);
-    expect([...used].filter((colour) => colour !== TASK.body && colour !== TASK.shade)).toHaveLength(1);
-  });
+  it.each(drawn.map(({ pet, poses }) => [pet, poses] as const))(
+    'draws the %s with all five paints, for its shadows, texture and highlights',
+    (_, poses) => {
+      const used = new Set(poses.flatMap(({ frames }) => frames.flatMap((markup) => [...paints(markup)])));
+      expect([...used].sort()).toEqual([...slots(TASK)].sort());
+    },
+  );
 
-  it.each(drawn.map(({ name, frames }) => [name, frames] as const))(
+  it.each(poses.map(({ name, frames }) => [name, frames] as const))(
     'animates %s: its two frames differ',
     (_, frames) => {
       expect(frames[0]).not.toEqual(frames[1]);
     },
   );
+
+  it('is drawn in GREYSCALE without a palette', () => {
+    const markup = renderToStaticMarkup(<PetFigure pet="slime" pose="idle" frame={0} size={54} />);
+    expect([...paints(markup)].sort()).toEqual([...slots(GREYSCALE)].sort());
+  });
 
   it('is its own svg, placed and sized as asked, so it fits in HTML or inside another SVG', () => {
     const markup = renderToStaticMarkup(<PetFigure pet="kitten" pose="idle" frame={0} size={54} x={12} y={34} />);
@@ -43,9 +59,30 @@ describe('PetFigure', () => {
   });
 });
 
+describe('paletteOfHue', () => {
+  const hsl = (colour: string) => {
+    const [, hue, , lightness] = /^hsl\((\d+) (\d+)% (\d+)%\)$/.exec(colour)!;
+    return { hue: Number(hue), lightness: Number(lightness) };
+  };
+
+  it('dresses a pet in one hue: a body, a lighter tint, a darker shade and a shine of it, and near-black ink', () => {
+    const { main, light, shade, shine, ink } = paletteOfHue(137);
+
+    for (const colour of [main, light, shade, shine]) expect(hsl(colour).hue).toBe(137);
+    expect(hsl(shine).lightness).toBeGreaterThan(hsl(light).lightness);
+    expect(hsl(light).lightness).toBeGreaterThan(hsl(main).lightness);
+    expect(hsl(main).lightness).toBeGreaterThan(hsl(shade).lightness);
+    expect(ink).toBe(GREYSCALE.ink);
+  });
+
+  it('gives different hues different paints', () => {
+    expect(paletteOfHue(20).main).not.toBe(paletteOfHue(200).main);
+  });
+});
+
 describe('PackageFigure', () => {
-  it('is brown cardboard with an ink outline', () => {
+  it('is cardboard in five browns and ink, whatever task it holds', () => {
     const used = paints(renderToStaticMarkup(<PackageFigure size={50} />));
-    expect([...used].sort()).toEqual(['#111111', '#8a5a2b', '#c08a52']);
+    expect([...used].sort()).toEqual([...slots(PACKAGE_PALETTE)].sort());
   });
 });

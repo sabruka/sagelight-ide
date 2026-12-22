@@ -20,6 +20,7 @@ import type {
 } from '@shared/domain';
 import type { SagelightApi, Unsubscribe } from '@shared/ipc';
 import { projectsOf, reviewSessionTitle } from '@shared/jira-keys';
+import { PET_IDS, PET_KEYS } from '@shared/pets';
 import { mergeAvailability, offersClose } from '../features/intake/merge';
 import { createFakePlanning } from './fake-planning';
 import {
@@ -530,6 +531,14 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
         ),
       checkPrerequisites: () => reply(seedPrerequisites()),
       pickFolder: () => reply(`${HOME}/git/picked-folder`),
+      unlockPet: async (key) => {
+        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key.trim().toLowerCase()));
+        const pet = PET_KEYS[[...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')];
+        if (pet === undefined) return reply({ ok: false as const });
+        const unlockedPets = PET_IDS.filter((id) => id === pet || settings.unlockedPets.includes(id));
+        settings = { ...settings, unlockedPets, pet };
+        return reply({ ok: true as const, pet, settings: structuredClone(settings) });
+      },
     },
     planning: createFakePlanning(clock),
   };

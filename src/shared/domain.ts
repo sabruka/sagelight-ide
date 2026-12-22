@@ -318,8 +318,13 @@ export interface AppSettings {
   workspaceChime: boolean;
   /** Where Planning keeps one JSON file per project (`~` allowed). */
   planningFolder: string;
-  /** The pet in the window's corner and the Factory's workers; null shows none in the corner. */
+  /**
+   * The pet in the window's corner and the Factory's workers; null shows none in the corner. A locked pet the owner has
+   * not unlocked reads as null.
+   */
   pet: PetId | null;
+  /** The locked pets (LOCKED_PETS) a key has unlocked, in PET_IDS order. Only main adds to it, after checking the key. */
+  unlockedPets: readonly PetId[];
   /** Where the owner dragged each of the Factory's areas. */
   factoryLayout: FactoryLayout;
   /** The one Jira Cloud site and the account email the REST API is called as; null until set. */
@@ -345,6 +350,12 @@ export const JIRA_SITE = /^https:\/\/[a-z0-9-]+\.atlassian\.net$/i;
 export type JiraConnection = { ok: true; displayName: string } | { ok: false; message: string };
 
 export type SettingsPatch = Partial<Omit<AppSettings, 'hasApiKey' | 'hasJiraToken'>>;
+
+/** What the renderer may change directly: everything but the unlocked pets, which only a key adds to. */
+export type OwnerSettingsPatch = Omit<SettingsPatch, 'unlockedPets'>;
+
+/** What entering a pet key did: unlocked that pet and picked it, or nothing. */
+export type PetUnlock = { ok: true; pet: PetId; settings: AppSettings } | { ok: false };
 
 export interface Prerequisite {
   /** `claude`: Claude Code on PATH and logged in. `gh`: the GitHub CLI, logged in. `repos`: git repos in the repo folders. */

@@ -1,19 +1,28 @@
-import { useState } from 'react';
+import { useCallback, useState, type FormEvent } from 'react';
 import { THEME_IDS, type AppSettings, type ItemKind, type ThemeId } from '@shared/domain';
-import { PET_IDS, PET_NAMES, type PetId } from '@shared/pets';
+import { availablePets, PET_NAMES, type PetId } from '@shared/pets';
 import { sagelight } from '../../api';
 import { useCurrentTheme } from '../../theme/current-theme';
 import { THEMES } from '../../theme/themes';
+import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
+import { Menu } from '../../ui/Menu';
+import { Popover } from '../../ui/Popover';
 import { errorMessage } from '../../ui/remote';
 import { TONE_BADGE, type Tone } from '../../ui/tone';
 import { KIND_PRESENTATION } from '../intake/presentation';
 import { useCurrentPet } from '../pet/current-pet';
 import { PetFigure, useFrame } from '../pet/figures';
-import { Field, Section } from './fields';
+import { Field, inputClass, Section } from './fields';
 
-/** A card per theme. Picking one saves it, and the app switches when the save succeeds. */
-export function Appearance({ onSaved }: { onSaved: (settings: AppSettings) => void }) {
+interface AppearanceProps {
+  /** The locked pets a key has unlocked; none until settings load. */
+  unlockedPets: readonly PetId[];
+  onSaved: (settings: AppSettings) => void;
+}
+
+/** A card per theme, then the pet. Picking either saves it, and the app switches when the save succeeds. */
+export function Appearance({ unlockedPets, onSaved }: AppearanceProps) {
   const current = useCurrentTheme();
   const [error, setError] = useState<string | null>(null);
 
@@ -53,54 +62,118 @@ export function Appearance({ onSaved }: { onSaved: (settings: AppSettings) => vo
           );
         })}
       </div>
-      <PetPicker onPick={(pet) => void save({ pet })} />
+      <Field
+        label="Pet"
+        description="In the window's corner it plays while an agent works, sleeps once you've been away five minutes, and idles otherwise; click it to play. In the Factory it carries your tasks, slime with None."
+      >
+        <PetPicker pets={availablePets(unlockedPets)} onPick={(pet) => void save({ pet })} />
+        <PetKey onUnlocked={onSaved} />
+      </Field>
     </Section>
   );
 }
 
-const PET_CHOICES: readonly (PetId | null)[] = [null, ...PET_IDS];
+const nameOf = (pet: PetId | null): string => (pet === null ? 'None' : PET_NAMES[pet]);
 
-/** A card per pet, each idling in black and white, and None. The pick sits in the window's corner and works the Factory. */
-function PetPicker({ onPick }: { onPick: (pet: PetId | null) => void }) {
+/** A pet idling in greyscale, or None's cross, at thumbnail size. */
+function PetThumb({ pet, frame }: { pet: PetId | null; frame: 0 | 1 }) {
+  if (pet !== null) return <PetFigure pet={pet} pose="idle" frame={frame} size={28} />;
+  return (
+    <span aria-hidden="true" className="flex size-7 shrink-0 items-center justify-center text-fg-faint">
+      <Icon name="x" size={14} />
+    </span>
+  );
+}
+
+/** A dropdown of None and each pet the owner can pick, each idling in greyscale. */
+function PetPicker({ pets, onPick }: { pets: readonly PetId[]; onPick: (pet: PetId | null) => void }) {
   const current = useCurrentPet();
   const frame = useFrame();
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
   return (
-    <Field
-      label="Pet"
-      description="Idles in the window's corner; click it to play. In the Factory it carries your tasks, slime with None."
+    <Popover
+      open={open}
+      onClose={close}
+      align="start"
+      anchor={
+        <button
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-label={`Pet: ${nameOf(current)}`}
+          onClick={() => setOpen((shown) => !shown)}
+          className="inline-flex h-8 w-44 items-center gap-1.5 rounded bg-canvas pr-2 pl-1 text-meta text-fg-strong ring-1 ring-line outline-none hover:bg-hover focus-visible:ring-accent-500"
+        >
+          <PetThumb pet={current} frame={frame} />
+          <span className="min-w-0 flex-1 truncate text-left">{nameOf(current)}</span>
+          <Icon name="chevron-down" size={12} className="text-fg-muted" />
+        </button>
+      }
     >
-      <div role="radiogroup" aria-label="Pet" className="flex flex-wrap gap-2">
-        {PET_CHOICES.map((id) => {
-          const checked = id === current;
-          const name = id === null ? 'None' : PET_NAMES[id];
-          return (
-            <button
-              key={name}
-              type="button"
-              role="radio"
-              aria-checked={checked}
-              aria-label={name}
-              onClick={() => onPick(id)}
-              className={`grid w-20 justify-items-center gap-1 rounded-md p-2 ring-inset transition-colors ${
-                checked ? 'bg-raised ring-2 ring-accent-500' : 'ring-1 ring-line-soft hover:bg-hover'
-              }`}
-            >
-              {id === null ? (
-                <span aria-hidden="true" className="flex size-12 items-center justify-center text-fg-faint">
-                  <Icon name="x" size={16} />
-                </span>
-              ) : (
-                <PetFigure pet={id} pose="idle" frame={frame} size={48} />
-              )}
-              <span className="flex items-center gap-1 text-meta text-fg-strong">
-                {name}
-                {checked && <Icon name="check" size={12} className="text-accent-300" />}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    </Field>
+      <Menu
+        label="Pet"
+        items={[null, ...pets].map((pet) => ({
+          id: pet ?? 'none',
+          label: nameOf(pet),
+          graphic: <PetThumb pet={pet} frame={frame} />,
+          checked: pet === current,
+          onSelect: () => {
+            close();
+            onPick(pet);
+          },
+        }))}
+      />
+    </Popover>
+  );
+}
+
+/** A box for a key that unlocks a hidden pet. Main checks it; a wrong key says so without naming any pet. */
+function PetKey({ onUnlocked }: { onUnlocked: (settings: AppSettings) => void }) {
+  const [key, setKey] = useState('');
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    try {
+      const result = await sagelight.settings.unlockPet(key);
+      if (!result.ok) {
+        setNote({ ok: false, text: "That key doesn't unlock anything." });
+        return;
+      }
+      onUnlocked(result.settings);
+      setKey('');
+      setNote({ ok: true, text: `Unlocked ${PET_NAMES[result.pet]}` });
+    } catch (failure) {
+      setNote({ ok: false, text: errorMessage(failure) });
+    }
+  };
+
+  return (
+    <form onSubmit={(event) => void submit(event)} className="flex w-full items-center gap-2">
+      <input
+        aria-label="Pet key"
+        value={key}
+        onChange={(event) => {
+          setKey(event.target.value);
+          setNote(null);
+        }}
+        placeholder="Have a key? Unlock a pet"
+        maxLength={200}
+        spellCheck={false}
+        autoComplete="off"
+        aria-invalid={note?.ok === false}
+        className={`${inputClass} w-44 aria-invalid:ring-bad/60`}
+      />
+      <Button type="submit" icon="key" disabled={key.trim() === ''}>
+        Unlock
+      </Button>
+      {note && (
+        <span role="status" className={`text-meta ${note.ok ? 'text-good' : 'text-bad'}`}>
+          {note.text}
+        </span>
+      )}
+    </form>
   );
 }
 

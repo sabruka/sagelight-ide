@@ -361,20 +361,37 @@ Your Claude transcripts in `~/.claude/projects` are never touched.
 
 ## Pets
 
-Pick a pet in **Settings → Appearance → Pet**: a slime with spindly arms, a puppy, a kitten, the Slirdy (the nerdy slime
-girl from the VPets, in her oversized hoodie) or None. It idles in black and white in the window's top-right
-corner, as tall as the top bar and the page header together; click it and it plays for a moment. In the Factory it does
-your work, in each work item's colours.
+Pick a pet from the dropdown in **Settings → Appearance → Pet**: a slime with spindly arms, a puppy, a kitten, the
+Slirdy (the nerdy slime girl from the VPets, in her oversized hoodie) or None. It sits in greyscale in the window's
+top-right corner, as tall as the top bar and the page header together, showing the general state of your work:
+
+- **playing** while any Workspace Claude is working, or for a moment after you click it;
+- **asleep** once you have not typed, clicked, moved the pointer or scrolled in the window for five minutes, and no
+  Claude is working; your next input wakes it;
+- **idle** otherwise, including while a Claude waits on you.
+
+Its tooltip says what it shows, such as "Slirdy · 2 agents working". In the Factory it does your work, in each work
+item's colours.
+
+Some pets are hidden until unlocked. Enter a key in the box under the dropdown and press Enter or **Unlock**: a key that
+fits unlocks its pet and picks it, and stays unlocked after a restart. Keys ignore case and surrounding spaces.
+`PET_KEYS` in `src/shared/pets.ts` holds the SHA-256 of each key, not the key, so reading the code doesn't give it away;
+it is not a secret. Slosslady (the slime girl in a navy suit) is the first locked pet.
 
 Each pet is drawn side-on in SVG, one file per pet in `src/renderer/features/pet/` (`slime.tsx`, `puppy.tsx`,
-`kitten.tsx`, `slirdy.tsx`), with two frames each for IDLE, MOVE (walking with its arms out, carrying) and PLAY (batting
-at something), shown 400 ms a frame. Its white takes a work item's colour and its grey that colour's shade; black stays
-black. A VPet picked before these four reads as None, except the VPet Slirdy, who comes back as this one.
+`kitten.tsx`, `slirdy.tsx`, `slosslady.tsx`), with two frames each for IDLE, MOVE (walking with its arms out, carrying),
+PLAY (batting at something) and SLEEP (curled up, eyes shut, breathing), shown 400 ms a frame. Every fill and outline
+is one of five paints, after the VPets' five bitmap layers: main (the body), light (a face, a belly, paws), ink,
+shade (shadows, markings, hair) and shine (highlights). Outside the Factory they are four greys and black; in it,
+each is a paint of the work item's hue, and ink stays near-black. A VPet picked before these pets reads as None,
+except the VPet Slirdy, who comes back as this one, and Slosslady, who comes back once her key is entered.
 
-The Slirdy is not drawn by hand: she is her original pixel frames, traced and smoothed. `node
-scripts/trace-slirdy/trace.mjs` reads the frames in `scripts/trace-slirdy/frames/` and rewrites `slirdy.tsx`; change
-the script or the frames and rerun it rather than editing her paths. In her frames she stands as in the original, not
-side-on: she walks with one sleeve forward and plays by batting at the floor.
+The Slirdy and Slosslady are not drawn by hand: they are their original pixel frames from rpi_vpet, traced and
+smoothed. `node scripts/trace-vpet/trace.mjs <id>` reads the copy of the pet's rpi_vpet file in
+`scripts/trace-vpet/pets/` and rewrites `<id>.tsx`, each of the five layers becoming its paint; `--from
+<rpi_vpet>/pets/<id>.json` refreshes that copy first. Change the script and rerun it rather than editing their paths.
+They stand as in the originals, not side-on: the Slirdy walks with one sleeve forward and plays by batting at the
+floor.
 
 ## Version History
 

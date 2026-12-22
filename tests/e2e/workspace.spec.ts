@@ -90,7 +90,12 @@ test.beforeAll(async () => {
   writeFileSync(
     join(userData, 'settings.json'),
     JSON.stringify({
-      settings: { autoRefresh: { free: null, claude: null }, workspaceMap: { PLAT: platform }, terminalApp: 'native' },
+      settings: {
+        autoRefresh: { free: null, claude: null },
+        workspaceMap: { PLAT: platform },
+        terminalApp: 'native',
+        pet: 'slime',
+      },
     }),
   );
   await launch();
@@ -151,6 +156,20 @@ test('the Workspace tab glows green when Claude finishes out of sight, until the
   await tab('Intake').click();
   await expect(tab('Workspace')).not.toHaveAttribute('data-finished');
   await tab('Workspace').click();
+});
+
+test('the corner pet plays while Claude works, and idles again once it answers', async () => {
+  const pet = page.getByRole('complementary', { name: 'Pet' }).getByRole('button');
+  await expect(pet).toHaveAccessibleName('Slime · idle');
+  await terminal('Claude').click();
+  await page.keyboard.type('answer later');
+  await page.keyboard.press('Enter');
+
+  await expect(pet).toHaveAccessibleName('Slime · 1 agent working');
+  await expect(pet).toHaveAttribute('data-pose', 'play');
+  await expect(space('PLAT-482')).toContainText('Done');
+  await expect(pet).toHaveAccessibleName('Slime · idle');
+  await expect(pet).toHaveAttribute('data-pose', 'idle');
 });
 
 test('Workspace chimes when Claude finishes or needs you, and stays quiet once Settings turns the chime off', async () => {

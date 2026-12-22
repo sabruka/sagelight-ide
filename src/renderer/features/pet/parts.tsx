@@ -1,23 +1,37 @@
-// The pieces every pet is drawn from. Each pet faces right in a 100 by 100 box with its feet on GROUND, painted in three
-// paints only, so the Factory can dress it in a task's colours.
+// The pieces every pet is drawn from. Each pet faces right in a 100 by 100 box with its feet on GROUND, painted in the
+// five paints of a Palette only, so the Factory can dress it in a task's colours.
 
 import type { ReactNode } from 'react';
 
-/** IDLE waits; MOVE walks to the right holding something out in front; PLAY bats at something. Neither thing is drawn. */
-export type PetPose = 'idle' | 'move' | 'play';
+/** IDLE waits; MOVE walks to the right holding something out in front; PLAY bats at something; SLEEP dozes curled up. */
+export const PET_POSES = ['idle', 'move', 'play', 'sleep'] as const;
+export type PetPose = (typeof PET_POSES)[number];
 
-/** The three paints. Body fills, shade shades, ink draws outlines and faces and never changes. */
-export interface Paint {
-  body: string;
-  shade: string;
+/**
+ * The five paints a pet is drawn in, one for each of rpi_vpet's five bitmap layers. Every fill and outline is one of
+ * them, so a palette recolours the whole pet.
+ */
+export interface Palette {
+  /** rpi_vpet's primary: most of the pet, its body or its clothes. */
+  main: string;
+  /** Secondary: lighter than the body, for a face, a belly, a muzzle, feet. */
+  light: string;
+  /** Tertiary: outlines, eyes and every line. Near-black in every palette. */
   ink: string;
+  /** Quaternary: darker than the body, for shadows, the far side, markings and hair. */
+  shade: string;
+  /** Quinary: the highlights, such as the shine in an eye. */
+  shine: string;
 }
 
 export interface DrawingProps {
   pose: PetPose;
   frame: 0 | 1;
-  paint: Paint;
+  paint: Palette;
 }
+
+/** How a face looks: eyes open; shut in a smile with the mouth open; or shut in sleep. */
+export type Mood = 'calm' | 'happy' | 'asleep';
 
 /** How a four-legged pet holds itself in one frame. Angles are degrees; negative swings forward or tips back. */
 export interface FourLegStance {
@@ -27,12 +41,13 @@ export interface FourLegStance {
   squash: number;
   /** Tips the head and body back about the hips. */
   lean: number;
+  /** Tips the head alone down about the neck: positive lowers it. */
+  nod: number;
   /** Each leg's swing, as a Limb angle. */
   legs: { frontNear: number; frontFar: number; backNear: number; backFar: number };
   ear: number;
   tail: number;
-  /** Eyes shut in a smile, mouth open. */
-  happy: boolean;
+  mood: Mood;
 }
 
 /** Standing still on all four legs, eyes open. */
@@ -40,10 +55,11 @@ export const STANDING: FourLegStance = {
   lift: 0,
   squash: 1,
   lean: 0,
+  nod: 0,
   legs: { frontNear: 0, frontFar: 0, backNear: 0, backFar: 0 },
   ear: 0,
   tail: 0,
-  happy: false,
+  mood: 'calm',
 };
 
 /** Where feet and the bottom of a package rest, so figures placed side by side stand on one floor. */
@@ -51,7 +67,7 @@ export const GROUND = 96;
 const LINE = 2.6;
 
 /** A soft, round ink outline. */
-export const outline = (paint: Paint, width = LINE) =>
+export const outline = (paint: Palette, width = LINE) =>
   ({ stroke: paint.ink, strokeWidth: width, strokeLinejoin: 'round', strokeLinecap: 'round' }) as const;
 
 /** Scales about a point instead of the box's corner. */
@@ -63,7 +79,7 @@ export const squashAt = (x: number, squash: number): string => scaleAbout(x, GRO
 
 interface BlobProps {
   fill: string;
-  paint: Paint;
+  paint: Palette;
   /** Unpainted shapes: the blob paints them. */
   children: ReactNode;
 }
@@ -89,23 +105,27 @@ interface LimbProps {
   /** Degrees: 0 hangs straight down, -90 points forward, 90 back. */
   angle: number;
   fill: string;
-  paint: Paint;
+  paint: Palette;
+  /** Paints the last stretch of it, a paw or a sock, in another paint. */
+  tip?: string;
 }
 
 /** A stubby, rounded leg or arm. */
-export function Limb({ x, y, length, width, angle, fill, paint }: LimbProps) {
+export function Limb({ x, y, length, width, angle, fill, paint, tip }: LimbProps) {
   const r = width / 2;
+  // The inside of the rounded end, just within the outline.
+  const end = y + length - r;
+  const inner = r - LINE / 2;
   return (
-    <rect
-      x={x - r}
-      y={y - r}
-      width={width}
-      height={length + r}
-      rx={r}
-      fill={fill}
-      transform={`rotate(${angle} ${x} ${y})`}
-      {...outline(paint)}
-    />
+    <g transform={`rotate(${angle} ${x} ${y})`}>
+      <rect x={x - r} y={y - r} width={width} height={length + r} rx={r} fill={fill} {...outline(paint)} />
+      {tip && (
+        <path
+          d={`M ${x - inner} ${end - r * 0.55} H ${x + inner} V ${end} A ${inner} ${inner} 0 0 1 ${x - inner} ${end} Z`}
+          fill={tip}
+        />
+      )}
+    </g>
   );
 }
 
@@ -113,16 +133,19 @@ interface TubeProps {
   d: string;
   width: number;
   fill: string;
-  paint: Paint;
+  paint: Palette;
   transform?: string;
+  /** Paints a stretch of the tube's end in another paint: [the paint, the stretch's path]. */
+  tip?: readonly [string, string];
 }
 
 /** A soft, outlined tube along a path: a tail. */
-export function Tube({ d, width, fill, paint, transform }: TubeProps) {
+export function Tube({ d, width, fill, paint, transform, tip }: TubeProps) {
   return (
     <g transform={transform} fill="none" strokeLinecap="round" strokeLinejoin="round">
       <path d={d} stroke={paint.ink} strokeWidth={width + LINE * 2} />
       <path d={d} stroke={fill} strokeWidth={width} />
+      {tip && <path d={tip[1]} stroke={tip[0]} strokeWidth={width} />}
     </g>
   );
 }
@@ -131,20 +154,41 @@ interface EyeProps {
   x: number;
   y: number;
   r: number;
-  paint: Paint;
-  /** Shut in a happy curve instead of open. */
-  happy?: boolean;
+  paint: Palette;
+  mood?: Mood;
 }
 
-/** A dot eye with a shine, or a happy curve. */
-export function Eye({ x, y, r, paint, happy = false }: EyeProps) {
-  if (happy) {
+/** A dot eye with two shines; a happy curve; or, asleep, a curve hanging down with a lash. */
+export function Eye({ x, y, r, paint, mood = 'calm' }: EyeProps) {
+  if (mood === 'happy') {
     return <path d={`M ${x - r} ${y + 1} Q ${x} ${y - r * 1.6} ${x + r} ${y + 1}`} fill="none" {...outline(paint)} />;
+  }
+  if (mood === 'asleep') {
+    return (
+      <path
+        d={`M ${x - r} ${y} Q ${x} ${y + r * 1.2} ${x + r} ${y} M ${x - r * 0.75} ${y + r * 0.4} l ${-r * 0.35} ${r * 0.3}`}
+        fill="none"
+        {...outline(paint)}
+      />
+    );
   }
   return (
     <g>
       <circle cx={x} cy={y} r={r} fill={paint.ink} />
-      <circle cx={x + r * 0.3} cy={y - r * 0.38} r={r * 0.38} fill={paint.body} />
+      <circle cx={x + r * 0.3} cy={y - r * 0.38} r={r * 0.38} fill={paint.shine} />
+      <circle cx={x - r * 0.38} cy={y + r * 0.42} r={r * 0.16} fill={paint.shine} />
+    </g>
+  );
+}
+
+/** A little Z drifting up from a sleeper's head: outlined, so it shows on a light floor and a dark one. */
+export function Snore({ x, y, size, paint }: { x: number; y: number; size: number; paint: Palette }) {
+  const s = size;
+  const d = `M ${x} ${y} h ${s} l ${-s} ${s} h ${s}`;
+  return (
+    <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+      <path d={d} stroke={paint.ink} strokeWidth={s * 0.55} />
+      <path d={d} stroke={paint.shine} strokeWidth={s * 0.22} />
     </g>
   );
 }

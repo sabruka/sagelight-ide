@@ -230,6 +230,30 @@ describe('PersistentSettingsStore', () => {
     expect(new PersistentSettingsStore(kv, cipher()).get()).toMatchObject({ pet: null, theme: 'orchid' });
   });
 
+  it('unlocks no pets on a new profile, and keeps the ones a key unlocked', () => {
+    const kv = mapStore();
+    expect(new PersistentSettingsStore(kv, cipher()).get().unlockedPets).toEqual([]);
+
+    new PersistentSettingsStore(kv, cipher()).update({ unlockedPets: ['slosslady'], pet: 'slosslady' });
+    expect(new PersistentSettingsStore(kv, cipher()).get()).toMatchObject({
+      pet: 'slosslady',
+      unlockedPets: ['slosslady'],
+    });
+  });
+
+  it('reads a locked pet saved without its unlock as None', () => {
+    const kv = mapStore({ settings: { setupDone: true, pet: 'slosslady', theme: 'orchid' } });
+    expect(new PersistentSettingsStore(kv, cipher()).get()).toMatchObject({ pet: null, theme: 'orchid' });
+  });
+
+  it('drops an unlocked pet that is unknown or never locked, and reads a corrupt list as none unlocked', () => {
+    const forged = mapStore({ settings: { setupDone: true, unlockedPets: ['dragon', 'slime', 'slosslady', 7] } });
+    expect(new PersistentSettingsStore(forged, cipher()).get().unlockedPets).toEqual(['slosslady']);
+
+    const corrupt = mapStore({ settings: { setupDone: true, pet: 'slosslady', unlockedPets: 'slosslady' } });
+    expect(new PersistentSettingsStore(corrupt, cipher()).get()).toMatchObject({ pet: null, unlockedPets: [] });
+  });
+
   it('lays the Factory out as a loop until the owner drags an area, and keeps where it was dropped', () => {
     const kv = mapStore();
     expect(new PersistentSettingsStore(kv, cipher()).get().factoryLayout).toEqual(DEFAULT_FACTORY_LAYOUT);
@@ -392,6 +416,7 @@ describe('PersistentSettingsStore', () => {
       qaPrompt: DEFAULT_SETTINGS.qaPrompt,
       repoFolders: ['~/git', '~/src', '~/git_personal'],
       pet: null,
+      unlockedPets: [],
       factoryLayout: DEFAULT_FACTORY_LAYOUT,
       rowControls: { bump: true, park: true, pin: true, snooze: true },
       workspaceChime: true,

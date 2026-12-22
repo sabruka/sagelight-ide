@@ -25,7 +25,8 @@ import type {
   JiraConnection,
   TerminalApp,
   ResumeResult,
-  SettingsPatch,
+  OwnerSettingsPatch,
+  PetUnlock,
   SourceId,
 } from './domain';
 import type {
@@ -160,7 +161,12 @@ export interface LaunchesApi {
 
 export interface SettingsApi {
   get(): Promise<AppSettings>;
-  update(patch: SettingsPatch): Promise<AppSettings>;
+  update(patch: OwnerSettingsPatch): Promise<AppSettings>;
+  /**
+   * Unlocks the pet a key is for and picks it. Main checks the key, ignoring case and surrounding spaces; a key that
+   * unlocks nothing changes nothing.
+   */
+  unlockPet(key: string): Promise<PetUnlock>;
   /** Stores the key in the OS keychain (safeStorage); null clears it. */
   setApiKey(key: string | null): Promise<AppSettings>;
   /** Stores the Jira API token in the OS keychain (safeStorage); null clears it. */
@@ -336,6 +342,7 @@ export const IPC = {
     testJira: 'settings:testJira',
     checkPrerequisites: 'settings:checkPrerequisites',
     pickFolder: 'settings:pickFolder',
+    unlockPet: 'settings:unlockPet',
   },
   tickets: {
     closeWontDo: 'tickets:closeWontDo',

@@ -12,6 +12,7 @@ import { JiraApiReader } from './infra/jira/jira-api-reader';
 import { JiraFallbacks } from './infra/jira/jira-fallbacks';
 import { JiraRows } from './infra/jira/jira-rows';
 import { registerSettingsIpc } from './ipc/settings';
+import { petKeysWith } from './domain/pet-keys';
 import { execFileText } from './infra/github/exec';
 import { PersistentSettingsStore } from './infra/settings/persistent-settings-store';
 import { checkPrerequisites } from './infra/settings/prerequisites';
@@ -132,6 +133,8 @@ export function compose(): Composition {
       }),
     testJira: () => jiraApi.testConnection(AbortSignal.timeout(20_000)),
     jiraTokenStandIn: fakeJira !== undefined,
+    // e2e only: SAGELIGHT_TEST_PET_KEYS adds keys a spec made up, so no spec holds a real key.
+    petKeys: petKeysWith(process.env.SAGELIGHT_TEST_PET_KEYS),
   });
 
   // ======================================================================== agents

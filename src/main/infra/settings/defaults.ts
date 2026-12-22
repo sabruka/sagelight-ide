@@ -28,6 +28,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   workspaceChime: true,
   planningFolder: '~/Documents/Sagelight Planning',
   pet: null,
+  unlockedPets: [],
   factoryLayout: DEFAULT_FACTORY_LAYOUT,
   jira: { site: null, email: null },
   setupDone: false,

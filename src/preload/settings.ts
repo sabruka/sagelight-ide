@@ -9,4 +9,5 @@ export const settings: SettingsApi = {
   testJira: () => ipcRenderer.invoke(IPC.settings.testJira),
   checkPrerequisites: () => ipcRenderer.invoke(IPC.settings.checkPrerequisites),
   pickFolder: () => ipcRenderer.invoke(IPC.settings.pickFolder),
+  unlockPet: (key) => ipcRenderer.invoke(IPC.settings.unlockPet, key),
 };

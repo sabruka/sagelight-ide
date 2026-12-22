@@ -3,7 +3,7 @@ import type { PetId } from '@shared/pets';
 import { Badge } from '../../ui/Badge';
 import { HoverCard } from '../../ui/HoverCard';
 import { Popover } from '../../ui/Popover';
-import { PackageFigure, PetFigure } from '../pet/figures';
+import { PackageFigure, paletteOfHue, PetFigure } from '../pet/figures';
 import { BOX, boxBeside, PACKAGE, packageIn, PET, petIn, walkOf, type Spot } from './layout';
 import type { FactoryTask, WorkerActivity } from './scene';
 
@@ -91,7 +91,7 @@ export function Task({ task, pet, frame, cell, route, open, align, onToggle, onC
       pose={task.worker === 'carrying' ? 'move' : task.worker === 'playing' ? 'play' : 'idle'}
       frame={frame}
       size={PET}
-      palette={task.colour}
+      palette={paletteOfHue(task.hue)}
       facing={facing}
     />
   );

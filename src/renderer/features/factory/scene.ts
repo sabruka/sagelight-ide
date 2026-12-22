@@ -22,11 +22,6 @@ export const STEP_NAMES: Readonly<Record<FactoryStep, string>> = {
  */
 export type WorkerActivity = 'carrying' | 'playing' | 'waiting-on-others' | 'idle';
 
-export interface TaskColour {
-  body: string;
-  shade: string;
-}
-
 export interface FactoryTask {
   /** The Jira key; else the PR's external id, or the Slack message's item id. */
   key: string;
@@ -36,7 +31,8 @@ export interface FactoryTask {
   /** The ticket's status in Jira, or the PR's state when there is no ticket; null for a Slack message. */
   status: string | null;
   step: FactoryStep;
-  colour: TaskColour;
+  /** The hue, in degrees, its pet is dressed in. */
+  hue: number;
   /** Null: a package. Nobody has picked the task up, or it shipped. */
   worker: WorkerActivity | null;
   /** Its Intake entries, each with its own actions: the ticket first, then its PRs; or the Slack message. */
@@ -112,7 +108,7 @@ export function factoryScene({ entries, spaces, sessions }: FactoryInput): Facto
       title: items[0]!.title,
       status: task.kind === 'message' ? null : statusOf(task),
       step,
-      colour: colourOf(task.key),
+      hue: hueOf(task.key),
       worker: workerOf(step, agent, task.kind === 'work' && waitsOnOthers(task, step)),
       members,
     });
@@ -213,10 +209,9 @@ function agentOn(members: readonly IntakeItem[], spaces: readonly WorkspaceSpace
 
 const hasSession = (sessions: OpenSessions, id: ItemId): boolean => (sessions[id]?.length ?? 0) > 0;
 
-/** A colour of its own for each key, the same on every run: the key's hash picks the hue. */
-export function colourOf(key: string): TaskColour {
+/** A hue of its own for each key, the same on every run: the key's hash picks it. */
+export function hueOf(key: string): number {
   let hash = 2166136261;
   for (const char of key) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
-  const hue = (hash >>> 0) % 360;
-  return { body: `hsl(${hue} 70% 62%)`, shade: `hsl(${hue} 55% 38%)` };
+  return (hash >>> 0) % 360;
 }

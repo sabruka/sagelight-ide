@@ -106,11 +106,17 @@ test('work nobody picked up is a package in Awaiting Development, and shipped wo
 test("the owner's own ticket is a pet idling in In Development, and one someone else holds waits in In QA", async () => {
   await expect(area('In Development').getByRole('button', { name: `PLAT-2: ${MINE}, idle` })).toBeVisible();
   await expect(area('In QA').getByRole('button', { name: `PLAT-3: ${THEIRS}, waiting on someone else` })).toBeVisible();
-  // A pet wears its task's colour; a package is brown.
-  const fills = await task(`PLAT-2: ${MINE}, idle`)
-    .locator('[fill]')
-    .evaluateAll((shapes) => [...new Set(shapes.map((shape) => shape.getAttribute('fill')))]);
-  expect(fills).toEqual(expect.arrayContaining([expect.stringMatching(/^hsl\(\d+ 70% 62%\)$/)]));
+  // A pet wears its task's hue in every fill and outline: four paints of that one hue, and ink.
+  const paints = await task(`PLAT-2: ${MINE}, idle`)
+    .locator('[fill], [stroke]')
+    .evaluateAll((shapes) => [
+      ...new Set(shapes.flatMap((shape) => [shape.getAttribute('fill'), shape.getAttribute('stroke')])),
+    ]);
+  const painted = paints.filter((paint): paint is string => paint !== null && paint !== 'none');
+  const hue = painted.map((paint) => /^hsl\((\d+) 70% 62%\)$/.exec(paint)?.[1]).find(Boolean);
+  expect(hue).toBeDefined();
+  expect(painted).toHaveLength(5);
+  for (const paint of painted) expect(paint).toMatch(new RegExp(`^(#111111|hsl\\(${hue} \\d+% \\d+%\\))$`));
 });
 
 test('a Slack message the owner added is a pet in In Development; any other is a package awaiting, while Slack is on', async () => {

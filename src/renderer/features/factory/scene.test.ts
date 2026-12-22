@@ -235,16 +235,15 @@ describe('factoryScene', () => {
     expect(shown(scene)).toEqual(['development PLAT-3 idle']);
   });
 
-  it('gives each task a colour from its key, the body and its darker shade sharing a hue, the same every time', () => {
+  it('gives each task a hue from its key, the same every time', () => {
     const first = sceneOf([ticket('PLAT-1', 'In Progress'), ticket('PLAT-2', 'In Progress')]).development;
     const again = sceneOf([ticket('PLAT-2', 'In Progress'), ticket('PLAT-1', 'Done')]);
 
     const [one, two] = first;
-    const hue = /^hsl\((\d+) 70% 62%\)$/.exec(one!.colour.body)?.[1];
-    expect(hue).toBeDefined();
-    expect(one!.colour.shade).toBe(`hsl(${hue} 55% 38%)`);
-    expect(again.shipped[0]!.colour).toEqual(one!.colour);
-    expect(again.development[0]!.colour).toEqual(two!.colour);
-    expect(two!.colour).not.toEqual(one!.colour);
+    expect(one!.hue).toBeGreaterThanOrEqual(0);
+    expect(one!.hue).toBeLessThan(360);
+    expect(again.shipped[0]!.hue).toBe(one!.hue);
+    expect(again.development[0]!.hue).toBe(two!.hue);
+    expect(two!.hue).not.toBe(one!.hue);
   });
 });

@@ -5,23 +5,44 @@ import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import type { PetId } from '@shared/pets';
 import { Kitten } from './kitten';
 import { Package } from './package';
-import type { DrawingProps, Paint, PetPose } from './parts';
+import type { DrawingProps, Palette, PetPose } from './parts';
 import { Puppy } from './puppy';
 import { Slime } from './slime';
 import { Slirdy } from './slirdy';
+import { Slosslady } from './slosslady';
 
-export type { PetPose } from './parts';
+export { PET_POSES, type Palette, type PetPose } from './parts';
 
-/** What a pet's white and grey are painted in; its outlines and face stay ink. */
-export interface PetPalette {
-  body: string;
-  shade: string;
+const INK = '#111111';
+
+/** Four greys and black: how the pets look outside the Factory. */
+export const GREYSCALE: Palette = {
+  main: '#b4b9c1',
+  light: '#f3f4f6',
+  ink: INK,
+  shade: '#737a85',
+  shine: '#ffffff',
+};
+
+/** A pet dressed in one hue, as the Factory dresses each task's pet: its body, a tint, a shade and a shine of the hue. */
+export function paletteOfHue(hue: number): Palette {
+  return {
+    main: `hsl(${hue} 70% 62%)`,
+    light: `hsl(${hue} 78% 83%)`,
+    ink: INK,
+    shade: `hsl(${hue} 50% 37%)`,
+    shine: `hsl(${hue} 100% 96%)`,
+  };
 }
 
-/** White with grey shading: how the pets look outside the Factory. */
-export const BLACK_AND_WHITE: PetPalette = { body: '#ffffff', shade: '#9ca3af' };
-const INK = '#111111';
-const PACKAGE_PAINT: Paint = { body: '#c08a52', shade: '#8a5a2b', ink: INK };
+/** Cardboard browns: a package keeps them whatever task it holds. */
+export const PACKAGE_PALETTE: Palette = {
+  main: '#c08a52',
+  light: '#dcae78',
+  ink: INK,
+  shade: '#8a5a2b',
+  shine: '#f3dcb8',
+};
 
 /** How long each of a pose's two frames shows. */
 export const FRAME_MS = 400;
@@ -41,6 +62,7 @@ const DRAWINGS: Readonly<Record<PetId, ComponentType<DrawingProps>>> = {
   puppy: Puppy,
   kitten: Kitten,
   slirdy: Slirdy,
+  slosslady: Slosslady,
 };
 
 interface PlacedProps {
@@ -65,25 +87,18 @@ interface PetFigureProps extends PlacedProps {
   pose: PetPose;
   /** Which of the pose's two frames shows (`useFrame`). */
   frame: 0 | 1;
-  /** What the pet's white and grey are painted in; black and white by default. */
-  palette?: PetPalette;
+  /** The five paints it is drawn in; GREYSCALE by default. */
+  palette?: Palette;
   /** The way it looks. Pets are drawn side-on, facing right unless told otherwise. */
   facing?: 'left' | 'right';
 }
 
 /** A pet in one frame of one pose, drawn as its own `<svg>`, so it fits in HTML or inside another SVG. */
-export function PetFigure({
-  pet,
-  pose,
-  frame,
-  palette = BLACK_AND_WHITE,
-  facing = 'right',
-  ...placed
-}: PetFigureProps) {
+export function PetFigure({ pet, pose, frame, palette = GREYSCALE, facing = 'right', ...placed }: PetFigureProps) {
   const Drawing = DRAWINGS[pet];
   return (
     <Figure mirrored={facing === 'left'} {...placed}>
-      <Drawing pose={pose} frame={frame} paint={{ ...palette, ink: INK }} />
+      <Drawing pose={pose} frame={frame} paint={palette} />
     </Figure>
   );
 }
@@ -92,7 +107,7 @@ export function PetFigure({
 export function PackageFigure(placed: PlacedProps) {
   return (
     <Figure {...placed}>
-      <Package paint={PACKAGE_PAINT} />
+      <Package paint={PACKAGE_PALETTE} />
     </Figure>
   );
 }
