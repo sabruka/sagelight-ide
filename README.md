@@ -397,5 +397,7 @@ floor.
 
 <!-- One line per release, newest first: `- 0.2.0 (2026-12-20): what changed`. -->
 
+- 0.2.0 (2026-12-22): the Factory tab, five pets in a dropdown (one more behind an unlock key) and a corner pet that
+  shows how work is going, Cmd+click on terminal links, and fixes to the + menu, hover cards and the packaged terminal.
 - 0.1.0 (2026-12-14): first release. Intake, Start, QA and Review in iTerm, Herdr or the Workspace, Planning,
   Workspace Maintenance, and a first-run setup.

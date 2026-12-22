@@ -1,7 +1,7 @@
 {
   "name": "sagelight",
   "productName": "Sagelight IDE",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Desktop command center that ranks Jira, Slack and GitHub work into one Intake list.",
   "private": true,
   "type": "module",
