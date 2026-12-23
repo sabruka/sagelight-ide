@@ -58,8 +58,8 @@ describe('factoryScene', () => {
       'awaiting PLAT-1 package',
       'awaiting PLAT-2 package',
       'development PLAT-3 idle',
-      'qa PLAT-4 idle',
       'review PLAT-5 idle',
+      'qa PLAT-4 idle',
       'shipped PLAT-6 package',
     ]);
   });
@@ -151,12 +151,12 @@ describe('factoryScene', () => {
 
     expect(shown(scene)).toEqual([
       'development PLAT-6 idle',
-      'qa PLAT-1 waiting-on-others',
       'review PLAT-2 waiting-on-others',
       'review acme/web#3 waiting-on-others',
       'review acme/web#4 idle',
       'review acme/web#5 idle',
       'review acme/web#7 idle',
+      'qa PLAT-1 waiting-on-others',
     ]);
   });
 
@@ -183,8 +183,8 @@ describe('factoryScene', () => {
       'awaiting PLAT-4 playing',
       'development PLAT-1 carrying',
       'development PLAT-5 playing',
-      'qa PLAT-3 playing',
       'review PLAT-2 carrying',
+      'qa PLAT-3 playing',
     ]);
   });
 
@@ -235,6 +235,128 @@ describe('factoryScene', () => {
     ]);
 
     expect(shown(scene)).toEqual(['development PLAT-3 idle']);
+  });
+
+  describe('crews', () => {
+    const keys = Array.from({ length: 30 }, (_, index) => `PLAT-${index + 1}`);
+    /** Each key's ticket In Progress with `agents` Workspace agents working on it, and the crew it gets. */
+    const crews = (agents: number) => {
+      const scene = sceneOf(
+        keys.map((key) => ticket(key, 'In Progress')),
+        { spaces: keys.flatMap((key) => Array.from({ length: agents }, () => space(`jira:${key}`, 'working'))) },
+      );
+      return scene.development.map((task) => task.crew);
+    };
+
+    it('gives a carrying task a crew of 1 to 3 picked from its key, the same on every refresh', () => {
+      const picked = crews(1);
+
+      expect(new Set(picked)).toEqual(new Set([1, 2, 3]));
+      expect(crews(1)).toEqual(picked);
+    });
+
+    it('raises a crew to one pet for each agent working on the task, up to three', () => {
+      const picked = crews(1);
+      const two = crews(2);
+
+      expect(two).toEqual(picked.map((crew) => Math.max(crew, 2)));
+      expect(two).not.toEqual(picked);
+      expect(new Set(crews(3))).toEqual(new Set([3]));
+      expect(new Set(crews(5))).toEqual(new Set([3]));
+    });
+
+    it('pairs two pets on a task a session is open on, sets one by an idle or waiting task, and none on a package', () => {
+      const scene = sceneOf(
+        [
+          ticket('PLAT-1', 'In Progress'),
+          ticket('PLAT-2', 'In Progress'),
+          ticket('PLAT-3', 'In QA', { assignedTo: 'Dana Reyes' }),
+          ticket('PLAT-4', 'Backlog'),
+          ticket('PLAT-5', 'Done'),
+        ],
+        { spaces: [space('jira:PLAT-1', 'waiting')] },
+      );
+
+      expect(FACTORY_STEPS.flatMap((step) => scene[step].map((task) => `${task.key} ${task.crew}`))).toEqual([
+        'PLAT-4 0',
+        'PLAT-1 2',
+        'PLAT-2 1',
+        'PLAT-3 1',
+        'PLAT-5 0',
+      ]);
+    });
+  });
+
+  describe('objects', () => {
+    const STATUSES = ['Backlog', 'In Progress', 'In Review', 'In QA', 'Done'];
+    /** What a ticket of `type` works on at each status, in the order of the flow. */
+    const looks = (type: string) =>
+      STATUSES.map((status) => {
+        const scene = sceneOf([ticket('PLAT-1', status, { issueType: type })]);
+        return FACTORY_STEPS.flatMap((step) => scene[step].map((task) => `${step} ${task.object}`))[0];
+      });
+
+    it('builds a task from materials into a box in In Review and a shiny box from In QA on', () => {
+      expect(looks('Story')).toEqual([
+        'awaiting materials',
+        'development materials',
+        'review box',
+        'qa shiny-box',
+        'shipped shiny-box',
+      ]);
+      expect(looks('Sub-task')).toEqual(looks('Story'));
+    });
+
+    it('heals a bug from a sick face, through a resting one in In Review, to a happy one from In QA on', () => {
+      expect(looks('Bug')).toEqual([
+        'awaiting sick',
+        'development sick',
+        'review resting',
+        'qa happy',
+        'shipped happy',
+      ]);
+      expect(looks('bug')).toEqual(looks('Bug'));
+      expect(looks('Production Defect')).toEqual(looks('Bug'));
+    });
+
+    it('keeps a package for work whose kind it cannot tell: no issue type, a PR alone, a Slack message', () => {
+      const scene = sceneOf([
+        ticket('PLAT-1', 'In Progress'),
+        pr('acme/web#2', { branch: 'PLAT-9' }),
+        { ...testEntry('slack', 'C1-1'), addedAt: AT },
+        ticket('PLAT-3', 'In Progress', { issueType: 'Bug' }),
+        pr('acme/web#4', { branch: 'PLAT-3', draft: true }),
+      ]);
+
+      expect(FACTORY_STEPS.flatMap((step) => scene[step].map((task) => `${task.key} ${task.object}`))).toEqual([
+        'PLAT-1 package',
+        'slack:C1-1 package',
+        'PLAT-3 sick',
+        'PLAT-9 package',
+      ]);
+    });
+
+    it("gives a carrying crew the next area's look to carry: a box out of In Development, a shiny box out of In Review", () => {
+      const entries = [
+        ticket('PLAT-1', 'Backlog', { issueType: 'Story' }),
+        ticket('PLAT-2', 'In Progress', { issueType: 'Story' }),
+        ticket('PLAT-3', 'In Review', { issueType: 'Story' }),
+        ticket('PLAT-4', 'In QA', { issueType: 'Bug' }),
+        ticket('PLAT-5', 'In Progress', { issueType: 'Bug' }),
+        ticket('PLAT-6', 'In Progress'),
+      ];
+      const spaces = ['PLAT-1', 'PLAT-2', 'PLAT-3', 'PLAT-4', 'PLAT-6'].map((key) => space(`jira:${key}`, 'working'));
+      const scene = sceneOf(entries, { spaces });
+
+      expect(FACTORY_STEPS.flatMap((step) => scene[step].map((task) => `${task.key} ${task.carried}`))).toEqual([
+        'PLAT-1 materials',
+        'PLAT-2 box',
+        'PLAT-5 null',
+        'PLAT-6 package',
+        'PLAT-3 shiny-box',
+        'PLAT-4 happy',
+      ]);
+    });
   });
 
   it('gives each task a hue from its key, the same every time', () => {

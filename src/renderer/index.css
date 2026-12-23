@@ -251,45 +251,14 @@ pre,
 }
 
 /*
- * A Factory pet carrying boxes (Task.tsx): it walks to `--to-x`, `--to-y` in its area and back, facing the way it goes.
- * Its figure facing out shows on the way there, the one facing back on the way back. It stands still while the owner
- * points at it, focuses it or has its actions open, so they stay by it.
+ * A Factory pet carrying loads (Task.tsx, shuttle.ts): drawn facing right, and mirrored, load and all, while it walks
+ * left. It holds its load out on the way there and comes back empty-handed.
  */
-[data-walk] {
-  animation: factory-walk var(--walk-time) linear infinite;
+[data-walking][data-facing='left'] [data-figure] {
+  transform: scaleX(-1);
 }
-[data-walk] [data-facing='out'] {
-  animation: factory-out var(--walk-time) step-end infinite;
-}
-[data-walk] [data-facing='back'] {
+[data-walking][data-leg='back'] [data-load] {
   visibility: hidden;
-  animation: factory-back var(--walk-time) step-end infinite;
-}
-[data-walk]:is(:hover, :focus-within, [data-held]),
-[data-walk]:is(:hover, :focus-within, [data-held]) [data-facing] {
-  animation-play-state: paused;
-}
-@keyframes factory-walk {
-  50% {
-    left: var(--to-x);
-    top: var(--to-y);
-  }
-}
-@keyframes factory-out {
-  50% {
-    visibility: hidden;
-  }
-}
-@keyframes factory-back {
-  50% {
-    visibility: visible;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  [data-walk],
-  [data-walk] [data-facing] {
-    animation: none;
-  }
 }
 
 /* Planning's board: React Flow's base styles, painted with the theme. */

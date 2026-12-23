@@ -1,14 +1,26 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import type { PetId } from '@shared/pets';
 import { Badge } from '../../ui/Badge';
 import { HoverCard } from '../../ui/HoverCard';
 import { Popover } from '../../ui/Popover';
-import { PackageFigure, paletteOfHue, PetFigure } from '../pet/figures';
-import { BOX, boxBeside, PACKAGE, packageIn, PET, petIn, walkOf, type Spot } from './layout';
+import { ObjectFigure, paletteOfHue, PetFigure, type ObjectLook, type PetPose } from '../pet/figures';
+import {
+  BOX,
+  boxBeside,
+  crewEnds,
+  PACKAGE,
+  packageIn,
+  pairIn,
+  PET,
+  petIn,
+  RADIUS,
+  walkOf,
+  type Facing,
+  type Size,
+  type Spot,
+} from './layout';
 import type { FactoryTask, WorkerActivity } from './scene';
-
-/** Pixels a carrying pet walks each second. */
-const WALK_SPEED = 70;
+import { useShuttle, type Trip } from './shuttle';
 
 const ACTIVITY: Readonly<Record<WorkerActivity, string>> = {
   carrying: 'an agent is working on it',
@@ -17,7 +29,17 @@ const ACTIVITY: Readonly<Record<WorkerActivity, string>> = {
   idle: 'idle',
 };
 
-/** What the task's pet or package is doing. */
+const POSE: Readonly<Record<WorkerActivity, PetPose>> = {
+  carrying: 'move',
+  playing: 'play',
+  'waiting-on-others': 'idle',
+  idle: 'idle',
+};
+
+/** How big a load a carrying pet holds out in front of it, and where, from its top-left. */
+const LOAD = { size: 22, x: 34, y: 20 };
+
+/** What the task's pets or package are doing. */
 const activityOf = (task: FactoryTask): string =>
   task.worker !== null ? ACTIVITY[task.worker] : task.step === 'shipped' ? 'shipped' : 'not picked up yet';
 
@@ -30,8 +52,12 @@ interface TaskProps {
   frame: 0 | 1;
   /** Its cell's top-left in its area. */
   cell: Spot;
-  /** This area's centre and the next one's, which a carrying pet walks to; null in the last area. */
+  /** Its cell's place in its area, from the first: where round the next area its crew piles its loads. */
+  slot: number;
+  /** This area's centre and the next one's on the floor, between which a carrying crew walks; null in the last area. */
   route: { from: Spot; to: Spot } | null;
+  /** The floor's size, which a carrying crew keeps to. */
+  floor: Size;
   /** Its actions are open. */
   open: boolean;
   /** Which way its actions open: to the left on the floor's right half, so they stay on the floor. */
@@ -43,14 +69,20 @@ interface TaskProps {
 }
 
 /**
- * A task on the floor: a package, or a pet beside its box. Pointing at it or focusing it shows what it is; clicking
- * it opens its actions. A carrying pet walks a box over to the next area and back, and stands still while the owner
- * points at it or has its actions open.
+ * A task on the floor: its object alone while nobody works on it, else its pets by its object. One pet idles by it; a
+ * playing pair stands either side of it, facing it; a carrying crew walks loads of it over to the next area and back.
+ * Pointing at any of its pets shows what it is; clicking one opens its actions there, and that pet stands still.
  */
-export function Task({ task, pet, frame, cell, route, open, align, onToggle, onClose, menu }: TaskProps) {
-  const button = (size: number, figure: ReactNode) => (
+export function Task({ task, pet, frame, cell, slot, route, floor, open, align, onToggle, onClose, menu }: TaskProps) {
+  // The pet the owner clicked: its actions open by it.
+  const [clicked, setClicked] = useState(0);
+  const palette = paletteOfHue(task.hue);
+  const holds = (index: number): boolean => open && clicked === index;
+
+  // The first pet is the one the keyboard and screen readers reach; the rest of a crew repeat it for the pointer.
+  const button = (index: number, size: number, figure: ReactNode) => (
     <Popover
-      open={open}
+      open={holds(index)}
       onClose={onClose}
       align={align}
       anchor={
@@ -59,8 +91,13 @@ export function Task({ task, pet, frame, cell, route, open, align, onToggle, onC
             type="button"
             aria-label={taskLabel(task)}
             aria-haspopup="menu"
-            aria-expanded={open}
-            onClick={onToggle}
+            aria-expanded={holds(index)}
+            aria-hidden={index > 0 || undefined}
+            tabIndex={index > 0 ? -1 : undefined}
+            onClick={() => {
+              setClicked(index);
+              onToggle();
+            }}
             className="relative flex cursor-pointer rounded outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
             style={{ width: size, height: size }}
           >
@@ -72,80 +109,138 @@ export function Task({ task, pet, frame, cell, route, open, align, onToggle, onC
       {menu}
     </Popover>
   );
-  // An open task's actions show over every other area.
-  const raised = open ? 40 : undefined;
+  const object = (at: Spot, look: ObjectLook) => (
+    <div
+      aria-hidden="true"
+      data-task={task.key}
+      data-object={look}
+      className="absolute"
+      style={{ left: at.x, top: at.y }}
+    >
+      <ObjectFigure look={look} frame={frame} size={BOX} palette={palette} />
+    </div>
+  );
+  const figure = (pose: PetPose, facing: Facing) => (
+    <PetFigure pet={pet} pose={pose} frame={frame} size={PET} palette={palette} facing={facing} />
+  );
+  // A pet standing by its object, which raises over every other area while its actions are open.
+  const standing = (index: number, at: Spot, facing: Facing, pose: PetPose) => (
+    <div
+      key={index}
+      data-task={task.key}
+      data-pet=""
+      data-facing={facing}
+      className="pointer-events-auto absolute"
+      style={{ left: at.x, top: at.y, zIndex: holds(index) ? 40 : undefined }}
+    >
+      {button(index, PET, figure(pose, facing))}
+    </div>
+  );
 
   if (task.worker === null) {
     const at = packageIn(cell);
     return (
-      <div className="pointer-events-auto absolute" style={{ left: at.x, top: at.y, zIndex: raised }}>
-        {button(PACKAGE, <PackageFigure size={PACKAGE} />)}
+      <div
+        data-task={task.key}
+        data-object={task.object}
+        className="pointer-events-auto absolute"
+        style={{ left: at.x, top: at.y, zIndex: open ? 40 : undefined }}
+      >
+        {button(0, PACKAGE, <ObjectFigure look={task.object} frame={frame} size={PACKAGE} palette={palette} />)}
       </div>
     );
   }
 
-  const at = petIn(cell);
-  const figure = (facing: 'left' | 'right') => (
-    <PetFigure
-      pet={pet}
-      pose={task.worker === 'carrying' ? 'move' : task.worker === 'playing' ? 'play' : 'idle'}
-      frame={frame}
-      size={PET}
-      palette={paletteOfHue(task.hue)}
-      facing={facing}
-    />
-  );
-  const walking = task.worker === 'carrying' && route ? walkOf(route.from, route.to, at) : null;
-  // index.css walks it there and back.
-  const style = {
-    left: at.x,
-    top: at.y,
-    zIndex: raised,
-    ...(walking && {
-      '--to-x': `${walking.to.x}px`,
-      '--to-y': `${walking.to.y}px`,
-      '--walk-time': `${Math.max((2 * walking.distance) / WALK_SPEED, 1)}s`,
-    }),
-  } as CSSProperties;
+  if (task.worker === 'playing') {
+    const { box, pets } = pairIn(cell);
+    return (
+      <>
+        {object(box, task.object)}
+        {pets.map(({ at, facing }, index) => standing(index, at, facing, 'play'))}
+      </>
+    );
+  }
+
+  const home = petIn(cell);
+  const walk = task.worker === 'carrying' && route ? walkOf(route.from, route.to, slot) : null;
+  if (!walk || !route) {
+    return (
+      <>
+        {object(boxBeside(home), task.object)}
+        {standing(0, home, 'right', POSE[task.worker])}
+      </>
+    );
+  }
+
+  // Spots in this area's frame, whose origin is its circle's top-left, made floor spots for the walk.
+  const origin = { x: route.from.x - RADIUS, y: route.from.y - RADIUS };
+  const onFloor = ({ x, y }: Spot): Spot => ({ x: x + origin.x, y: y + origin.y });
+  const bounds = { left: 0, top: 0, right: floor.width - PET, bottom: floor.height - PET };
+  const load = task.carried ?? task.object;
   return (
     <>
-      <Box at={boxBeside(at)} />
-      {walking && <Box at={walking.box} />}
-      <div
-        data-walk={walking ? '' : undefined}
-        data-held={open || undefined}
-        className="pointer-events-auto absolute"
-        style={style}
-      >
-        {button(
-          PET,
-          walking ? (
-            <>
-              <span data-facing="out" className="flex">
-                {figure(walking.facing)}
-              </span>
-              <span data-facing="back" className="absolute inset-0 flex">
-                {figure(walking.facing === 'right' ? 'left' : 'right')}
-              </span>
-            </>
-          ) : (
-            figure('right')
-          ),
-        )}
-      </div>
+      {object(boxBeside(home), task.object)}
+      {object(walk.box, load)}
+      {Array.from({ length: task.crew }, (_, index) => {
+        const ends = crewEnds(home, walk, index);
+        const trip: Trip = {
+          key: task.key,
+          index,
+          crew: task.crew,
+          from: onFloor(ends.from),
+          to: onFloor(ends.to),
+          bounds,
+          origin,
+        };
+        return (
+          <Walking key={index} taskKey={task.key} trip={trip} held={holds(index)}>
+            {button(
+              index,
+              PET,
+              <span data-figure="" className="relative flex">
+                {figure('move', 'right')}
+                <span data-load="" className="absolute" style={{ left: LOAD.x, top: LOAD.y }}>
+                  <ObjectFigure look={load} frame={frame} size={LOAD.size} palette={palette} />
+                </span>
+              </span>,
+            )}
+          </Walking>
+        );
+      })}
     </>
   );
 }
 
-function Box({ at }: { at: Spot }) {
+/** A carrying pet, placed by the shuttle loop rather than by React; it raises over every area while its actions are open. */
+function Walking({
+  taskKey,
+  trip,
+  held,
+  children,
+}: {
+  taskKey: string;
+  trip: Trip;
+  held: boolean;
+  children: ReactNode;
+}) {
+  const element = useRef<HTMLDivElement>(null);
+  useShuttle(element, trip);
   return (
-    <div aria-hidden="true" className="absolute" style={{ left: at.x, top: at.y }}>
-      <PackageFigure size={BOX} />
+    <div
+      ref={element}
+      data-task={taskKey}
+      data-pet=""
+      data-walking=""
+      data-held={held || undefined}
+      className="pointer-events-auto absolute"
+      style={{ zIndex: held ? 40 : undefined }}
+    >
+      {children}
     </div>
   );
 }
 
-/** What hovering a task shows at once: its key, where it stands, its title, and what its pet is doing. */
+/** What hovering a task shows at once: its key, where it stands, its title, and what its pets are doing. */
 function TaskCard({ task }: { task: FactoryTask }) {
   return (
     <div className="grid max-w-72 gap-1">

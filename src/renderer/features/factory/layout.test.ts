@@ -1,6 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_FACTORY_LAYOUT, FACTORY_STEPS } from '@shared/factory';
-import { BOX, CELL, centreOf, cellsOf, LABEL, PET, pointAt, RADIUS, walkOf, type Size } from './layout';
+import {
+  BOX,
+  CELL,
+  centreOf,
+  cellsOf,
+  crewEnds,
+  LABEL,
+  pairIn,
+  PET,
+  pointAt,
+  RADIUS,
+  walkOf,
+  type Size,
+} from './layout';
 
 /** The Factory's floor in a 1280 × 820 window: the window less the top bar, the page header and the floor's margins. */
 const SMALL: Size = { width: 1232, height: 708 };
@@ -69,27 +82,76 @@ describe('cellsOf', () => {
 });
 
 describe('walkOf', () => {
-  const pet = { x: 60, y: 80 };
-
   it('leaves the box just outside the next circle, on the line between the two centres, and stops before it', () => {
-    const walk = walkOf({ x: 200, y: 200 }, { x: 600, y: 200 }, pet)!;
+    const walk = walkOf({ x: 200, y: 200 }, { x: 600, y: 200 })!;
     // The next area's circle starts at RADIUS + 400 - RADIUS from this circle's left edge.
     const nextLeft = 400;
     expect(walk.box.x + BOX).toBeLessThanOrEqual(nextLeft);
     expect(walk.box.x + BOX).toBeGreaterThan(nextLeft - 20);
     expect(walk.box.y + BOX / 2).toBe(RADIUS);
     expect(walk.to.x + PET).toBeLessThanOrEqual(walk.box.x + 10);
-    expect(walk.facing).toBe('right');
-    expect(walk.distance).toBeCloseTo(Math.hypot(walk.to.x - pet.x, walk.to.y - pet.y));
   });
 
-  it('faces left to walk to an area on its left, and walks diagonally to one below', () => {
-    const walk = walkOf({ x: 900, y: 200 }, { x: 500, y: 600 }, pet)!;
-    expect(walk.facing).toBe('left');
-    expect(walk.to.y).toBeGreaterThan(pet.y);
+  it('walks diagonally to an area below and to the left', () => {
+    const walk = walkOf({ x: 900, y: 200 }, { x: 500, y: 600 })!;
+    expect(walk.to.x).toBeLessThan(0);
+    expect(walk.to.y).toBeGreaterThan(2 * RADIUS);
+  });
+
+  it("piles each task's boxes round the next circle by its slot, so no two piles stack", () => {
+    const piles = [0, 1, 2, 3].map((slot) => walkOf({ x: 200, y: 200 }, { x: 600, y: 200 }, slot)!.box);
+    const nextCentre = { x: RADIUS + 400, y: RADIUS };
+    const reach = (box: { x: number; y: number }) =>
+      Math.hypot(box.x + BOX / 2 - nextCentre.x, box.y + BOX / 2 - nextCentre.y);
+    for (const pile of piles) expect(reach(pile)).toBeCloseTo(reach(piles[0]!));
+    for (const [index, pile] of piles.entries()) {
+      for (const other of piles.slice(index + 1))
+        expect(Math.hypot(pile.x - other.x, pile.y - other.y)).toBeGreaterThan(BOX);
+    }
+    // The second and third sit either side of the first.
+    expect(Math.sign(piles[1]!.y - piles[0]!.y)).toBe(-Math.sign(piles[2]!.y - piles[0]!.y));
   });
 
   it('walks nowhere when the next area sits on this one', () => {
-    expect(walkOf({ x: 300, y: 300 }, { x: 300, y: 300 }, pet)).toBeNull();
+    expect(walkOf({ x: 300, y: 300 }, { x: 300, y: 300 })).toBeNull();
+  });
+});
+
+describe('crewEnds', () => {
+  const walk = walkOf({ x: 200, y: 200 }, { x: 600, y: 200 })!;
+  const home = { x: 60, y: walk.to.y };
+
+  it('sends the first pet from home to where the box goes down', () => {
+    expect(crewEnds(home, walk, 0)).toEqual({ from: home, to: walk.to });
+  });
+
+  it('stands the others either side of it, across their way, at both ends', () => {
+    const [first, second, third] = [0, 1, 2].map((index) => crewEnds(home, walk, index));
+    expect(second!.from.x).toBeCloseTo(home.x);
+    expect(third!.to.x).toBeCloseTo(walk.to.x);
+    expect(second!.from.y).toBeLessThan(first!.from.y);
+    expect(third!.from.y).toBeGreaterThan(first!.from.y);
+    expect(second!.to.y - walk.to.y).toBeCloseTo(second!.from.y - home.y);
+  });
+});
+
+describe('pairIn', () => {
+  const cell = { x: 16, y: 42 };
+  const { box, pets } = pairIn(cell);
+  const [left, right] = pets;
+
+  it('puts the object in the middle of the cell, on its floor', () => {
+    expect(box.x + BOX / 2).toBe(cell.x + CELL.width / 2);
+    expect(box.y + BOX).toBe(cell.y + CELL.height);
+  });
+
+  it('stands a pet either side of the object, on the same floor, both facing it', () => {
+    expect(left.at.x + PET / 2).toBeLessThan(box.x);
+    expect(right.at.x + PET / 2).toBeGreaterThan(box.x + BOX);
+    expect(left.at.x + PET).toBeGreaterThan(box.x);
+    expect(right.at.x).toBeLessThan(box.x + BOX);
+    for (const pet of pets) expect(pet.at.y + PET).toBe(box.y + BOX);
+    expect(left.facing).toBe('right');
+    expect(right.facing).toBe('left');
   });
 });

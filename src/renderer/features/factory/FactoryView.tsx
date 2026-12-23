@@ -30,9 +30,10 @@ import { TaskMenu, type Member } from './TaskMenu';
 import { isDefaultLayout, useFactoryLayout } from './useFactoryLayout';
 
 /**
- * The owner's work as pets in each task's colours, moving through the team's flow: a pet per task at the step it has
- * reached, carrying boxes to the next step while an agent works on it. Tasks nobody has picked up, and shipped ones,
- * are packages. Clicking one offers what its row in Intake offers. The areas sit where the owner dragged them.
+ * The owner's work as pets in each task's colours, moving through the team's flow: each task at the step it has
+ * reached, as what its pets work on there (materials, a box, a bug's face; a package when its kind is unknown), with a
+ * pet by it, a pair playing with it, or a crew carrying it on to the next step while an agent works on it. Clicking
+ * any of it offers what its row in Intake offers. The areas sit where the owner dragged them.
  */
 export function FactoryView({ navigate }: ViewProps) {
   const { state, retry } = useIntakeSnapshot();
@@ -252,14 +253,16 @@ function Floor({ scene, pet, layout, onLayout, items, sessions, recheck, jiraSit
               centre={centre}
               dragging={drag?.step === step}
               grip={gripOf(step, centre)}
-              task={(task, cell) => (
+              task={(task, cell, slot) => (
                 <Task
                   key={task.key}
                   task={task}
                   pet={pet}
                   frame={frame}
                   cell={cell}
+                  slot={slot}
                   route={next ? { from: centre, to: next } : null}
+                  floor={size}
                   open={menu === task.key}
                   align={centre.x > size.width / 2 ? 'end' : 'start'}
                   onToggle={() => toggleMenu(task.key)}
@@ -285,8 +288,8 @@ interface AreaProps {
   /** Its name is being dragged. */
   dragging: boolean;
   grip: Grip;
-  /** Draws a task in its cell, whose top-left is from the circle's. */
-  task: (task: FactoryTask, cell: Spot) => ReactNode;
+  /** Draws a task in its cell, whose top-left is from the circle's, and which is the area's `slot`th from the first. */
+  task: (task: FactoryTask, cell: Spot, slot: number) => ReactNode;
 }
 
 /**
@@ -310,7 +313,7 @@ function Area({ step, tasks, centre, dragging, grip, task }: AreaProps) {
         height: 2 * RADIUS + LABEL.gap + LABEL.height,
       }}
     >
-      {shown.map((shownTask, index) => task(shownTask, cells[index]!))}
+      {shown.map((shownTask, index) => task(shownTask, cells[index]!, index))}
       {more && (
         <div
           className="pointer-events-auto absolute flex items-center justify-center"

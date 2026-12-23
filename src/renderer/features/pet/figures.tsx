@@ -1,17 +1,20 @@
-// The pets and the Factory's packages as drawn things. Everything outside src/renderer/features/pet draws them through
-// these two components only, so how they are drawn can change without touching their callers.
+// The pets and the things the Factory's pets work on as drawn things. Everything outside src/renderer/features/pet draws
+// them through these two components only, so how they are drawn can change without touching their callers.
 
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import type { PetId } from '@shared/pets';
+import { HappyFace, RestingFace, SickFace } from './bug-face';
 import { Kitten } from './kitten';
+import { Materials } from './materials';
 import { Package } from './package';
-import type { DrawingProps, Palette, PetPose } from './parts';
+import type { DrawingProps, ObjectDrawingProps, ObjectLook, Palette, PetPose } from './parts';
 import { Puppy } from './puppy';
+import { ShinyBox } from './shiny-box';
 import { Slime } from './slime';
 import { Slirdy } from './slirdy';
 import { Slosslady } from './slosslady';
 
-export { PET_POSES, type Palette, type PetPose } from './parts';
+export { OBJECT_LOOKS, PET_POSES, type ObjectLook, type Palette, type PetPose } from './parts';
 
 const INK = '#111111';
 
@@ -103,11 +106,30 @@ export function PetFigure({ pet, pose, frame, palette = GREYSCALE, facing = 'rig
   );
 }
 
-/** A brown cardboard package, drawn as its own `<svg>`. */
-export function PackageFigure(placed: PlacedProps) {
+const OBJECTS: Readonly<Record<ObjectLook, ComponentType<ObjectDrawingProps>>> = {
+  package: Package,
+  materials: Materials,
+  box: Package,
+  'shiny-box': ShinyBox,
+  sick: SickFace,
+  resting: RestingFace,
+  happy: HappyFace,
+};
+
+interface ObjectFigureProps extends PlacedProps {
+  look: ObjectLook;
+  /** Which of its two frames shows (`useFrame`): a shiny box glints and a face moves; the rest stay still. */
+  frame: 0 | 1;
+  /** Its task's five paints; GREYSCALE by default. A package is cardboard whatever it is given. */
+  palette?: Palette;
+}
+
+/** Something a pet works on, drawn as its own `<svg>`, standing on the same floor as the pets. */
+export function ObjectFigure({ look, frame, palette = GREYSCALE, ...placed }: ObjectFigureProps) {
+  const Drawing = OBJECTS[look];
   return (
     <Figure {...placed}>
-      <Package paint={PACKAGE_PALETTE} />
+      <Drawing frame={frame} paint={look === 'package' ? PACKAGE_PALETTE : palette} />
     </Figure>
   );
 }

@@ -329,36 +329,47 @@ in one of five states: **Not Started** (grey), **In Progress** (yellow), **Block
 ## Factory
 
 The **Factory** tab, between Planning and Workspace Maintenance, shows your work as pets moving through the team's flow:
-five circles, **Awaiting Development → In Development → In QA → In Review → Shipped**, spread round the floor as a loop.
+five circles, **Intake → In Development → In Review → In QA → Shipped**, spread round the floor as a loop.
 
 1. **Work items**: each Jira ticket with the PRs naming its key, each PR naming no ticket, and each Slack message. Alerts
    stay out, and so does anything you parked or snoozed. Each one gets a colour of its own, picked from its key, so it
-   keeps it across restarts; its pet wears that colour.
-2. **Where it stands**: a ticket sits where its status says: Backlog and Selected for Development in Awaiting
-   Development, In Progress in In Development, In QA, In Review, and Done in Shipped. Won't Do and Icebox leave. A PR
-   on its own is In Review, or In Development while it is a draft. A Slack message you added or pinned, or have a
-   session open on, is In Development; any other waits in Awaiting Development.
-3. **What its pet does**:
-   - a brown **package**: nobody has picked it up yet, or it shipped;
-   - **carrying**: a Workspace Claude is working on it, so its pet walks boxes over to the next area and back;
+   keeps it across restarts; its pets wear that colour.
+2. **Where it stands**: a ticket sits where its status says: Backlog and Selected for Development in Intake, In Progress
+   in In Development, In Review, In QA, and Done in Shipped. Won't Do and Icebox leave. A PR on its own is In Review,
+   or In Development while it is a draft. A Slack message you added or pinned, or have a session open on, is In
+   Development; any other waits in Intake.
+3. **What it looks like**, by its Jira issue type and how far it has come:
+   - a story, task or any other ticket that isn't a bug: a pile of **materials** in Intake and In Development, a
+     **box** in In Review, and a **shiny box** in In QA and Shipped;
+   - a bug: a **sick face** with a thermometer in Intake and In Development, a **resting face** under an ice pack in In
+     Review, and a **happy face** in In QA and Shipped;
+   - a PR on its own, a Slack message, or a ticket whose type isn't known: a brown **package** everywhere. A PR under a
+     ticket takes the ticket's type.
+4. **What its pets do**:
+   - none: nobody has picked it up yet, or it shipped;
+   - **carrying**: a Workspace Claude is working on it, so a crew of one to three pets walks loads of it over to the
+     next area and back, each trip along a fresh curving path, holding the load out on the way there and coming back
+     empty-handed. The loads are its next look, so a story's crew carries boxes out of In Development and shiny boxes
+     out of In Review, and they pile up just outside the next area. Its key picks the crew's size, so it stays the same
+     between refreshes, and there is at least one pet for each Claude working on it;
    - **playing**: a session is open on it but its Claude isn't working (waiting on you, done or idle), or it is open in
-     iTerm or Herdr, which only say a session is open;
-   - **waiting on someone else**, idling by its box: someone else holds the ticket, or all that's left is your PR
+     iTerm or Herdr, which only say a session is open. Two pets play with it, one either side, facing it;
+   - **waiting on someone else**, one pet idling by it: someone else holds the ticket, or all that's left is your PR
      waiting on reviewers (no approval, no changes asked for, no comments waiting on you);
-   - **idle** by its box: it's yours, with no session open.
+   - **idle**, one pet idling by it: it's yours, with no session open.
 
-4. **Hover** a pet or a package (or tab to it) to see at once its key, its status in Jira (a PR on its own: its state
-   on GitHub), its title and what its pet is doing. A carrying pet stops while you point at it.
-5. **Click** a pet or a package for the actions its row in Intake offers, in the same order: the primary (Start, QA,
-   Resume, Merge, Review Comments…), then everything under its **+**, then **Show in Intake**, which opens Intake on its row. A ticket
-   with PRs has a section for each, the ticket first. Each action works as it does in Intake: Start and QA ask you to
-   confirm the folder, a merge or Won't Do asks first, a spinner shows while it runs, and what happened shows
-   underneath. Escape or a click outside closes it, dropping anything it was asking.
-6. **Move an area** by dragging its name; its circle and tasks come with it, and it stays where you drop it, across
-   restarts and window sizes. **Reset layout** in the header puts every area back.
+5. **Hover** any of its pets, or it when it has none (or tab to it), to see at once its key, its status in Jira (a PR on
+   its own: its state on GitHub), its title and what its pets are doing. A walking pet stops while you point at it.
+6. **Click** any of its pets, or it when it has none, for the actions its row in Intake offers, in the same order: the
+   primary (Start, QA, Resume, Merge, Review Comments…), then everything under its **+**, then **Show in Intake**, which opens Intake on
+   its row. A ticket with PRs has a section for each, the ticket first. Each action works as it does in Intake: Start
+   and QA ask you to confirm the folder, a merge or Won't Do asks first, a spinner shows while it runs, and what
+   happened shows underneath. Escape or a click outside closes it, dropping anything it was asking.
+7. **Move an area** by dragging its name; its circle and tasks come with it, crews walking to it follow it, and it stays
+   where you drop it, across restarts and window sizes. **Reset layout** in the header puts every area back.
 
-The pets are the one you picked in **Settings → Appearance → Pet**, or the slime with None. With reduced motion on,
-carrying pets stay at their own area.
+The pets are the one you picked in **Settings → Appearance → Pet**, or the slime with None. With reduced motion on, a
+carrying crew stands still at the two ends of its walk.
 
 ## Workspace Maintenance
 

@@ -30,6 +30,18 @@ export interface DrawingProps {
   paint: Palette;
 }
 
+/**
+ * What the Factory's pets work on and carry: a package, for a task of no kind Sagelight can tell; a task's materials,
+ * box and shiny box; a bug's sick, resting and happy faces.
+ */
+export const OBJECT_LOOKS = ['package', 'materials', 'box', 'shiny-box', 'sick', 'resting', 'happy'] as const;
+export type ObjectLook = (typeof OBJECT_LOOKS)[number];
+
+export interface ObjectDrawingProps {
+  frame: 0 | 1;
+  paint: Palette;
+}
+
 /** How a face looks: eyes open; shut in a smile with the mouth open; or shut in sleep. */
 export type Mood = 'calm' | 'happy' | 'asleep';
 
@@ -179,6 +191,13 @@ export function Eye({ x, y, r, paint, mood = 'calm' }: EyeProps) {
       <circle cx={x - r * 0.38} cy={y + r * 0.42} r={r * 0.16} fill={paint.shine} />
     </g>
   );
+}
+
+/** A four-pointed twinkle in shine, outlined in ink so it shows on any floor. */
+export function Sparkle({ x, y, size, paint }: { x: number; y: number; size: number; paint: Palette }) {
+  const s = size;
+  const d = `M ${x} ${y - s} Q ${x} ${y} ${x + s} ${y} Q ${x} ${y} ${x} ${y + s} Q ${x} ${y} ${x - s} ${y} Q ${x} ${y} ${x} ${y - s} Z`;
+  return <path d={d} fill={paint.shine} {...outline(paint, 2)} />;
 }
 
 /** A little Z drifting up from a sleeper's head: outlined, so it shows on a light floor and a dark one. */

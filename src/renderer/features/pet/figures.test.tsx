@@ -1,7 +1,16 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { PET_IDS } from '@shared/pets';
-import { GREYSCALE, PACKAGE_PALETTE, PackageFigure, paletteOfHue, PET_POSES, PetFigure, type Palette } from './figures';
+import {
+  GREYSCALE,
+  OBJECT_LOOKS,
+  ObjectFigure,
+  PACKAGE_PALETTE,
+  paletteOfHue,
+  PET_POSES,
+  PetFigure,
+  type Palette,
+} from './figures';
 
 const TASK = paletteOfHue(200);
 
@@ -80,9 +89,30 @@ describe('paletteOfHue', () => {
   });
 });
 
-describe('PackageFigure', () => {
-  it('is cardboard in five browns and ink, whatever task it holds', () => {
-    const used = paints(renderToStaticMarkup(<PackageFigure size={50} />));
-    expect([...used].sort()).toEqual([...slots(PACKAGE_PALETTE)].sort());
+describe('ObjectFigure', () => {
+  const drawn = OBJECT_LOOKS.map((look) => ({
+    look,
+    frames: [0, 1].map((frame) =>
+      renderToStaticMarkup(<ObjectFigure look={look} frame={frame as 0 | 1} size={30} palette={TASK} />),
+    ),
+  }));
+  const dressed = drawn.filter(({ look }) => look !== 'package');
+
+  it.each(dressed.map(({ look, frames }) => [look, frames] as const))(
+    "draws the %s in all five of its task's paints and nothing else",
+    (_, frames) => {
+      const used = new Set(frames.flatMap((markup) => [...paints(markup)]));
+      expect([...used].sort()).toEqual([...slots(TASK)].sort());
+    },
+  );
+
+  it('keeps a package cardboard, in five browns and ink, whatever task it holds', () => {
+    const [frames] = drawn.filter(({ look }) => look === 'package').map(({ frames }) => frames);
+    for (const markup of frames!) expect([...paints(markup)].sort()).toEqual([...slots(PACKAGE_PALETTE)].sort());
+  });
+
+  it.each(['shiny-box', 'sick', 'resting', 'happy'] as const)('animates the %s: its two frames differ', (look) => {
+    const [first, second] = drawn.find((object) => object.look === look)!.frames;
+    expect(first).not.toEqual(second);
   });
 });

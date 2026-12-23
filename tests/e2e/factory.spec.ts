@@ -1,6 +1,8 @@
-// The Factory tab: the owner's work items as pets and packages in the five areas of the team's flow. Intake is seeded
-// with tickets at several steps and two Slack messages, one the owner added; auto-refresh is off, so it stays as seeded.
-// Herdr is the worker app, through the sandbox's fake, and PLAT has a saved folder, so Start asks to confirm it.
+// The Factory tab: the owner's work items as pets and what they work on, in the five areas of the team's flow. Intake is
+// seeded with tickets at several steps, of known and unknown types, and two Slack messages, one the owner added;
+// auto-refresh is off, so it stays as seeded. The Workspace remembers a Claude working on one ticket and one idle on
+// another, which it reopens at launch through the sandbox's fake `claude`. Herdr is the worker app, through the
+// sandbox's fake, and PLAT has a saved folder, so Start asks to confirm it.
 
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -16,6 +18,8 @@ const THEIRS = 'Retry the webhook on a 502';
 const SHIPPED = 'Cache the price list';
 const ADDED = 'Sam: the deploy checklist you asked about';
 const OTHER = 'Lee: does anyone know why the nightly export failed?';
+const CARRIED = 'Export the invoices as CSV';
+const BUG = 'Stop charging twice on a retried payment';
 
 let scratch: string;
 let userData: string;
@@ -32,6 +36,33 @@ const task = (name: string) => floor().getByRole('button', { name, exact: true }
 const actionsOf = (name: string) => page.getByRole('menu', { name: `Actions for ${name}` });
 const row = (title: string) => page.getByRole('listitem', { name: title });
 const tab = (name: string) => page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name });
+/** A task's pets, or what they work on, by its key. */
+const pets = (key: string) => floor().locator(`[data-task="${key}"][data-pet]`);
+const objects = (key: string) => floor().locator(`[data-task="${key}"][data-object]`);
+/**
+ * How far each of a task's pets travels in `ms`: the widest gap between the spots it is seen at, four times a second. A
+ * pet seen only twice could be caught either side of where it turns round.
+ */
+async function travels(key: string, ms: number): Promise<number[]> {
+  const seen: { x: number; y: number }[][] = [];
+  for (let at = 0; at <= ms; at += 250) {
+    if (at > 0) await page.waitForTimeout(250);
+    seen.push(
+      await pets(key).evaluateAll((walkers) => walkers.map((walker) => walker.getBoundingClientRect().toJSON())),
+    );
+  }
+  return seen[0]!.map((_, pet) =>
+    Math.max(
+      ...seen.flatMap((one) =>
+        seen.map((other) => Math.hypot(one[pet]!.x - other[pet]!.x, one[pet]!.y - other[pet]!.y)),
+      ),
+    ),
+  );
+}
+const centre = (box: { x: number; y: number; width: number; height: number }) => ({
+  x: box.x + box.width / 2,
+  y: box.y + box.height / 2,
+});
 
 async function launch(): Promise<void> {
   app = await electron.launch({
@@ -60,12 +91,29 @@ test.beforeAll(async () => {
   const db = join(userData, 'sagelight.db');
   seedIntake(db, [
     ticket('PLAT-1', BACKLOG, 'Backlog', { assignment: 'unassigned' }),
-    ticket('PLAT-2', MINE, 'In Progress'),
+    ticket('PLAT-2', MINE, 'In Progress', { issueType: 'Story' }),
     ticket('PLAT-3', THEIRS, 'In QA', { assignedTo: 'Dana Reyes' }),
     ticket('PLAT-4', SHIPPED, 'Done'),
+    // PLAT-16's key picks a crew of three.
+    ticket('PLAT-16', CARRIED, 'In Progress', { issueType: 'Story' }),
+    ticket('PLAT-11', BUG, 'In Progress', { issueType: 'Bug' }),
     item('slack', 'C1-1765100000.0001', OTHER, null),
   ]);
   seedAdded(db, [item('slack', 'C2-1765100000.0004', ADDED, null)]);
+  // A Claude left working on PLAT-16 and one left idle on PLAT-11: the Workspace reopens both.
+  mkdirSync(join(userData, 'workspace'));
+  const remembered = (key: string, agent: string) => ({
+    id: `space-${key}`,
+    name: key,
+    folder: platform,
+    sessionId: `session-${key}`,
+    agent,
+    itemId: `jira:${key}`,
+  });
+  writeFileSync(
+    join(userData, 'workspace', 'spaces.json'),
+    JSON.stringify([remembered('PLAT-16', 'working'), remembered('PLAT-11', 'idle')]),
+  );
   writeFileSync(
     join(userData, 'settings.json'),
     JSON.stringify({
@@ -89,17 +137,15 @@ test.afterAll(async () => {
 test('the Factory shows the five areas of the flow, spread round the floor rather than in a row', async () => {
   await expect(page.getByRole('heading', { level: 1, name: 'Factory' })).toBeVisible();
   const tops: number[] = [];
-  for (const name of ['Awaiting Development', 'In Development', 'In QA', 'In Review', 'Shipped']) {
+  for (const name of ['Intake', 'In Development', 'In Review', 'In QA', 'Shipped']) {
     await expect(area(name)).toBeVisible();
     tops.push((await area(name).boundingBox())!.y);
   }
   expect(Math.max(...tops) - Math.min(...tops)).toBeGreaterThan(200);
 });
 
-test('work nobody picked up is a package in Awaiting Development, and shipped work a package in Shipped', async () => {
-  await expect(
-    area('Awaiting Development').getByRole('button', { name: `PLAT-1: ${BACKLOG}, not picked up yet` }),
-  ).toBeVisible();
+test('work nobody picked up is a package in Intake, and shipped work a package in Shipped', async () => {
+  await expect(area('Intake').getByRole('button', { name: `PLAT-1: ${BACKLOG}, not picked up yet` })).toBeVisible();
   await expect(area('Shipped').getByRole('button', { name: `PLAT-4: ${SHIPPED}, shipped` })).toBeVisible();
 });
 
@@ -122,9 +168,89 @@ test("the owner's own ticket is a pet idling in In Development, and one someone 
 test('a Slack message the owner added is a pet in In Development; any other is a package awaiting, while Slack is on', async () => {
   await expect(area('In Development').getByRole('button', { name: `Slack: ${ADDED}, idle` })).toBeVisible();
   // While Slack is off, Intake hides the messages the owner did not add, and so does the Factory.
-  const other = area('Awaiting Development').getByRole('button', { name: `Slack: ${OTHER}, not picked up yet` });
+  const other = area('Intake').getByRole('button', { name: `Slack: ${OTHER}, not picked up yet` });
   if (SLACK_SHOWN) await expect(other).toBeVisible();
   else await expect(other).toHaveCount(0);
+});
+
+test('in In Development a story is a pile of materials, a bug a sick face, and work of no known kind a package', async () => {
+  await expect(objects('PLAT-2')).toHaveAttribute('data-object', 'materials');
+  await expect(objects('PLAT-11')).toHaveAttribute('data-object', 'sick');
+  await expect(objects('slack:C2-1765100000.0004')).toHaveAttribute('data-object', 'package');
+  for (const key of ['PLAT-2', 'PLAT-11']) {
+    expect(await area('In Development').locator(`[data-task="${key}"][data-object]`).count()).toBe(1);
+  }
+});
+
+test('a session open with no agent working puts two pets either side of the task, both facing it', async () => {
+  const pair = pets('PLAT-11');
+  await expect(pair).toHaveCount(2);
+  await expect(pair.first().getByRole('button')).toHaveAccessibleName(`PLAT-11: ${BUG}, a session is open on it`);
+  const sick = centre((await objects('PLAT-11').boundingBox())!);
+  const [left, right] = [centre((await pair.nth(0).boundingBox())!), centre((await pair.nth(1).boundingBox())!)];
+  expect(left.x).toBeLessThan(sick.x);
+  expect(right.x).toBeGreaterThan(sick.x);
+  expect(Math.abs(left.y - right.y)).toBeLessThan(1);
+  // Pets are drawn facing right: the one on the right is mirrored to face left, at the task.
+  const mirrored = 'g[transform="matrix(-1 0 0 1 100 0)"]';
+  await expect(pair.nth(0).locator(mirrored)).toHaveCount(0);
+  await expect(pair.nth(1).locator(mirrored)).toHaveCount(1);
+});
+
+test('an agent working on a task sends a crew of three carrying boxes to In Review, each pet on the move', async () => {
+  const crew = pets('PLAT-16');
+  await expect(crew).toHaveCount(3);
+  await expect(crew.first().getByRole('button')).toHaveAccessibleName(`PLAT-16: ${CARRIED}, an agent is working on it`);
+  // Its materials stay at home; the boxes it makes of them pile up by In Review.
+  await expect(area('In Development').locator('[data-task="PLAT-16"][data-object="materials"]')).toHaveCount(1);
+  await expect(area('In Development').locator('[data-task="PLAT-16"][data-object="box"]')).toHaveCount(1);
+  await page.mouse.move(0, 0);
+  for (const travelled of await travels('PLAT-16', 1500)) expect(travelled).toBeGreaterThan(10);
+});
+
+test('pointing at any pet of a crew stops it and shows its card, and clicking it opens its actions by it', async () => {
+  const pet = pets('PLAT-16').nth(2);
+  const at = centre((await pet.boundingBox())!);
+  await page.mouse.move(at.x, at.y);
+  await expect(page.getByRole('tooltip')).toHaveCount(1);
+  await expect(page.getByRole('tooltip')).toContainText('PLAT-16');
+  await expect(page.getByRole('tooltip')).toContainText(CARRIED);
+  const stopped = await pet.boundingBox();
+  await page.waitForTimeout(400);
+  expect(await pet.boundingBox()).toEqual(stopped);
+
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(actionsOf('PLAT-16')).toBeVisible();
+  await expect(pet.getByRole('menu', { name: 'Actions for PLAT-16' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(actionsOf('PLAT-16')).toHaveCount(0);
+  await page.mouse.move(0, 0);
+});
+
+test('a crew follows the next area when it is dragged: its boxes stay just outside the circle', async () => {
+  await openFactory();
+  const review = area('In Review');
+  /** How far the pile of boxes sits from In Review's centre. */
+  const gap = async () => {
+    const circle = centre((await review.boundingBox())!);
+    const box = centre(
+      (await area('In Development').locator('[data-task="PLAT-16"][data-object="box"]').boundingBox())!,
+    );
+    // The area's box includes its name under the circle.
+    return Math.hypot(box.x - circle.x, box.y - (circle.y - 16));
+  };
+  const before = await gap();
+  const grip = centre((await review.getByTitle('Drag to move this area').boundingBox())!);
+  await page.mouse.move(grip.x, grip.y);
+  await page.mouse.down();
+  await page.mouse.move(grip.x - 120, grip.y + 60, { steps: 6 });
+  await page.mouse.up();
+  expect(await gap()).toBeCloseTo(before, -1);
+  // Each pet still walks.
+  await page.mouse.move(0, 0);
+  for (const travelled of await travels('PLAT-16', 1000)) expect(travelled).toBeGreaterThan(5);
+  await page.getByRole('button', { name: 'Reset layout' }).click();
 });
 
 test('hovering a pet shows at once its key, its status in Jira, its title and what it is doing', async () => {

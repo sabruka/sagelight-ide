@@ -172,3 +172,70 @@ playing when one or more agents are actively working on something, etc."
 - **No MOVE on a finished turn.** "etc." left room for one more mood, such as a short walk when a Claude finishes.
   Skipped: the Workspace tab already glows green when a Claude finishes out of sight, and a two-second walk would add
   transition tracking for a signal that is easy to miss.
+
+## Crews, pairs, objects and the flow's order (fifth round)
+
+The owner asked: "When a ticket is in a certain state, put one to three pets moving back and forth from the current
+state to the next state, following semi-random paths in rough curves from one state to the next. When a pet is WORKing
+on a task in one state, put two pets instead of one, both on opposite sides of the task object and facing the object."
+Then: "Normal tasks/stories/etc should be a pile of small materials while they're in Intake and In Development. Pets
+moving them from In Development to In Review are then moving boxes. The tasks should be boxes from thereon out.
+Similarly, pets moving those tasks from In Review to In QA are moving SHINY boxes at that point. Bugs should be shown by
+a sick face with a thermometer [...] 'sick face with thermometer' -> 'healing/resting face' -> 'happy face'." And: "the
+high-level flow of ALL tickets should follow Intake -> In Dev -> In Review -> In QA -> Shipped".
+
+- **The flow's order.** `FACTORY_STEPS` is awaiting, development, review, qa, shipped, matching `FLOW_STEPS`. The first
+  area is labelled Intake but keeps the id `awaiting`, so a saved `factoryLayout` keeps every area's spot with no
+  migration. The default layout swaps In Review and In QA, so the loop reads in the new order. A layout the owner saved
+  keeps its spots, old default ones included.
+- **The scene decides who is where** (`scene.ts`). `FactoryTask` gains:
+  - `crew`: how many pets. Carrying: 1 to 3 from the key's hash, raised to the number of Workspace agents working on
+    the task, capped at 3. Playing: 2. Idle or waiting: 1. No worker: 0. Agents are now counted (`agentsOn`), not just
+    noticed.
+  - `object`: its look here, and `carried`: its look at the next step while carrying, else null.
+- **Looks by position, not name.** `STAGES = [0, 0, 1, 2, 2]` maps each area's place in the flow to a stage, and `LOOKS`
+  gives each kind three looks: a task is materials, box, shiny box; a bug is sick, resting, happy. So the stages read
+  literally: materials or a sick face in Intake and In Development; a box or a resting face carried out of In
+  Development and sitting in In Review; a shiny box or a happy face carried out of In Review and sitting in In QA and
+  Shipped. The carried load takes the next area's look ("the object becomes a box as it leaves Development"), and so
+  does the pile it leaves at the next area; the object at home keeps this area's look. A Backlog task carried into In
+  Development stays materials.
+- **Kind.** Jira items carry `issueType` (the API reads `issuetype.name`; the Claude scout's schema asks for it,
+  optional, so older answers still parse). `/\b(bug|defect)s?\b/i` is a bug; any other known type is a task. A PR alone,
+  a Slack message, or a ticket with no type is unknown and keeps the brown package everywhere. A PR under a ticket
+  shares its task, so it takes the ticket's type.
+- **Objects** (`pet/materials.tsx`, `pet/shiny-box.tsx`, `pet/bug-face.tsx`, behind `ObjectFigure({ look, frame,
+  palette })` in `figures.tsx`, which replaces `PackageFigure`). Each is drawn in the task's five paints; a package
+  keeps `PACKAGE_PALETTE`. The box is the package drawing in the task's paints. The shiny box adds a glint streak that
+  sweeps from left to right and sparkles that move, on the 400 ms frame flip. The three faces share one head, so they
+  share one file: the sick face has heavy lids, worried brows, a thermometer and a bead of sweat that slides; the resting
+  face has shut eyes, an ice pack that shifts and a plaster; the happy face grins and hops beside a twinkle.
+  `figures.test.tsx` holds every look to its five paints and every moving look to two different frames.
+- **Geometry** (`layout.ts`, pure). `pairIn(cell)` puts the object mid-cell with a pet either side, tucked 14 px in, the
+  left one facing right and the right one facing left. `walkOf(from, next, slot)` puts each task's pile just outside
+  the next circle, turned round it by its slot in its area (0, +1, −1, +2… × 0.34 rad), so piles from one area never
+  stack. `crewEnds` spreads a crew 14 px apart across its way at both ends.
+- **Paths** (`paths.ts`, pure). `curveOf(from, to, seed, bounds)` is a cubic Bézier whose two bends sit 20–40 % and
+  60–80 % along the line and swing off it: both to one side (a bow, 10–32 % of the length) or, a third of the time, to
+  opposite sides (a snake, 22–34 %, since its swings partly cancel). Bends are clamped to the floor less a pet's size,
+  so the curve stays on the floor (a Bézier stays within its control points). The seed is `hashOf(key, pet, trip)`
+  (mulberry32 from there), so tests replay a curve and every trip differs.
+- **Animation** (`shuttle.ts`). One `requestAnimationFrame` loop for every walking pet writes `left`, `top`,
+  `data-facing` and `data-leg` straight onto its element: no React render per frame. Each frame it re-derives the
+  pet's curve from the areas' current centres, so a crew follows an area while it is dragged without jumping. A pet
+  walks out and back along one curve (smoothstep, so it slows to put a load down and turn), then takes the next
+  trip's curve. Its facing follows the curve's heading with a 30 % margin, so a bend never sets it flickering; CSS
+  mirrors its figure and its load. It holds its load out going and comes back empty-handed. Members start spread
+  along the way with a little jitter and walk at their own pace (0.85–1.15 × 70 px/s), so a crew drifts rather than
+  marching in step. A pet stops while hovered, focused or holding its open actions. Reduced motion: the loop stops,
+  even pets stand at home and odd ones at the far end; turning it off starts the loop again. Left and top rather than
+  `offset-path` or a transform, because either would make the pet the containing block for its fixed hover card.
+- **Actions.** Every pet is a button with the task's card and menu; the menu opens by the pet clicked. Only the first
+  is in the tab order and the accessibility tree; the rest repeat it for the pointer.
+- **Hues.** `hashOf` now finishes FNV-1a with MurmurHash3's mix. Plain FNV gave consecutive keys two hues (PLAT-480 to
+  PLAT-491 alternated 165 and 346), and a crew is only told from its neighbour by colour. Every task's colour changes
+  once with this release, then holds as before.
+- **Looked at, then tuned** (a busy floor of 14 tasks in a throwaway spec, a frame strip and an onion skin of twelve
+  frames): piles from one area stacked on one spot, so they now spread round the circle by slot; a pair overlapped
+  its neighbour's cell, so it tucks in closer; shiny-box sparkles disappeared at 30 px, so they grew; and neighbouring
+  keys shared a colour, hence the hash.
