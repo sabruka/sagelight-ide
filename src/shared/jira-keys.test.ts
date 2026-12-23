@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { itemId, type IntakeItem, type IsoDate, type ItemKind } from './domain';
-import { jiraKeysOf, projectsOf, reviewSessionTitle, ticketOfPullRequest } from './jira-keys';
+import { jiraKeysOf, parentTicketOf, projectsOf, reviewSessionTitle, ticketOfPullRequest } from './jira-keys';
 
 const item = (kind: ItemKind, externalId: string, title = '', branch?: string): IntakeItem => ({
   id: itemId(kind, externalId),
@@ -71,5 +71,25 @@ describe('reviewSessionTitle', () => {
     expect(reviewSessionTitle(item('github-pr', 'acme/web#1', 'Fix login'), new Set())).toBe(
       'Review Request: acme/web#1',
     );
+  });
+});
+
+describe('parentTicketOf', () => {
+  const ticket = item('jira', 'GG-1300', 'Grade reverts on a Clever re-import');
+  const other = item('jira', 'GG-1301', 'Lock the grade');
+
+  it('is the one ticket in Intake the PR’s branch or title names', () => {
+    const pr = item('github-pr', 'acme/app#3999', 'Lock the grade', 'bugfix/GG-1300_LockGrade');
+    expect(parentTicketOf(pr, [ticket, other, pr])).toBe(ticket);
+  });
+
+  it('is null for a PR naming no ticket in Intake, or two, and for anything but a PR', () => {
+    const lone = item('github-pr', 'acme/app#1', 'Tidy the footer', 'tidy-footer');
+    const elsewhere = item('github-pr', 'acme/app#2', 'GG-9 elsewhere');
+    const both = item('github-pr', 'acme/app#3', 'GG-1300 and GG-1301');
+    expect(parentTicketOf(lone, [ticket, lone])).toBeNull();
+    expect(parentTicketOf(elsewhere, [ticket, elsewhere])).toBeNull();
+    expect(parentTicketOf(both, [ticket, other, both])).toBeNull();
+    expect(parentTicketOf(ticket, [ticket])).toBeNull();
   });
 });

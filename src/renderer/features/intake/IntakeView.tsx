@@ -36,7 +36,7 @@ import { FocusBar } from './FocusBar';
 import { IntakeHeader } from './IntakeHeader';
 import { useItemActions, type RowPanel } from './item-actions';
 import { IntakeRow, type RowActions } from './IntakeRow';
-import { parentResume, primaryAction, type ParentResume, type PrimaryAction } from './item-launch';
+import { parentSession, primaryAction, type PrimaryAction } from './item-launch';
 import { gatherGroups, nestingOf, relatedSets, setEdge } from './related';
 import { KeyHints } from './KeyHints';
 import { PromptBar } from './PromptBar';
@@ -128,19 +128,12 @@ function Intake({ snapshot, focus, collapsed, slack, rowControls, jiraSite, navi
   const { sessions, recheck } = useOpenSessions();
   const items = snapshot.entries.map((entry) => entry.item);
   const primaryOf = (entry: IntakeEntry): PrimaryAction | null =>
-    isHidden(entry) ? null : primaryAction(entry.item, items, sessions, entry.addedAt, resumeOf(entry));
+    isHidden(entry) ? null : primaryAction(entry.item, items, sessions, entry.addedAt);
 
   const visible = selectVisibleEntries(snapshot, filters).filter((entry) => !slackHidden(entry, slack));
   // Sets count only the rows the filters show; their keys count only for Jira projects Intake knows.
   const sets = relatedSets(visible, projectsOf(items));
   const nesting = nestingOf(visible, projectsOf(items));
-  const visibleById = new Map(visible.map((entry) => [entry.item.id, entry]));
-  /** A PR nested under a ticket that leads with Resume gets that Resume too. */
-  const resumeOf = (entry: IntakeEntry): ParentResume | null => {
-    const nest = nesting.get(entry.item.id);
-    const parent = nest && 'parent' in nest ? visibleById.get(nest.parent) : undefined;
-    return parent ? parentResume(parent.item, primaryOf(parent)) : null;
-  };
   // Green-dot rows lead each group; then a set gathers under its highest member, so one pinned or green member pulls
   // the whole set up.
   const working = (entry: IntakeEntry) => workingOn(entry, sessions);
@@ -394,7 +387,7 @@ function Intake({ snapshot, focus, collapsed, slack, rowControls, jiraSite, navi
                       steppedAway={steppedAway(entry, sessions)}
                       primary={primaryOf(entry)}
                       openPurposes={sessions[id] ?? NO_SESSIONS}
-                      resume={resumeOf(entry)}
+                      parent={parentSession(entry.item, items, sessions)}
                       controls={rowControls}
                       jiraSite={jiraSite}
                       actions={actions}

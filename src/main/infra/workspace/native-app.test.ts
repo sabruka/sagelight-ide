@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ItemId, LaunchToken } from '@shared/domain';
 import { NativeWorkspaceApp, type WorkspaceControl } from './native-app';
 
-function fakeWorkspace(known: string[]) {
+function fakeWorkspace(known: string[], running: string[] = []) {
   const calls: string[] = [];
   const workspace: WorkspaceControl = {
     openClaude: ({ itemId, title, folder, argv }) => {
@@ -10,6 +10,7 @@ function fakeWorkspace(known: string[]) {
       return 'space-1';
     },
     has: (id) => known.includes(id),
+    isRunning: (id) => running.includes(id),
     resume: (id) => calls.push(`resume ${id}`),
     send: (id, prompt) => calls.push(`send ${id} ${prompt}`),
     snapshot: () => ({
@@ -53,6 +54,12 @@ describe('NativeWorkspaceApp', () => {
       { key: 'b', title: 'B', handles: ['space-9'] },
     ]);
     expect([...found]).toEqual([['a', 'space-1']]);
+  });
+
+  it('says whether Claude still runs in a Space it found', () => {
+    const app = new NativeWorkspaceApp(fakeWorkspace(['space-1', 'space-2'], ['space-2']).workspace, () => {});
+    expect(app.isRunning('space-1')).toBe(false);
+    expect(app.isRunning('space-2')).toBe(true);
   });
 
   it('focuses by reopening Claude when it has ended, then showing the Space', async () => {

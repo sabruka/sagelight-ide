@@ -11,7 +11,7 @@ import {
   type OpenSessions,
   type TerminalApp,
 } from '@shared/domain';
-import { jiraKeysOf, projectsOf } from '@shared/jira-keys';
+import { jiraKeysOf, parentTicketOf, projectsOf } from '@shared/jira-keys';
 import { ticketFinished } from '@shared/tickets';
 import { flowNeighbours, ideStatusOf, isStepOnly, NEXT_STATUS, type FlowStep, type MoveTarget } from '@shared/statuses';
 import type { IconName } from '../../ui/Icon';
@@ -73,34 +73,48 @@ export type PrimaryAction =
   /** A Done (or Won't Do) ticket the owner added: Remove from Intake leads, and `under`, what led before, goes under the +. */
   | { kind: 'remove'; under: Extract<PrimaryAction, { kind: 'resume' | 'launch' }> | null }
   /**
-   * The owner's own PR with comments waiting on them: Claude answers them in `session`, a Claude session already open,
-   * else in a new one. `under`, what led before, goes under the +.
+   * The owner's own PR with comments waiting on them: Claude answers them in the session open on `into` (its parent
+   * ticket, or the PR itself), else in a new one. `under`, what led before, goes under the +.
    */
-  | { kind: 'review-comments'; pr: IntakeItem; session: ClaudeSession | null; under: PullRequestLead };
-
-/** A Claude session open on `item`, opened for `purpose`. */
-export interface ClaudeSession {
-  item: IntakeItem;
-  purpose: LaunchPurpose;
-}
+  | { kind: 'review-comments'; pr: IntakeItem; into: IntakeItem | null; under: PullRequestLead };
 
 /** What a PR row leads with when no comments wait on the owner. */
 type PullRequestLead = Extract<PrimaryAction, { kind: 'merge' | 'merge-blocked' | 'mark-ready' }>;
 
 /**
- * A PR row leads with Merge, or Mark Ready for Review on the owner's draft; someone else's draft has none. The owner's
- * own PR with comments waiting on them leads with Review Comments over either, into the Claude session open on the
- * ticket it nests under (`parent`), else the PR's own Review Comments session while that is open.
+ * The ticket a PR nests under while a Claude session is open on it, whatever that session was opened for: the PR's
+ * Claude actions go there as a new message (launch-service.ts `sessionFor`), and its row offers Resume for it.
  */
-function pullRequestAction(pr: IntakeItem, sessions: OpenSessions, parent: ParentResume | null): PrimaryAction | null {
+export function parentSession(
+  item: IntakeItem,
+  items: readonly IntakeItem[],
+  sessions: OpenSessions,
+): IntakeItem | null {
+  const ticket = parentTicketOf(item, items);
+  return ticket && (sessions[ticket.id]?.length ?? 0) > 0 ? ticket : null;
+}
+
+/**
+ * Where a PR's Claude action for `purpose` goes, as main decides it: the item whose open session takes it, its parent
+ * ticket first, then the PR's own session for `purpose`; null for a new session.
+ */
+function claudeInto(
+  pr: IntakeItem,
+  purpose: LaunchPurpose,
+  items: readonly IntakeItem[],
+  sessions: OpenSessions,
+): IntakeItem | null {
+  return parentSession(pr, items, sessions) ?? (sessions[pr.id]?.includes(purpose) ? pr : null);
+}
+
+/**
+ * A PR row leads with Merge, or Mark Ready for Review on the owner's draft; someone else's draft has none. The owner's
+ * own PR with comments waiting on them leads with Review Comments over either.
+ */
+function pullRequestAction(pr: IntakeItem, items: readonly IntakeItem[], sessions: OpenSessions): PrimaryAction | null {
   const lead = pullRequestLead(pr);
   if (lead === null || pr.metadata.role !== 'author' || readUnanswered(pr.metadata).count === 0) return lead;
-  const session = parent
-    ? { item: parent.ticket, purpose: parent.purpose }
-    : sessions[pr.id]?.includes('review-comments')
-      ? ({ item: pr, purpose: 'review-comments' } as const)
-      : null;
-  return { kind: 'review-comments', pr, session, under: lead };
+  return { kind: 'review-comments', pr, into: claudeInto(pr, 'review-comments', items, sessions), under: lead };
 }
 
 /** Mark Ready on the owner's draft, nothing on someone else's, else Merge: enabled while GitHub would merge. */
@@ -112,19 +126,17 @@ function pullRequestLead(pr: IntakeItem): PullRequestLead | null {
 }
 
 /**
- * The one button a row leads with. A PR row: Review Comments, then Merge or Mark Ready; `parent` is the Resume of the
- * ticket it nests under, where Review Comments goes. A ticket: its PR ready to merge first, then Remove from Intake on
- * a finished ticket the owner added (`addedAt`), then a Claude session already open for what the ticket needs now,
- * then opening one.
+ * The one button a row leads with. A PR row: Review Comments, then Merge or Mark Ready. A ticket: its PR ready to
+ * merge first, then Remove from Intake on a finished ticket the owner added (`addedAt`), then a Claude session already
+ * open for what the ticket needs now, then opening one.
  */
 export function primaryAction(
   item: IntakeItem,
   items: readonly IntakeItem[],
   sessions: OpenSessions,
   addedAt: IsoDate | null = null,
-  parent: ParentResume | null = null,
 ): PrimaryAction | null {
-  if (item.kind === 'github-pr') return pullRequestAction(item, sessions, parent);
+  if (item.kind === 'github-pr') return pullRequestAction(item, items, sessions);
   const purpose = launchPurpose(item);
   if (purpose === null) return null;
   const merge = mergeablePullRequest(item, items);
@@ -133,18 +145,6 @@ export function primaryAction(
     ? ({ kind: 'resume', purpose } as const)
     : ({ kind: 'launch', purpose } as const);
   return item.kind === 'jira' && addedAt !== null && ticketFinished(item) ? { kind: 'remove', under: launch } : launch;
-}
-
-/** A PR nested under a ticket whose Claude session is open: the ticket, and what Resume switches to there. */
-export interface ParentResume {
-  ticket: IntakeItem;
-  purpose: LaunchPurpose;
-}
-
-/** The parent ticket's Resume, for a PR nested under it; null unless that ticket's primary is Resume. */
-export function parentResume(parent: IntakeItem | null, parentPrimary: PrimaryAction | null): ParentResume | null {
-  const lead = parentPrimary?.kind === 'remove' ? parentPrimary.under : parentPrimary;
-  return parent && lead?.kind === 'resume' ? { ticket: parent, purpose: lead.purpose } : null;
 }
 
 /** What the + next to the primary offers. */
@@ -170,7 +170,9 @@ export type MoreAction =
   /** Resume, when Remove from Intake leads a finished ticket the owner added. */
   | { type: 'resume'; purpose: LaunchPurpose }
   /** Start or QA in a worker app other than the one Settings names; Review in the one picked. */
-  | { type: 'launch-with'; purpose: LaunchPurpose; app: TerminalApp };
+  | { type: 'launch-with'; purpose: LaunchPurpose; app: TerminalApp }
+  /** Review on a PR nested under a ticket with a Claude session open: sent to that session as a new message. */
+  | { type: 'send'; purpose: LaunchPurpose; ticket: IntakeItem };
 
 /** A PR someone asked the owner to review: the + opens Claude to review it. */
 export const offersReview = (item: IntakeItem): boolean =>
@@ -179,8 +181,9 @@ export const offersReview = (item: IntakeItem): boolean =>
 /**
  * The +'s actions: what Review Comments took the lead from, first: every merge method, Mark Ready for Review, or Merge
  * disabled; Resume Review Comments while that session is open (`open`: the purposes of the item's open sessions); on a
- * PR someone asked the owner to review, Resume when its review session is open, else Review with each worker app; then,
- * on a PR row, the repo's merge methods the primary doesn't use (none while GitHub would refuse), then
+ * PR someone asked the owner to review, Resume when its review session is open, else Review in the session open on the
+ * ticket it nests under (`parent`), else Review with each worker app; then, on a PR row, the repo's merge methods the
+ * primary doesn't use (none while GitHub would refuse), then
  * Copy Review Request Message on every PR, then Close on the owner's own PR; Move Ticket to In Review on a Jira ticket
  * In Progress, Move to In QA on one In Review, or Close Ticket as Done on one In QA (each read with the owner's status
  * translations); else the step forward along the flow (Backlog to Selected for Development to In Development), then
@@ -195,6 +198,7 @@ export function moreActions(
   addedAt: IsoDate | null,
   jiraSite: string | null = null,
   open: readonly LaunchPurpose[] = [],
+  parent: IntakeItem | null = null,
 ): MoreAction[] {
   const actions: MoreAction[] = [];
   const under = primary?.kind === 'remove' ? primary.under : primary;
@@ -203,6 +207,7 @@ export function moreActions(
   if (open.includes('review-comments')) actions.push({ type: 'resume', purpose: 'review-comments' });
   if (offersReview(item)) {
     if (open.includes('review')) actions.push({ type: 'resume', purpose: 'review' });
+    else if (parent) actions.push({ type: 'send', purpose: 'review', ticket: parent });
     else for (const app of TERMINAL_APPS) actions.push({ type: 'launch-with', purpose: 'review', app });
   }
   if (item.kind === 'github-pr') {
@@ -306,8 +311,9 @@ export function primaryHint(action: PrimaryAction, item: IntakeItem): string {
     case 'remove':
       return `it is finished: take ${subject} out of Intake`;
     case 'review-comments':
-      return action.session
-        ? `have the Claude session open on ${action.session.item.externalId} answer the comments waiting on you`
-        : `${PURPOSE_HINT['review-comments']} ${action.pr.externalId}`;
+      if (action.into === null) return `${PURPOSE_HINT['review-comments']} ${action.pr.externalId}`;
+      return action.into === action.pr
+        ? 'have its Claude session answer the comments waiting on you'
+        : `have ${action.into.externalId}'s Claude session answer the comments waiting on you`;
   }
 }

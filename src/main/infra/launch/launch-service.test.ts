@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { IntakeItem, IsoDate, ItemId, LaunchToken, SettingsPatch } from '@shared/domain';
-import type { LaunchAdvice, LaunchAdviceRequest, LaunchAdvisor, LocalRepo } from '../../domain/ports';
+import type { ClipboardContent, LaunchAdvice, LaunchAdviceRequest, LaunchAdvisor, LocalRepo } from '../../domain/ports';
 import { InMemorySettingsStore } from '../settings/in-memory-settings-store';
 import type { LaunchRecord, LaunchRecords } from './launch-records';
 import {
@@ -104,9 +104,9 @@ const REVIEW_COMMENTS_ON_MINE =
   "Please look at any unresolved/unanswered/unresponded comment on https://github.com/acme/web/pull/11, and for each make a judgement. If you're unsure, stop and ask me. Either respond with an affirmation we'll implement the change (and do so + push) (with a thumbs-up emoji if the commenter is a bot), or a rejection as to why we're not going to do it (with a thumbs-down emoji if the commenter is a bot).";
 
 /**
- * A worker app that records what it opens, focuses and, when it `sends` at all, the messages sent to its sessions.
- * `open` returns `handle`; a probe counts as open when its title is in `openTitles` or one of its handles is in
- * `openHandles`.
+ * A worker app that records what it opens, focuses and, when it `sends` at all (as the Workspace does), the messages
+ * sent to its sessions. `open` returns `handle`; a probe counts as open when its title is in `openTitles` or one of its
+ * handles is in `openHandles`. An app that sends also says which sessions Claude still runs in: those in `running`.
  */
 function fakeApp(
   name: string,
@@ -121,6 +121,7 @@ function fakeApp(
     probes: [] as SessionProbe[][],
     focused: [] as string[],
     windows: [] as OpenWindowHandle[],
+    running: new Set<string>(),
     listed: 0,
     closed: [] as string[],
   };
@@ -145,7 +146,10 @@ function fakeApp(
       return state.windows;
     },
     close: async (handle) => void state.closed.push(handle),
-    ...(sends && { send: async (to: string, prompt: string) => void state.sent.push([to, prompt]) }),
+    ...(sends && {
+      send: async (to: string, prompt: string) => void state.sent.push([to, prompt]),
+      isRunning: (handle: string) => state.running.has(handle),
+    }),
   };
   return { app, state };
 }
@@ -175,6 +179,7 @@ function setup(
   const iterm = fakeApp('iterm', opened, 'iterm-session-1');
   const native = fakeApp('native', [], 'space-1', true);
   const records = memoryRecords();
+  const copied: ClipboardContent[] = [];
   const picks: Array<{ title: string; startAt: string | null }> = [];
   let tokens = 0;
   const repos: LocalRepo[] = [
@@ -189,6 +194,7 @@ function setup(
     advisor,
     repos: () => repos,
     apps: { herdr: herdr.app, iterm: iterm.app, native: native.app },
+    clipboard: { write: async (content) => void copied.push(content) },
     pickFolder: async (title, startAt) => {
       picks.push({ title, startAt });
       return api;
@@ -207,6 +213,7 @@ function setup(
     opened,
     picks,
     records,
+    copied,
     herdr: herdr.state,
     iterm: iterm.state,
     native: native.state,
@@ -510,57 +517,181 @@ describe('LaunchService Review Comments', () => {
     const { service } = setup(pickWeb, {}, {}, [asked]);
     await expect(service.plan(asked.id, 'review-comments')).rejects.toThrow("doesn't work on");
   });
+});
 
-  it('sends the prompt into the ticket’s session open in the Workspace, and names it', async () => {
-    const { service, records, native } = setup(pickWeb, { terminalApp: 'native' }, {}, [mine]);
+/** A ticket In Review, whose approved PR GitHub would merge, so its own row leads with Merge PR rather than Resume. */
+const inReview: IntakeItem = {
+  ...ticket,
+  id: 'jira:GG-1300' as ItemId,
+  externalId: 'GG-1300',
+  title: 'Grade chosen when re-importing a synced Clever class is reverted',
+  url: 'https://example.atlassian.net/browse/GG-1300',
+  workspaceKey: 'GG',
+  metadata: { status: 'In Review', issueType: 'Bug' },
+};
+
+/** The owner's approved PR for it, with comments waiting on them. */
+const lockGrade: IntakeItem = {
+  ...mine,
+  id: 'github-pr:acme/app#3999' as ItemId,
+  externalId: 'acme/app#3999',
+  title: 'Lock the grade for synced Clever imports',
+  url: 'https://github.com/acme/app/pull/3999',
+  workspaceKey: 'acme/app',
+  metadata: {
+    role: 'author',
+    branch: 'bugfix/GG-1300_LockGradeForSyncedCleverImport',
+    approvals: 1,
+    mergeState: 'unstable',
+    unanswered: 6,
+  },
+};
+
+/** Someone else's PR for PLAT-482 that the owner is asked to review. */
+const askedForTicket: IntakeItem = {
+  ...asked,
+  id: 'github-pr:acme/web#12' as ItemId,
+  externalId: 'acme/web#12',
+  title: 'Cache the parent dashboard',
+  url: 'https://github.com/acme/web/pull/12',
+  metadata: { role: 'review-requested', branch: 'plat-482-cache' },
+};
+
+describe('LaunchService.run', () => {
+  it('sends Review Comments into the Workspace session open on the ticket the PR nests under, opening nothing', async () => {
+    const { service, records, native, opened } = setup(pickWeb, { terminalApp: 'native' }, {}, [mine]);
     records.add({ itemId: ticket.id, purpose: 'pick-up', app: 'native', handle: 'space-1' });
     native.openHandles.add('space-1');
 
-    expect(await service.sendReviewComments(mine.id, { itemId: ticket.id, purpose: 'pick-up' })).toEqual({
+    expect(await service.run(mine.id, 'review-comments')).toEqual({ kind: 'sent', app: 'native', title: 'PLAT-482' });
+    expect(native.sent).toEqual([['space-1', REVIEW_COMMENTS_ON_MINE]]);
+    expect(opened).toEqual([]);
+    expect(records.list).toHaveLength(1);
+  });
+
+  it('sends into the ticket’s session whatever its own row leads with: a ticket In Review with a PR to merge', async () => {
+    const { service, records, native } = setup(pickWeb, { terminalApp: 'native' }, {}, [inReview, lockGrade]);
+    records.add({ itemId: inReview.id, purpose: 'pick-up', app: 'native', handle: 'space-gg' });
+    native.openHandles.add('space-gg');
+
+    expect(await service.run(lockGrade.id, 'review-comments')).toEqual({
+      kind: 'sent',
       app: 'native',
+      title: 'GG-1300',
+    });
+    expect(native.sent).toEqual([['space-gg', reviewCommentsPrompt(lockGrade.url)]]);
+  });
+
+  it('sends Review on a PR the owner is asked to review into the session on the ticket it names', async () => {
+    const { service, records, native, opened } = setup(pickWeb, { terminalApp: 'native' }, {}, [askedForTicket]);
+    records.add({ itemId: ticket.id, purpose: 'qa', app: 'native', handle: 'space-1' });
+    native.openHandles.add('space-1');
+
+    expect(await service.run(askedForTicket.id, 'review', 'iterm')).toEqual({
+      kind: 'sent',
+      app: 'native',
+      title: 'QA PLAT-482',
+    });
+    expect(native.sent).toEqual([['space-1', reviewPrompt(askedForTicket.url)]]);
+    expect(opened).toEqual([]);
+  });
+
+  it('takes the ticket’s session whose Claude still runs, then the one launched last', async () => {
+    const { service, records, native } = setup(pickWeb, { terminalApp: 'native' }, {}, [mine]);
+    records.add({ itemId: ticket.id, purpose: 'qa', app: 'native', handle: 'space-qa' });
+    records.add({ itemId: ticket.id, purpose: 'pick-up', app: 'native', handle: 'space-start' });
+    native.openHandles.add('space-qa');
+    native.openHandles.add('space-start');
+    native.running.add('space-qa');
+
+    expect(await service.run(mine.id, 'review-comments')).toMatchObject({ title: 'QA PLAT-482' });
+    native.running.add('space-start');
+    expect(await service.run(mine.id, 'review-comments')).toMatchObject({ title: 'PLAT-482' });
+    expect(native.sent.map(([handle]) => handle)).toEqual(['space-qa', 'space-start']);
+  });
+
+  it('switches to the ticket’s session in Herdr or iTerm with the prompt on the clipboard, opening nothing', async () => {
+    const inHerdr = setup(pickWeb, { terminalApp: 'herdr' }, {}, [mine]);
+    inHerdr.herdr.openTitles.add('PLAT-482');
+
+    expect(await inHerdr.service.run(mine.id, 'review-comments')).toEqual({
+      kind: 'copied',
+      app: 'herdr',
       title: 'PLAT-482',
     });
-    expect(native.sent).toEqual([['space-1', REVIEW_COMMENTS_ON_MINE]]);
+    expect(inHerdr.copied).toEqual([{ text: REVIEW_COMMENTS_ON_MINE, html: REVIEW_COMMENTS_ON_MINE }]);
+    expect(inHerdr.herdr.focused).toEqual(['title:PLAT-482']);
+    expect(inHerdr.opened).toEqual([]);
+
+    const inIterm = setup(pickWeb, { terminalApp: 'herdr' }, {}, [askedForTicket]);
+    inIterm.records.add({ itemId: ticket.id, purpose: 'pick-up', app: 'iterm', handle: 'iterm-session-1' });
+    inIterm.iterm.openHandles.add('iterm-session-1');
+
+    expect(await inIterm.service.run(askedForTicket.id, 'review')).toEqual({
+      kind: 'copied',
+      app: 'iterm',
+      title: 'PLAT-482',
+    });
+    expect(inIterm.copied.map(({ text }) => text)).toEqual([reviewPrompt(askedForTicket.url)]);
+    expect(inIterm.iterm.focused).toEqual(['iterm-session-1']);
+    expect(inIterm.opened).toEqual([]);
+  });
+
+  it('plans a new session for a nested PR whose ticket has none open, and for a PR naming no ticket', async () => {
+    const lone = {
+      ...mine,
+      id: 'github-pr:acme/web#13' as ItemId,
+      externalId: 'acme/web#13',
+      metadata: { role: 'author' },
+    };
+    const { service, native, opened } = setup(pickWeb, { terminalApp: 'native' }, {}, [mine, lone]);
+
+    expect(await service.run(mine.id, 'review-comments')).toMatchObject({
+      kind: 'plan',
+      plan: { purpose: 'review-comments', title: 'Review Comments: PLAT-482', folder: web, app: 'native' },
+    });
+    expect(await service.run(lone.id, 'review-comments')).toMatchObject({
+      kind: 'plan',
+      plan: { title: 'Review Comments: acme/web#13' },
+    });
+    expect(native.sent).toEqual([]);
+    expect(opened).toEqual([]);
   });
 
   it('sends it again into the PR’s own Review Comments session, rather than opening a second', async () => {
     const { service, native } = setup(pickWeb, { terminalApp: 'native' }, {}, [mine]);
     native.openTitles.add('Review Comments: PLAT-482');
 
-    expect(await service.sendReviewComments(mine.id, { itemId: mine.id, purpose: 'review-comments' })).toEqual({
+    expect(await service.run(mine.id, 'review-comments')).toEqual({
+      kind: 'sent',
       app: 'native',
       title: 'Review Comments: PLAT-482',
     });
     expect(native.sent).toEqual([['title:Review Comments: PLAT-482', REVIEW_COMMENTS_ON_MINE]]);
   });
 
-  it('answers null for a session in Herdr or iTerm, which take no message, and for one that has closed', async () => {
-    const { service, herdr, native } = setup(pickWeb, { terminalApp: 'herdr' }, {}, [mine]);
-    const session = { itemId: ticket.id, purpose: 'pick-up' } as const;
-    herdr.openTitles.add('PLAT-482');
-    expect(await service.sendReviewComments(mine.id, session)).toBeNull();
-    expect(herdr.focused).toEqual([]);
-
-    herdr.openTitles.clear();
-    expect(await service.sendReviewComments(mine.id, session)).toBeNull();
-    expect(native.sent).toEqual([]);
-  });
-
-  it('refuses a session on a ticket the PR does not name, and someone else’s PR', async () => {
-    const other = { ...ticket, id: 'jira:PLAT-9' as ItemId, externalId: 'PLAT-9' };
-    const { service, native } = setup(pickWeb, { terminalApp: 'native' }, {}, [mine, asked, other]);
-    native.openTitles.add('PLAT-9');
+  it('goes to the ticket’s session over the PR’s own', async () => {
+    const { service, native } = setup(pickWeb, { terminalApp: 'native' }, {}, [mine]);
+    native.openTitles.add('Review Comments: PLAT-482');
     native.openTitles.add('PLAT-482');
 
-    await expect(service.sendReviewComments(mine.id, { itemId: other.id, purpose: 'pick-up' })).rejects.toThrow(
-      "acme/web#11 doesn't name PLAT-9.",
-    );
-    await expect(service.sendReviewComments(mine.id, { itemId: message.id, purpose: 'pick-up' })).rejects.toThrow(
-      "doesn't name",
-    );
-    await expect(service.sendReviewComments(asked.id, { itemId: ticket.id, purpose: 'pick-up' })).rejects.toThrow(
-      'your own PRs only',
-    );
+    expect(await service.run(mine.id, 'review-comments')).toMatchObject({ kind: 'sent', title: 'PLAT-482' });
+  });
+
+  it('plans Start on a ticket, and on a Slack message, as before', async () => {
+    const { service, herdr } = setup(pickWeb, {}, {}, [mine]);
+    herdr.openTitles.add('PLAT-482');
+
+    expect(await service.run(ticket.id, 'qa')).toMatchObject({ kind: 'plan', plan: { title: 'QA PLAT-482' } });
+    expect(await service.run(message.id, 'pick-up')).toMatchObject({ kind: 'plan', plan: { itemId: message.id } });
+    expect(herdr.focused).toEqual([]);
+  });
+
+  it('refuses an action the item does not offer, sending nothing', async () => {
+    const { service, native } = setup(pickWeb, { terminalApp: 'native' }, {}, [askedForTicket]);
+    native.openTitles.add('PLAT-482');
+
+    await expect(service.run(askedForTicket.id, 'review-comments')).rejects.toThrow("doesn't work on");
     expect(native.sent).toEqual([]);
   });
 });
@@ -743,6 +874,16 @@ describe('LaunchService.resume', () => {
       'The Claude session for QA PLAT-482 has closed. Press Start again.',
     );
     expect(herdr.focused).toEqual([]);
+  });
+
+  it('with no purpose, as a nested PR’s Resume asks, focuses whichever session is open on the ticket', async () => {
+    const { service, herdr } = setup(pickWeb);
+    herdr.openTitles.add('QA PLAT-482');
+
+    expect(await service.resume(ticket.id)).toEqual({ app: 'herdr', title: 'QA PLAT-482' });
+    expect(herdr.focused).toEqual(['title:QA PLAT-482']);
+    herdr.openTitles.clear();
+    await expect(service.resume(ticket.id)).rejects.toThrow('The Claude session on PLAT-482 has closed.');
   });
 });
 

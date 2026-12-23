@@ -27,6 +27,17 @@ export function jiraKeysOf(item: IntakeItem, projects: ReadonlySet<string>): str
   return [...new Set(keys)];
 }
 
+/**
+ * The ticket a PR nests under: the one Jira ticket among `items` its title or branch names. Null when it names none of
+ * them, or more than one. A PR's Claude actions go into a session open on it.
+ */
+export function parentTicketOf(pr: IntakeItem, items: readonly IntakeItem[]): IntakeItem | null {
+  if (pr.kind !== 'github-pr') return null;
+  const keys = jiraKeysOf(pr, projectsOf(items));
+  const named = items.filter((item) => item.kind === 'jira' && keys.includes(item.externalId.toUpperCase()));
+  return named.length === 1 ? named[0]! : null;
+}
+
 /** A key written in capitals, `PLAT-482`, not inside a longer word or number. */
 const UPPERCASE_KEY = /(?<![A-Za-z0-9])[A-Z][A-Z0-9_]*-\d+(?![0-9])/;
 

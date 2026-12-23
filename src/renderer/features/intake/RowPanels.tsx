@@ -248,6 +248,13 @@ export const moreActionItem = (action: MoreAction): Omit<MenuItem, 'onSelect'> =
             : 'Opens Claude there this time; Settings keeps your default',
         icon: 'terminal',
       };
+    case 'send':
+      return {
+        id: `send-${action.purpose}`,
+        label: `${LAUNCH_LABEL[action.purpose]} in ${action.ticket.externalId}'s Session`,
+        hint: `Sends it to the Claude session open on ${action.ticket.externalId} as your next message`,
+        icon: 'play',
+      };
     case 'resume':
       return {
         id: 'resume',

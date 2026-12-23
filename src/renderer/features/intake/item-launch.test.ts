@@ -6,7 +6,7 @@ import {
   mergeablePullRequest,
   moreActions,
   offersStart,
-  parentResume,
+  parentSession,
   primaryAction,
   primaryHint,
   primaryPresentation,
@@ -165,7 +165,7 @@ describe('primaryAction on a PR with comments waiting on the owner', () => {
     expect(primaryAction(clean, [], none)).toEqual({
       kind: 'review-comments',
       pr: clean,
-      session: null,
+      into: null,
       under: { kind: 'merge', pr: clean, method: 'squash' },
     });
     expect(primaryAction(waiting({ mergeState: 'dirty' }), [], none)).toMatchObject({
@@ -176,15 +176,18 @@ describe('primaryAction on a PR with comments waiting on the owner', () => {
     expect(primaryAction(draft, [], none)).toMatchObject({ kind: 'review-comments', under: { kind: 'mark-ready' } });
   });
 
-  it('sends it to the session open on the ticket the PR nests under, else the PR’s own Review Comments session', () => {
-    const clean = waiting();
-    const parent = { ticket: inReview, purpose: 'pick-up' } as const;
-    expect(primaryAction(clean, [], none, null, parent)).toMatchObject({
-      session: { item: inReview, purpose: 'pick-up' },
-    });
-    const own: OpenSessions = { [clean.id]: ['review-comments'] };
-    expect(primaryAction(clean, [], own)).toMatchObject({ session: { item: clean, purpose: 'review-comments' } });
-    expect(primaryAction(clean, [], own, null, parent)).toMatchObject({ session: { item: inReview } });
+  it('sends it to a session open on the ticket the PR nests under, whatever the ticket leads with, else the PR’s own', () => {
+    // GG-1300's shape: the ticket is In Review and leads with Merge PR, its Start session still open.
+    const nested = waiting({ branch: 'bugfix/PLAT-482_LockGrade' });
+    const items = [inReview, nested];
+    const started: OpenSessions = { [inReview.id]: ['pick-up'] };
+    expect(primaryAction(inReview, items, started)?.kind).toBe('merge');
+    expect(primaryAction(nested, items, started)).toMatchObject({ kind: 'review-comments', into: inReview });
+
+    const own: OpenSessions = { [nested.id]: ['review-comments'] };
+    expect(primaryAction(nested, items, own)).toMatchObject({ into: nested });
+    expect(primaryAction(nested, items, { ...own, [inReview.id]: ['qa'] })).toMatchObject({ into: inReview });
+    expect(primaryAction(nested, items, none)).toMatchObject({ into: null });
   });
 
   it('keeps Merge on a PR with nothing waiting, and on someone else’s PR', () => {
@@ -193,26 +196,34 @@ describe('primaryAction on a PR with comments waiting on the owner', () => {
   });
 
   it('says where the comments get answered', () => {
-    const clean = waiting();
-    const into = primaryAction(clean, [], none, null, { ticket: inReview, purpose: 'pick-up' })!;
-    expect(primaryHint(into, clean)).toBe(
-      'have the Claude session open on PLAT-482 answer the comments waiting on you',
+    const nested = waiting({ branch: 'plat-482-retry' });
+    const items = [inReview, nested];
+    expect(primaryHint(primaryAction(nested, items, { [inReview.id]: ['pick-up'] })!, nested)).toBe(
+      "have PLAT-482's Claude session answer the comments waiting on you",
     );
-    expect(primaryHint(primaryAction(clean, [], none)!, clean)).toBe('open Claude to answer the comments on web#1');
+    expect(primaryHint(primaryAction(nested, items, { [nested.id]: ['review-comments'] })!, nested)).toBe(
+      'have its Claude session answer the comments waiting on you',
+    );
+    expect(primaryHint(primaryAction(nested, items, none)!, nested)).toBe(
+      'open Claude to answer the comments on web#1',
+    );
   });
 });
 
-describe('parentResume', () => {
-  it("gives a nested PR its ticket's Resume, and nothing when the ticket leads with anything else", () => {
-    expect(parentResume(ticket, { kind: 'resume', purpose: 'qa' })).toEqual({ ticket, purpose: 'qa' });
-    expect(parentResume(ticket, { kind: 'launch', purpose: 'pick-up' })).toBeNull();
-    expect(parentResume(ticket, null)).toBeNull();
-    expect(parentResume(null, { kind: 'resume', purpose: 'qa' })).toBeNull();
-    expect(parentResume(ticket, { kind: 'remove', under: { kind: 'resume', purpose: 'qa' } })).toEqual({
-      ticket,
-      purpose: 'qa',
-    });
-    expect(parentResume(ticket, { kind: 'remove', under: { kind: 'launch', purpose: 'qa' } })).toBeNull();
+describe('parentSession', () => {
+  const nested = pr('web#1', { branch: 'plat-482-retry' });
+
+  it('is the ticket a PR nests under while any Claude session is open on it', () => {
+    expect(parentSession(nested, [inReview, nested], { [inReview.id]: ['pick-up'] })).toBe(inReview);
+    expect(parentSession(nested, [inReview, nested], { [inReview.id]: ['qa'] })).toBe(inReview);
+  });
+
+  it('is null with no session open on the ticket, for a PR naming no ticket, and for a ticket', () => {
+    expect(parentSession(nested, [inReview, nested], {})).toBeNull();
+    expect(parentSession(nested, [inReview, nested], { [nested.id]: ['review-comments'] })).toBeNull();
+    const lone = pr('web#2');
+    expect(parentSession(lone, [inReview, lone], { [inReview.id]: ['pick-up'] })).toBeNull();
+    expect(parentSession(inReview, [inReview], { [inReview.id]: ['pick-up'] })).toBeNull();
   });
 });
 
@@ -233,6 +244,14 @@ describe('moreActions', () => {
       { type: 'launch-with', purpose: 'review', app: 'iterm' },
       { type: 'launch-with', purpose: 'review', app: 'herdr' },
       { type: 'launch-with', purpose: 'review', app: 'native' },
+      { type: 'copy-review-request' },
+    ]);
+  });
+
+  it('offers Review in the session open on the ticket a reviewed PR nests under, in place of Review with each app', () => {
+    const asked = pr('web#1', { role: 'review-requested', mergeState: 'blocked', branch: 'plat-482-cache' });
+    expect(moreActions(asked, primaryAction(asked, [], {}), null, null, [], inReview)).toEqual([
+      { type: 'send', purpose: 'review', ticket: inReview },
       { type: 'copy-review-request' },
     ]);
   });
@@ -406,7 +425,7 @@ describe('primaryPresentation', () => {
     [{ kind: 'launch', purpose: 'qa' }, ticket, 'QA'],
     [{ kind: 'launch', purpose: 'pick-up' }, ticket, 'Start'],
     [
-      { kind: 'review-comments', pr: ready, session: null, under: { kind: 'merge', pr: ready, method: 'squash' } },
+      { kind: 'review-comments', pr: ready, into: null, under: { kind: 'merge', pr: ready, method: 'squash' } },
       ready,
       'Review Comments',
     ],

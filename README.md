@@ -50,7 +50,7 @@ The first launch opens **Set up Sagelight**. Each step checks or asks for one th
    Code there on the ticket; **Select Path** picks another folder and remembers it for that project.
 4. On a PR someone asked you to review, open its **+** and pick **Review with Workspace** (or Herdr, or iTerm). Claude
    opens on the PR in a session named **Review Request: PLAT-482** and lists what it would change. It posts nothing to
-   GitHub.
+   GitHub. A PR nested under a ticket with a Claude session open asks that session instead.
 5. Come back to an open session with **Resume** (or **Resume Review** under a PR's **+**).
 6. Merge an approved PR with **Merge**, or move a ticket along with the **+** (**Move to In QA**, **Assign To…**).
    When comments wait on your own PR, it leads with **Review Comments** instead, which has Claude answer them.
@@ -197,8 +197,9 @@ comes back to the front. In Herdr, a session is a Space with the name Sagelight 
 running Claude Code. In iTerm, it is the tab Sagelight opened, while it still runs `claude`. In the Workspace, it is the
 Space Start opened, even after its Claude ends: Resume there reopens the conversation.
 
-A PR nested under a ticket whose primary is **Resume** shows that **Resume** too, with no **+**, left of its own primary
-button: it switches to the ticket's session.
+A PR nested under a ticket with a Claude session open shows **Resume PLAT-482**, with no **+**, left of its own primary
+button, whatever the ticket's own row leads with (Merge PR on a ticket In Review, say): it switches to the ticket's
+session, the one whose Claude still runs first, then the latest.
 
 **Row buttons.** **Settings → Intake row buttons** shows or hides each row's **Move up / down** (Bump), **Pause** (Park),
 **Pin** and **Schedule** (Snooze) buttons. A hidden button's shortcut (u, d, p, Shift+P, s) still works.
@@ -226,11 +227,28 @@ On macOS, the first iTerm launch asks you to let Sagelight control iTerm.
 
 ### PR rows
 
+**A PR's Claude actions go to its ticket's session.** When a PR's title or branch names one ticket in Intake (the ticket
+it nests under) and a Claude session is open on that ticket, Review and Review Comments go into that session as your next
+message instead of opening another: whatever the session was opened for (Start or QA), whatever the ticket's row leads
+with, the session whose Claude still runs first, then the latest. The **+** and the hover say so (**Review in
+PLAT-482's Session**). How the message gets there depends on the app the session is in:
+
+- **Workspace**: Sagelight types it into Claude's prompt once Claude's turn is over, and switches to the Space. While
+  Claude works, the row says so and sends nothing. Anything left typed in Claude's prompt goes out with it. A Space
+  whose Claude ended reopens the conversation with it.
+- **iTerm** and **Herdr**: Sagelight switches to the session and puts the message on your clipboard; the row says
+  **Paste the message into Claude in iTerm** (or Herdr). Neither app tells Sagelight when Claude is ready for a message
+  (Sagelight's hooks run only in the Workspace's sessions), and an Enter typed into a busy Claude could answer its
+  permission prompt; `herdr-app` can't type into a terminal at all.
+
+With no session open on the ticket, or on a PR naming no ticket (or two), each action opens its own session as before.
+
 A PR someone asked you to review offers **Review with iTerm**, **Review with Herdr** and **Review with Workspace** first
 in its **+**. Sagelight picks the PR's repo as Start does, then opens Claude on the PR in a session named for the ticket
 the PR names, **Review Request: PLAT-482** (or for the PR, **Review Request: acme/web#9**, when it names none). Claude
 reads the description, the ticket and the diff, and lists what it would change, most serious first; it posts nothing to
-GitHub until you say so. While the session is open, **Resume Review** takes the place of the three.
+GitHub until you say so. While the session is open, **Resume Review** takes the place of the three; while one is open
+on the ticket it nests under, **Review in PLAT-482's Session** does.
 
 A PR leads with **Merge**, with the repo's first allowed method; the **+** offers the other methods, **Copy Review
 Request Message** on every PR, and, on your own PR, **Close without merging**. Copy Review Request Message puts the PR
@@ -256,16 +274,12 @@ the top of its **+**: every merge method, Merge disabled with its reason, or Mar
 asks Claude to look at each unresolved, unanswered comment on the PR and judge it: agree, make the change and push, or
 say why not, with a thumbs-up or thumbs-down for a bot; and to stop and ask you when unsure. Where it runs:
 
-- Nested under a ticket whose Claude session is open in the **Workspace**, it goes into that session as your next
-  message, and the Workspace switches to it. Sagelight types it only once Claude's turn is over; while Claude works, the
-  row says so and sends nothing. Anything left typed in Claude's prompt goes out with it. A Space whose Claude ended
-  reopens the conversation with it.
-- Under a ticket whose session is in **Herdr** or **iTerm**, it opens a new session instead: neither app tells
-  Sagelight when Claude is ready for a message, and typing into a busy Claude could answer its permission prompt.
-- With no session open, it opens a new one the way Start does: Sagelight picks the PR's repo, asks **Open Claude in
-  ~/git/web?**, and names the session for the ticket the PR names, **Review Comments: PLAT-482** (or for the PR,
-  **Review Comments: acme/web#9**). Pressed again while that session is open, it goes into it in the Workspace, and
-  opens another in Herdr or iTerm; **Resume Review Comments** in the **+** switches to it.
+- Nested under a ticket with a Claude session open, it goes into that session (see **A PR's Claude actions go to its
+  ticket's session** above); hovering it names the ticket.
+- With none open there, it opens a new session the way Start does: Sagelight picks the PR's repo, asks **Open Claude
+  in ~/git/web?**, and names the session for the ticket the PR names, **Review Comments: PLAT-482** (or for the PR,
+  **Review Comments: acme/web#9**). Pressed again while that session is open, it goes into it the same way, typed in
+  the Workspace or copied for iTerm and Herdr; **Resume Review Comments** in the **+** switches to it.
 
 Close without merging asks first: **Close PR** closes it, **Close PR with Comment** opens a box for a comment that GitHub
 posts on the PR as it closes (`gh pr close --comment`; ⌘↵ sends it), and **Cancel** closes nothing.

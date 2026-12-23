@@ -34,10 +34,16 @@ export interface TerminalAppLauncher {
   focus(handle: string): Promise<void>;
   /**
    * Sends `prompt` (one line) to the session's Claude as the owner's next message, and brings the app to the front on
-   * it. Only an app that knows when Claude is ready for one has it: the Workspace. iTerm and Herdr can't tell whether
-   * Claude is mid-turn, where the Enter could answer a permission prompt, so Review Comments opens a new session there.
+   * it. Only an app that knows when Claude is ready for one has it: the Workspace, whose sessions alone carry
+   * Sagelight's hooks. In iTerm or Herdr, Claude could be mid-turn, where the Enter would answer a permission prompt
+   * (and `herdr-app` can't type into a terminal at all), so the owner pastes the message there instead.
    */
   send?(handle: string, prompt: string): Promise<void>;
+  /**
+   * Whether Claude still runs in a session `findSessions` found. Absent where it finds only sessions Claude runs in
+   * (iTerm, Herdr); the Workspace also finds a Space whose Claude ended.
+   */
+  isRunning?(handle: string): boolean;
   /**
    * Every tab or Space open in the app, Claude still running in it or not, with the handle `close` takes and its name
    * (null when the app can't tell it). Empty when the app isn't running.

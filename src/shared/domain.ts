@@ -222,6 +222,16 @@ export interface ResumeResult {
   title: string;
 }
 
+/**
+ * What a Claude action (Start, QA, Review, Review Comments) did: sent its prompt into an open session as a new message,
+ * switched to an open session whose app takes no message with the prompt on the clipboard, or found the folder for a
+ * new session, which opens once the owner confirms it.
+ */
+export type ClaudeRun =
+  | { kind: 'sent'; app: TerminalApp; title: string }
+  | { kind: 'copied'; app: TerminalApp; title: string }
+  | { kind: 'plan'; plan: LaunchPlan };
+
 // ---------- Settings ----------
 
 export const THEME_IDS = ['default', 'fantasy', 'future', 'orchid'] as const;

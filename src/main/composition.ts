@@ -5,7 +5,7 @@
 
 import Store from 'electron-store';
 import { safeStorage, app, clipboard, ClipboardItem } from 'electron';
-import type { AgentCatalog, ItemLookup, SettingsStore, ClaudeRunner } from './domain/ports';
+import type { AgentCatalog, Clipboard, ItemLookup, SettingsStore, ClaudeRunner } from './domain/ports';
 import { ApiTicketActions } from './infra/jira/api-ticket-actions';
 import { JiraApi } from './infra/jira/jira-api';
 import { JiraApiReader } from './infra/jira/jira-api-reader';
@@ -304,12 +304,14 @@ export function compose(): Composition {
   });
 
   // ======================================================================== pullRequests
+  // A review request, or a message for a Claude session the owner pastes it into. e2e runs copy to a file instead.
+  const copies: Clipboard = process.env.SAGELIGHT_FAKE_CLIPBOARD
+    ? new FileClipboard(process.env.SAGELIGHT_FAKE_CLIPBOARD)
+    : { write: ({ text, html }) => clipboard.write([new ClipboardItem({ 'text/plain': text, 'text/html': html })]) };
   registerPullRequestsIpc({
     items: itemLookup,
     actions: new GhPullRequestActions(),
-    clipboard: process.env.SAGELIGHT_FAKE_CLIPBOARD
-      ? new FileClipboard(process.env.SAGELIGHT_FAKE_CLIPBOARD)
-      : { write: ({ text, html }) => clipboard.write([new ClipboardItem({ 'text/plain': text, 'text/html': html })]) },
+    clipboard: copies,
     channel: () => settings.get().reviewChannel,
     changed: () => {
       intake
@@ -412,6 +414,7 @@ export function compose(): Composition {
       herdr: new HerdrApp(runners),
       native: new NativeWorkspaceApp(workspace, (spaceId) => broadcast(IPC.workspace.reveal, spaceId)),
     },
+    clipboard: copies,
     pickFolder: (title, startAt) => desktop.pickFolder(title, undefined, startAt ?? undefined),
     exists: existsSync,
     // Resolved once; Finder-launched apps already have the tool folders on PATH (index.ts).

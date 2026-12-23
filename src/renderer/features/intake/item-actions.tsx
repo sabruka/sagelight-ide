@@ -1,11 +1,13 @@
 // What the owner can do to an item in Intake, wherever it shows: its row in Intake, or its pet or package in the
-// Factory. One action runs at a time. Start and QA find the folder first and ask to confirm it; some actions ask first
-// in a panel. A finished action can leave a line on the item, and a failed one says what went wrong.
+// Factory. One action runs at a time. A Claude action goes into the session it belongs in, or finds the folder for a
+// new one and asks to confirm it; some actions ask first in a panel. A finished action can leave a line on the item,
+// and a failed one says what went wrong.
 
 import { IDE_STATUS_LABEL, STEP_LABEL, type FlowStep, type MoveTarget } from '@shared/statuses';
 import { useState } from 'react';
 import type {
   BumpDirection,
+  ClaudeRun,
   IntakeEntry,
   IntakeItem,
   ItemId,
@@ -20,13 +22,7 @@ import { sagelight } from '../../api';
 import { Icon } from '../../ui/Icon';
 import { InlineError } from '../../ui/InlineError';
 import { errorMessage } from '../../ui/remote';
-import {
-  TERMINAL_APP_LABEL,
-  type ClaudeSession,
-  type MoreAction,
-  type ParentResume,
-  type PrimaryAction,
-} from './item-launch';
+import { LAUNCH_LABEL, TERMINAL_APP_LABEL, type MoreAction, type PrimaryAction } from './item-launch';
 import type { PullRequestAction } from './merge';
 import {
   AssignPicker,
@@ -72,7 +68,7 @@ export interface ItemActions {
   /** Runs a + action, or opens the panel it asks in first. True when it runs at once. */
   more: (entry: IntakeEntry, action: MoreAction) => boolean;
   /** A nested PR's Resume: switches to the Claude session open on its parent ticket. */
-  resumeParent: (entry: IntakeEntry, resume: ParentResume) => void;
+  resumeParent: (entry: IntakeEntry, ticket: IntakeItem) => void;
   /** The owner's answer to "Open Claude in …?". */
   confirmLaunch: (entry: IntakeEntry, plan: LaunchPlan, choice: LaunchChoice) => void;
   /** Merges or closes the item's PR, or the ticket's linked `pr`, once the owner has confirmed. */
@@ -97,6 +93,11 @@ const NO_FOLDER = 'No folder picked, so nothing started.';
 const opened = ({ app, title, folder }: LaunchResult): string =>
   `Opened ${title} in ${TERMINAL_APP_LABEL[app]}, in ${folder}.`;
 const resumed = ({ app, title }: ResumeResult): string => `Switched to ${title} in ${TERMINAL_APP_LABEL[app]}.`;
+/** What a Claude action that went into an open session did. */
+const handedOver = (run: Exclude<ClaudeRun, { kind: 'plan' }>, purpose: LaunchPurpose): string =>
+  run.kind === 'sent'
+    ? `Sent ${LAUNCH_LABEL[purpose]} to ${run.title} in ${TERMINAL_APP_LABEL[run.app]}.`
+    : `Switched to ${run.title} and copied the message. Paste the message into Claude in ${TERMINAL_APP_LABEL[run.app]}.`;
 /** Where to paste a copied review request: the review channel, when one is set. */
 const pasteIn = (channel: string): string => (channel === '' ? 'Paste it in Slack.' : `Paste it in #${channel}.`);
 
@@ -156,15 +157,20 @@ export function useItemActions({ recheck, select, neighbourOf }: ItemActionsOpti
     }
   }
 
-  /** Start and QA: find the folder, then ask the owner to confirm it. */
-  async function planLaunch(entry: IntakeEntry, purpose: LaunchPurpose, app?: TerminalApp) {
+  /**
+   * Every Claude action (Start, QA, Review, Review Comments): main sends it into the session it belongs in, or finds
+   * the folder for a new one, in `app` when given, which the owner confirms. `into`: the item whose open session the
+   * row expects it to go to, so the row says it is finding the repo only when it is.
+   */
+  async function claude(entry: IntakeEntry, purpose: LaunchPurpose, app?: TerminalApp, into: IntakeItem | null = null) {
     if (busyId) return;
     const itemId = entry.item.id;
     const found: { plan?: LaunchPlan } = {};
-    setPlanningId(itemId);
+    if (into === null) setPlanningId(itemId);
     await run(entry, async () => {
-      found.plan = await sagelight.launches.plan({ itemId, purpose, ...(app ? { app } : {}) });
-      return null;
+      const done = await sagelight.launches.run({ itemId, purpose, ...(app ? { app } : {}) });
+      if (done.kind === 'plan') found.plan = done.plan;
+      return done.kind === 'plan' ? null : handedOver(done, purpose);
     });
     setPlanningId(null);
     if (found.plan) {
@@ -181,29 +187,13 @@ export function useItemActions({ recheck, select, neighbourOf }: ItemActionsOpti
   };
 
   /**
-   * Review Comments: sends the prompt into the Claude session already open for it, when its worker app takes one; else,
-   * as when none is open, finds the folder for a new session that starts with it.
+   * Switches to the Claude session open on `itemId`: the one for `purpose`, else whichever is open. Then asks the worker
+   * app again.
    */
-  async function reviewComments(entry: IntakeEntry, session: ClaudeSession | null) {
-    if (busyId) return;
-    if (session) {
-      const sent: { result?: ResumeResult | null } = {};
-      await run(entry, async () => {
-        const to = { itemId: session.item.id, purpose: session.purpose };
-        sent.result = await sagelight.launches.sendReviewComments({ itemId: entry.item.id, session: to });
-        return sent.result && `Sent Review Comments to ${sent.result.title} in ${TERMINAL_APP_LABEL[sent.result.app]}.`;
-      });
-      // Sent, or failed and said why: only a session that takes no message moves on to a new one.
-      if (sent.result !== null) return;
-    }
-    await planLaunch(entry, 'review-comments');
-  }
-
-  /** Switches to the Claude session open on `itemId`, then asks the worker app again. */
-  const resume = (entry: IntakeEntry, itemId: ItemId, purpose: LaunchPurpose) =>
+  const resume = (entry: IntakeEntry, itemId: ItemId, purpose?: LaunchPurpose) =>
     void run(entry, async () => {
       try {
-        return resumed(await sagelight.launches.resume({ itemId, purpose }));
+        return resumed(await sagelight.launches.resume({ itemId, ...(purpose ? { purpose } : {}) }));
       } finally {
         recheck();
       }
@@ -234,7 +224,7 @@ export function useItemActions({ recheck, select, neighbourOf }: ItemActionsOpti
     closePanel: () => setOpen(null),
     primary: (entry, action) => {
       const itemId = entry.item.id;
-      if (action.kind === 'launch') void planLaunch(entry, action.purpose);
+      if (action.kind === 'launch') void claude(entry, action.purpose);
       else if (action.kind === 'merge') {
         actions.openPanel(itemId, {
           kind: 'pr-confirm',
@@ -249,7 +239,7 @@ export function useItemActions({ recheck, select, neighbourOf }: ItemActionsOpti
       } else if (action.kind === 'remove') {
         removeAdded(entry);
       } else if (action.kind === 'review-comments') {
-        void reviewComments(entry, action.session);
+        void claude(entry, 'review-comments', undefined, action.into);
       } else {
         resume(entry, itemId, action.purpose);
       }
@@ -272,10 +262,11 @@ export function useItemActions({ recheck, select, neighbourOf }: ItemActionsOpti
         });
       } else if (action.type === 'move-ticket') actions.moveTicket(entry, action.to);
       else if (action.type === 'step-ticket') stepTicket(entry, action.to);
-      else if (action.type === 'launch-with') void planLaunch(entry, action.purpose, action.app);
+      else if (action.type === 'launch-with') void claude(entry, action.purpose, action.app);
+      else if (action.type === 'send') void claude(entry, action.purpose, undefined, action.ticket);
       return true;
     },
-    resumeParent: (entry, { ticket, purpose }) => resume(entry, ticket.id, purpose),
+    resumeParent: (entry, ticket) => resume(entry, ticket.id),
     confirmLaunch: (entry, plan, choice) => {
       if (choice === 'no') {
         setOpen(null);

@@ -1,12 +1,13 @@
 // Review Comments, end to end in background mode with a throwaway profile. The sandbox fake `gh` serves the owner's
 // PRs and, for the comments query, the comments waiting on them; nothing reaches GitHub. Jira tickets are seeded, Claude
-// is off (so the repo pick falls back to the saved folder), and this spec's own fake `claude` runs in the Workspace,
-// fires the hooks Sagelight hands it, and logs its argv and every line it reads.
+// is off (so the repo pick falls back to the saved folder), and a fake `claude` (fake-claude.ts) runs in the Workspace,
+// fires the hooks Sagelight hands it, and logs its argv and every line it reads. Copies land in a file.
 
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
+import { fakeClaude, loggedBy } from './fake-claude';
 import { item, seedIntake } from './seed';
 
 const root = join(import.meta.dirname, '..', '..');
@@ -19,31 +20,6 @@ const IN_HERDR = 'Add the order total to the receipt';
 /** The owner's words, with the PR's link in place of <PR LINK>. */
 const message = (number: number) =>
   `Please look at any unresolved/unanswered/unresponded comment on https://github.com/acme/web/pull/${number}, and for each make a judgement. If you're unsure, stop and ask me. Either respond with an affirmation we'll implement the change (and do so + push) (with a thumbs-up emoji if the commenter is a bot), or a rejection as to why we're not going to do it (with a thumbs-down emoji if the commenter is a bot).`;
-
-/** Logs its argv, fires SessionStart, then logs and answers each line it reads between UserPromptSubmit and Stop. */
-const fakeClaude = (log: string) => `#!/usr/bin/env node
-const { appendFileSync } = require('node:fs');
-const { execSync } = require('node:child_process');
-const readline = require('node:readline');
-const args = process.argv.slice(2);
-const at = args.indexOf('--settings');
-const settings = at >= 0 ? JSON.parse(args[at + 1]) : { hooks: {} };
-const log = (entry) => appendFileSync(${JSON.stringify(log)}, JSON.stringify(entry) + '\\n');
-const fire = (event) => {
-  for (const group of settings.hooks[event] ?? [])
-    for (const hook of group.hooks)
-      execSync(hook.command, { input: JSON.stringify({ hook_event_name: event }), shell: '/bin/sh' });
-};
-log({ argv: args.filter((_, i) => i !== at && i !== at + 1) });
-console.log('fake-claude started');
-fire('SessionStart');
-readline.createInterface({ input: process.stdin }).on('line', (line) => {
-  fire('UserPromptSubmit');
-  log({ line });
-  console.log('you said ' + line);
-  fire('Stop');
-});
-`;
 
 /** One of the owner's open PRs in acme/web, approved and clean. */
 const prNode = (number: number, title: string, branch: string) => ({
@@ -92,6 +68,7 @@ let scratch: string;
 let userData: string;
 let claudeLog: string;
 let herdrLs: string;
+let clipboardFile: string;
 let app: ElectronApplication;
 let page: Page;
 
@@ -104,17 +81,10 @@ const spaces = () => page.getByRole('list', { name: 'Spaces' }).getByRole('listi
 const space = (name: string) => spaces().filter({ hasText: name });
 const terminal = (name: string) => page.getByRole('region', { name: `Terminal ${name}` });
 
-/** What each fake Claude logged: its argv as it started, and each line it read. */
-const logged = (): Array<{ argv?: string[]; line?: string }> =>
-  existsSync(claudeLog)
-    ? readFileSync(claudeLog, 'utf8')
-        .split('\n')
-        .filter(Boolean)
-        .map((line) => JSON.parse(line) as { argv?: string[]; line?: string })
-    : [];
+const logged = () => loggedBy(claudeLog);
 
-/** The Space the last `herdr-app do space.new` asked for. */
-const lastHerdrSpace = () => {
+/** Each `herdr-app do` call, recorded in background mode: the command and its JSON argument. */
+const herdrCalls = () => {
   const file = join(userData, 'desktop-calls.jsonl');
   const calls = existsSync(file)
     ? readFileSync(file, 'utf8')
@@ -122,8 +92,9 @@ const lastHerdrSpace = () => {
         .split('\n')
         .map((line) => JSON.parse(line) as { type: string; file?: string; args?: string[] })
     : [];
-  const call = calls.findLast((candidate) => candidate.file === 'herdr-app' && candidate.args?.[1] === 'space.new');
-  return JSON.parse(call?.args?.[2] ?? 'null') as { name: string; argv: string[] } | null;
+  return calls
+    .filter((call) => call.file === 'herdr-app' && call.args?.[0] === 'do')
+    .map((call) => [call.args?.[1], JSON.parse(call.args?.[2] ?? 'null') as unknown]);
 };
 
 test.describe.configure({ mode: 'serial' });
@@ -137,6 +108,7 @@ test.beforeAll(async () => {
   for (const dir of [userData, platform, web, bin]) mkdirSync(dir);
   claudeLog = join(scratch, 'claude.jsonl');
   herdrLs = join(scratch, 'herdr-ls.json');
+  clipboardFile = join(scratch, 'clipboard.json');
   writeFileSync(join(bin, 'claude'), fakeClaude(claudeLog), { mode: 0o755 });
   seedIntake(join(userData, 'sagelight.db'), [
     item('jira', 'PLAT-482', TICKET, 'PLAT'),
@@ -192,6 +164,7 @@ test.beforeAll(async () => {
       SAGELIGHT_FAKE_GH_FIXTURE: search,
       SAGELIGHT_FAKE_GH_COMMENTS: answers,
       SAGELIGHT_FAKE_HERDR_LS: herdrLs,
+      SAGELIGHT_FAKE_CLIPBOARD: clipboardFile,
     },
   });
   page = await app.firstWindow();
@@ -258,7 +231,7 @@ test('with the parent ticket’s Claude session open, Review Comments sends the 
   await expect(spaces()).toHaveCount(opened);
 });
 
-test('with the parent ticket’s session in Herdr, which takes no message, Review Comments opens a new Space there', async () => {
+test('with the parent ticket’s session in Herdr, Review Comments switches to it with the message on the clipboard', async () => {
   await page.evaluate(() => window.sagelight.settings.update({ terminalApp: 'herdr' }));
   writeFileSync(
     herdrLs,
@@ -271,11 +244,15 @@ test('with the parent ticket’s session in Herdr, which takes no message, Revie
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await select(IN_HERDR);
   await expect(row(IN_HERDR).getByRole('button', { name: 'Resume PLAT-500' })).toBeVisible();
+  await expect(primaryOf(IN_HERDR)).toHaveAttribute('title', /have PLAT-500's Claude session answer the comments/);
   await primaryOf(IN_HERDR).click();
-  await row(IN_HERDR).getByRole('group', { name: 'Confirm the folder' }).getByRole('button', { name: 'Yes' }).click();
 
-  await expect(row(IN_HERDR).getByRole('status')).toContainText('Opened Review Comments: PLAT-500 in Herdr');
-  const opened = lastHerdrSpace();
-  expect(opened?.name).toBe('Review Comments: PLAT-500');
-  expect(opened?.argv.at(-1)).toBe(message(122));
+  await expect(row(IN_HERDR).getByRole('status')).toHaveText(
+    'Switched to PLAT-500 and copied the message. Paste the message into Claude in Herdr.',
+  );
+  expect(JSON.parse(readFileSync(clipboardFile, 'utf8'))).toMatchObject({ text: message(122) });
+  // Switched to the ticket's Space, and opened none.
+  expect(herdrCalls()).toContainEqual(['space.select', { id: 'sp-500' }]);
+  expect(herdrCalls().map(([command]) => command)).not.toContain('space.new');
+  await expect(row(IN_HERDR).getByRole('group', { name: 'Confirm the folder' })).toHaveCount(0);
 });

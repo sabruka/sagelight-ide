@@ -1,10 +1,11 @@
 // Start, QA, Review and Review Comments: find the repo for an item, let the owner confirm it, then open Claude in their
 // worker app. The worker app owns the session from there on; Sagelight only asks whether it is still open, for Resume,
-// and sends Review Comments into one that takes a message (the Workspace's).
+// and hands a PR's actions to the session open on its ticket instead of opening another.
 
 import {
   LAUNCH_PURPOSES,
   TERMINAL_APPS,
+  type ClaudeRun,
   type IntakeItem,
   type ItemId,
   type LaunchPlan,
@@ -17,10 +18,11 @@ import {
 } from '@shared/domain';
 import { dirname } from 'node:path';
 import { JIRA_KEY } from '../../domain/metadata';
-import type { ItemLookup, LaunchAdvice, LaunchAdvisor, LocalRepo, SettingsStore } from '../../domain/ports';
+import type { Clipboard, ItemLookup, LaunchAdvice, LaunchAdvisor, LocalRepo, SettingsStore } from '../../domain/ports';
+import { escapeHtml } from '../../domain/pull-requests';
 import { briefPrompt, renderBrief, writeBrief } from './briefs';
 import type { LaunchRecords } from './launch-records';
-import { jiraKeysOf, projectsOf, reviewSessionTitle, ticketOfPullRequest } from '@shared/jira-keys';
+import { jiraKeysOf, parentTicketOf, projectsOf, reviewSessionTitle, ticketOfPullRequest } from '@shared/jira-keys';
 import {
   createProjectFolder,
   findProjectFolders,
@@ -96,6 +98,8 @@ export interface LaunchServiceDeps {
   /** The repos in the given folders (`settings.repoFolders`). */
   repos: (roots: readonly string[]) => LocalRepo[];
   apps: Readonly<Record<TerminalApp, TerminalAppLauncher>>;
+  /** Where a PR's prompt goes for the owner to paste, when the session it belongs in is in an app that takes none. */
+  clipboard: Clipboard;
   /** desktop.pickFolder in production, opened at `startAt` when given. Null when the owner cancels. */
   pickFolder: (title: string, startAt: string | null) => Promise<string | null>;
   exists: (path: string) => boolean;
@@ -129,6 +133,10 @@ function prLink(pr: IntakeItem): string {
   if (!GITHUB_PR_URL.test(pr.url)) throw new Error(`not a GitHub PR link: ${pr.url}`);
   return pr.url;
 }
+
+/** What an action on a PR asks Claude, with the PR's link: Review, or Review Comments (`offersLaunch`). */
+const prPrompt = (pr: IntakeItem, purpose: LaunchPurpose): string =>
+  purpose === 'review' ? reviewPrompt(prLink(pr)) : reviewCommentsPrompt(prLink(pr));
 
 /**
  * The tab or Space name. Herdr finds the session again by it, so it stays the same for an item and purpose. A review,
@@ -178,6 +186,14 @@ export function sessionName(item: IntakeItem, purpose: LaunchPurpose, projects: 
 
 const probeKey = (itemId: ItemId, purpose: LaunchPurpose): string => `${purpose} ${itemId}`;
 
+/** A Claude session open in a worker app: what it was opened for, and the handle the app's `focus` and `send` take. */
+interface OpenSession {
+  app: TerminalApp;
+  handle: string;
+  title: string;
+  purpose: LaunchPurpose;
+}
+
 /** A tab or Space open in a worker app on a work item: one Start or QA opened, or one named for a ticket as they are. */
 export interface OpenWindow {
   app: TerminalApp;
@@ -219,9 +235,8 @@ export class LaunchService {
         case 'qa':
           return settings.qaPrompt.replaceAll(TICKET_PLACEHOLDER, item.externalId);
         case 'review':
-          return reviewPrompt(item.url);
         case 'review-comments':
-          return reviewCommentsPrompt(item.url);
+          return prPrompt(item, purpose);
         case 'pick-up':
           return ticket
             ? pickUpPrompt(settings.pickUpSkill, item.externalId)
@@ -323,48 +338,62 @@ export class LaunchService {
     return open;
   }
 
-  /** Brings the app the item's session is open in to the front on it: the app last launched in first. */
-  async resume(itemId: ItemId, purpose: LaunchPurpose): Promise<ResumeResult> {
+  /**
+   * Every Claude action on an item. Where `sessionFor` finds a session, the action's prompt goes there as a new
+   * message: typed in by an app that takes one (the Workspace), else put on the clipboard as the app switches to the
+   * session (iTerm, Herdr). Otherwise it plans a new session, in `app` when given, for the owner to confirm.
+   */
+  async run(itemId: ItemId, purpose: LaunchPurpose, app?: TerminalApp): Promise<ClaudeRun> {
     const item = this.deps.items.get(itemId);
     if (!item) throw new Error(`That item is no longer in Intake.`);
-    const open = await this.openSession(item, purpose);
-    if (!open) throw new Error(`The Claude session for ${this.title(item, purpose)} has closed. ${AGAIN[purpose]}.`);
+    if (!offersLaunch(item, purpose)) throw new Error(`${PURPOSE_LABEL[purpose]} doesn't work on ${item.kind} items.`);
+    const session = await this.sessionFor(item, purpose);
+    if (!session) return { kind: 'plan', plan: await this.plan(itemId, purpose, app) };
+    const prompt = prPrompt(item, purpose);
+    const into = this.deps.apps[session.app];
+    const where = { app: session.app, title: session.title };
+    if (into.send) {
+      await into.send(session.handle, prompt);
+      return { kind: 'sent', ...where };
+    }
+    // Copied first, so the message is ready to paste once the app comes to the front.
+    await this.deps.clipboard.write({ text: prompt, html: escapeHtml(prompt) });
+    await into.focus(session.handle);
+    return { kind: 'copied', ...where };
+  }
+
+  /**
+   * Where a Claude action on `item` runs. A PR's goes into the Claude session open on the ticket it nests under,
+   * whatever that session was opened for, else into the PR's own session for `purpose` while that is open. Null for a
+   * new session: every action on a ticket or Slack message, and a PR's with neither open.
+   */
+  private async sessionFor(item: IntakeItem, purpose: LaunchPurpose): Promise<OpenSession | null> {
+    if (item.kind !== 'github-pr') return null;
+    const parent = parentTicketOf(item, this.deps.allItems());
+    return (parent && (await this.anySession(parent))) ?? (await this.findSession(item, purpose));
+  }
+
+  /**
+   * Brings the app the item's session is open in to the front on it: the session for `purpose`, else whichever is
+   * open (`anySession`).
+   */
+  async resume(itemId: ItemId, purpose?: LaunchPurpose): Promise<ResumeResult> {
+    const item = this.deps.items.get(itemId);
+    if (!item) throw new Error(`That item is no longer in Intake.`);
+    const open = purpose ? await this.findSession(item, purpose) : await this.anySession(item);
+    if (!open) {
+      throw new Error(
+        purpose
+          ? `The Claude session for ${this.title(item, purpose)} has closed. ${AGAIN[purpose]}.`
+          : `The Claude session on ${item.externalId} has closed.`,
+      );
+    }
     await this.deps.apps[open.app].focus(open.handle);
     return { app: open.app, title: open.title };
   }
 
-  /**
-   * Review Comments into a Claude session already open: the one on the ticket the owner's PR nests under, or the PR's
-   * own Review Comments session. Sends it the PR's prompt as a new message and brings the app to the front on it. Null
-   * when the session has closed, or its app can't take a message (iTerm, Herdr): the owner opens a new session for the
-   * PR instead.
-   */
-  async sendReviewComments(
-    prId: ItemId,
-    session: { itemId: ItemId; purpose: LaunchPurpose },
-  ): Promise<ResumeResult | null> {
-    const pr = this.deps.items.get(prId);
-    const target = this.deps.items.get(session.itemId);
-    if (!pr || !target) throw new Error(`That item is no longer in Intake.`);
-    if (!offersLaunch(pr, 'review-comments')) throw new Error('Review Comments works on your own PRs only.');
-    const own = target.id === pr.id && session.purpose === 'review-comments';
-    const named =
-      target.kind === 'jira' &&
-      jiraKeysOf(pr, projectsOf(this.deps.allItems())).includes(target.externalId.toUpperCase());
-    if (!own && !named) throw new Error(`${pr.externalId} doesn't name ${target.externalId}.`);
-    const prompt = reviewCommentsPrompt(prLink(pr));
-    const open = await this.openSession(target, session.purpose);
-    const app = open ? this.deps.apps[open.app] : null;
-    if (!open || !app?.send) return null;
-    await app.send(open.handle, prompt);
-    return { app: open.app, title: open.title };
-  }
-
-  /** The app the item's session is open in, and its handle there: the app last launched in first. */
-  private async openSession(
-    item: IntakeItem,
-    purpose: LaunchPurpose,
-  ): Promise<{ app: TerminalApp; handle: string; title: string } | null> {
+  /** The item's session for `purpose`, in the app it was last launched in first. */
+  private async findSession(item: IntakeItem, purpose: LaunchPurpose): Promise<OpenSession | null> {
     const launchedIn = this.deps.records
       .all()
       .filter((record) => record.itemId === item.id && record.purpose === purpose)
@@ -374,9 +403,29 @@ export class LaunchService {
     for (const app of apps) {
       const probe = this.probe(app, item, purpose);
       const handle = (await this.deps.apps[app].findSessions([probe])).get(probe.key);
-      if (handle !== undefined) return { app, handle, title: probe.title };
+      if (handle !== undefined) return { app, handle, title: probe.title, purpose };
     }
     return null;
+  }
+
+  /**
+   * The item's open session, whatever it was opened for: one whose Claude still runs first, then the one launched
+   * last.
+   */
+  private async anySession(item: IntakeItem): Promise<OpenSession | null> {
+    const found: OpenSession[] = [];
+    for (const purpose of LAUNCH_PURPOSES.filter((candidate) => offersLaunch(item, candidate))) {
+      const session = await this.findSession(item, purpose);
+      if (session) found.push(session);
+    }
+    const records = this.deps.records.all();
+    const running = (session: OpenSession) => this.deps.apps[session.app].isRunning?.(session.handle) ?? true;
+    const launched = (session: OpenSession) =>
+      records.findLastIndex(
+        (record) => record.itemId === item.id && record.purpose === session.purpose && record.app === session.app,
+      );
+    const [first] = found.toSorted((a, b) => Number(running(b)) - Number(running(a)) || launched(b) - launched(a));
+    return first ?? null;
   }
 
   /**

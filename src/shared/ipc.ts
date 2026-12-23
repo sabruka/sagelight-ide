@@ -8,7 +8,7 @@ import type {
   IntakeSnapshot,
   IsoDate,
   ItemId,
-  LaunchPlan,
+  ClaudeRun,
   LaunchPurpose,
   LaunchResult,
   LaunchToken,
@@ -132,16 +132,19 @@ export interface ReviewRequestCopied {
 }
 
 /**
- * Opens Claude Code on an Intake item in the owner's worker app (Settings: iTerm or Herdr). Two steps, so the owner
- * confirms the folder first: `plan` finds the repo, then `launch` or `launchElsewhere` opens it. `sessions` and
- * `resume` find and show a session already open there.
+ * Claude Code on an Intake item, in the owner's worker app (Settings: Workspace, iTerm or Herdr). `run` sends an
+ * action into the Claude session it belongs in, or finds the repo for a new one; the owner confirms that folder before
+ * `launch` or `launchElsewhere` opens it. `sessions` and `resume` find and show a session already open there.
  */
 export interface LaunchesApi {
   /**
-   * Finds the folder for Start (`pick-up`: Jira and Slack) or QA (Jira), asking Claude which repo fits, and prepares
-   * the prompt. Opens nothing.
+   * Every Claude action: Start (`pick-up`: Jira and Slack), QA (Jira), Review and Review Comments (PRs). A PR's goes
+   * into the Claude session open on the ticket it nests under, else its own session for the action while that is
+   * open: typed in as a new message in the Workspace, or put on the clipboard as iTerm or Herdr switches to it. Anything
+   * else finds the folder for a new session, in `app` when given, asking Claude which repo fits, and opens nothing.
+   * Rejects, sending nothing, while the session's Claude is mid-turn.
    */
-  plan(input: { itemId: ItemId; purpose: LaunchPurpose; app?: TerminalApp }): Promise<LaunchPlan>;
+  run(input: { itemId: ItemId; purpose: LaunchPurpose; app?: TerminalApp }): Promise<ClaudeRun>;
   /** Opens Claude in the plan's folder. Rejects when the plan has no folder or the terminal app fails. */
   launch(token: LaunchToken): Promise<LaunchResult>;
   /** Asks for a folder, remembers it for the item's project or repo, and opens Claude there. Null if cancelled. */
@@ -155,19 +158,11 @@ export interface LaunchesApi {
   discard(token: LaunchToken): Promise<void>;
   /** The Claude sessions Sagelight started that are still open in the worker app. Empty when it can't tell. */
   sessions(): Promise<OpenSessions>;
-  /** Brings the worker app to the front on the item's open session. Rejects when that session has closed. */
-  resume(input: { itemId: ItemId; purpose: LaunchPurpose }): Promise<ResumeResult>;
   /**
-   * Review Comments on the owner's PR (`itemId`) into a Claude session already open (`session`): the one on the ticket
-   * the PR nests under, or the PR's own Review Comments session. Sends it the PR's Review Comments prompt as a new
-   * message and switches to it. Null when the session has closed,
-   * or its worker app can't take a message into a running session (iTerm, Herdr): `plan` a new session for the PR
-   * instead. Rejects while the session's Claude is mid-turn.
+   * Brings the worker app to the front on the item's open session: the one for `purpose`, else whichever is open, a
+   * running Claude first, then the latest. Rejects when it has closed.
    */
-  sendReviewComments(input: {
-    itemId: ItemId;
-    session: { itemId: ItemId; purpose: LaunchPurpose };
-  }): Promise<ResumeResult | null>;
+  resume(input: { itemId: ItemId; purpose?: LaunchPurpose }): Promise<ResumeResult>;
 }
 
 export interface SettingsApi {
@@ -337,14 +332,13 @@ export const IPC = {
     copyReviewRequest: 'pullRequests:copyReviewRequest',
   },
   launches: {
-    plan: 'launches:plan',
+    run: 'launches:run',
     launch: 'launches:launch',
     launchElsewhere: 'launches:launchElsewhere',
     createProject: 'launches:createProject',
     discard: 'launches:discard',
     sessions: 'launches:sessions',
     resume: 'launches:resume',
-    sendReviewComments: 'launches:sendReviewComments',
   },
   settings: {
     get: 'settings:get',

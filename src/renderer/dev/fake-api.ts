@@ -19,7 +19,7 @@ import type {
   SourceId,
 } from '@shared/domain';
 import type { SagelightApi, Unsubscribe } from '@shared/ipc';
-import { projectsOf, reviewSessionTitle, ticketOfPullRequest } from '@shared/jira-keys';
+import { parentTicketOf, projectsOf, reviewSessionTitle, ticketOfPullRequest } from '@shared/jira-keys';
 import { PET_IDS, PET_KEYS } from '@shared/pets';
 import { mergeAvailability, offersClose } from '../features/intake/merge';
 import { createFakePlanning } from './fake-planning';
@@ -405,10 +405,22 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
       copyReviewRequest: () => act(() => ({ channel: settings.reviewChannel })),
     },
     launches: {
-      plan: async ({ itemId, purpose, app }) => {
+      run: async ({ itemId, purpose, app }) => {
+        const { item } = row(itemId);
+        // As main: a PR's action goes to the session open on its ticket, else to its own for the action.
+        const items = [...rows.values()].map((r) => r.item);
+        const parent = parentTicketOf(item, items);
+        const into = parent && open[parent.id]?.length ? parent : open[itemId]?.includes(purpose) ? item : null;
+        if (item.kind === 'github-pr' && into) {
+          await wait(LATENCY_MS);
+          const title = titleOf(into, open[into.id]![0]!);
+          console.info(`[fake api] would hand ${purpose} on ${item.externalId} to`, title);
+          // Only the Workspace takes a message; iTerm and Herdr switch to the session with it on the clipboard.
+          return { kind: settings.terminalApp === 'native' ? 'sent' : 'copied', app: settings.terminalApp, title };
+        }
         // Claude takes a moment to pick the repo.
         await wait(LATENCY_MS * 8);
-        return structuredClone(plan(itemId, purpose, app));
+        return { kind: 'plan', plan: structuredClone(plan(itemId, purpose, app)) };
       },
       launch: async (token) => {
         await wait(LATENCY_MS);
@@ -431,19 +443,12 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
       sessions: async () => structuredClone(open),
       resume: async ({ itemId, purpose }) => {
         await wait(LATENCY_MS);
-        if (!open[itemId]?.includes(purpose)) throw new Error('The Claude session has closed. Press Start again.');
+        const found = purpose ?? open[itemId]?.at(-1);
+        if (!found || !open[itemId]?.includes(found))
+          throw new Error('The Claude session has closed. Press Start again.');
         const { item } = row(itemId);
         console.info(`[fake api] would switch to ${settings.terminalApp}`, item.externalId);
-        return { app: settings.terminalApp, title: titleOf(item, purpose) };
-      },
-      sendReviewComments: async ({ itemId, session }) => {
-        await wait(LATENCY_MS);
-        if (!open[session.itemId]?.includes(session.purpose)) return null;
-        const { item } = row(session.itemId);
-        console.info(`[fake api] would send Review Comments on ${itemId} to`, item.externalId);
-        // Only the Workspace takes a message into a running session; the others open a new one.
-        if (settings.terminalApp !== 'native') return null;
-        return { app: settings.terminalApp, title: titleOf(item, session.purpose) };
+        return { app: settings.terminalApp, title: titleOf(item, found) };
       },
     },
     maintenance: {

@@ -8,14 +8,7 @@ import { Icon } from '../../ui/Icon';
 import { formatRelative } from '../../ui/time';
 import { isPinned, PINNED_CERTAINTY } from './focus';
 import { ItemNotice, ItemPanel, type ItemActions, type RowNotice, type RowPanel } from './item-actions';
-import {
-  moreActions,
-  primaryHint,
-  primaryPresentation,
-  type MoreAction,
-  type ParentResume,
-  type PrimaryAction,
-} from './item-launch';
+import { moreActions, primaryHint, primaryPresentation, type MoreAction, type PrimaryAction } from './item-launch';
 import { titleWithShortcut } from './keymap';
 import { unansweredComments } from './merge';
 import { approversLabel, isReadyToPickUp, metadataHighlights, readApprovers, readUnanswered } from './metadata';
@@ -70,8 +63,11 @@ interface IntakeRowProps {
   primary: PrimaryAction | null;
   /** What the Claude sessions open on the item were started for: the + offers Resume Review over Review. */
   openPurposes: readonly LaunchPurpose[];
-  /** A PR nested under a ticket whose primary is Resume: that Resume, shown left of the PR's own primary. */
-  resume: ParentResume | null;
+  /**
+   * The ticket a PR nests under, while a Claude session is open on it (item-launch.ts `parentSession`): Resume for that
+   * session shows left of the PR's own primary, and the PR's Claude actions go there.
+   */
+  parent: IntakeItem | null;
   /** Settings → Intake row buttons: which of Bump, Park, Pin and Snooze show. Their shortcuts work either way. */
   controls: RowControls;
   /** The Jira site the API is set up for, or null: without it the + shows the flow steps greyed out. */
@@ -98,7 +94,7 @@ export function IntakeRow(props: IntakeRowProps) {
     steppedAway,
     primary,
     openPurposes,
-    resume,
+    parent,
     controls,
     jiraSite,
     actions,
@@ -321,12 +317,12 @@ export function IntakeRow(props: IntakeRowProps) {
               )}
             </>
           )}
-          {resume && (
+          {parent && (
             <Button
-              aria-label={`Resume ${resume.ticket.externalId}`}
-              title={`Switch to the Claude session open on ${resume.ticket.externalId}`}
+              aria-label={`Resume ${parent.externalId}`}
+              title={`Switch to the Claude session open on ${parent.externalId}`}
               disabled={busy}
-              onClick={() => actions.resumeParent(entry, resume)}
+              onClick={() => actions.resumeParent(entry, parent)}
               className="ml-1"
             >
               Resume
@@ -342,7 +338,7 @@ export function IntakeRow(props: IntakeRowProps) {
               onRun={() => actions.primary(entry, primary)}
               more={
                 <MoreMenu
-                  actions={moreActions(item, primary, entry.addedAt, jiraSite, openPurposes)}
+                  actions={moreActions(item, primary, entry.addedAt, jiraSite, openPurposes, parent)}
                   open={panel?.kind === 'more'}
                   disabled={busy}
                   pending={moreRunning && !planning}

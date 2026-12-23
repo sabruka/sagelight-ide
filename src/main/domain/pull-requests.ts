@@ -45,7 +45,8 @@ export function reviewablePullRequest(item: IntakeItem): PullRequest {
   return pullRequest(item, 'shared for review');
 }
 
-const escapeHtml = (text: string): string =>
+/** Text made safe to put in HTML, for the rich half of a clipboard copy. */
+export const escapeHtml = (text: string): string =>
   text.replace(/[&<>"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[char] ?? char);
 
 /**
