@@ -130,7 +130,7 @@ function ClearControl({ noun, what, lastUsed, clear, cleared }: ClearControlProp
   };
 
   return (
-    <div className="grid gap-2 border-t border-line-soft py-2.5">
+    <div className="grid gap-2 border-b border-line-soft py-2.5">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-meta text-fg-muted">Older than</span>
         <DaysStepper
@@ -322,6 +322,15 @@ function WorktreesSection() {
         )
       }
     >
+      {report && (
+        <ClearControl
+          noun={WORKTREE}
+          what="worktrees"
+          lastUsed={report.worktrees.map((tree) => tree.lastUsed)}
+          clear={clear}
+          cleared={reload}
+        />
+      )}
       <p className="pt-2.5 text-micro text-fg-faint">
         Linked worktrees under ~/git, and the ones Claude made in your repo folders: under .claude/worktrees, .worktrees
         or Claude’s temp folder, or on a worktree-agent- or claude/ branch. Clearing runs git worktree remove: git keeps
@@ -332,25 +341,16 @@ function WorktreesSection() {
         <InlineError title="Couldn't list worktrees" message={state.message} onRetry={retry} />
       )}
       {report && (
-        <>
-          <Rows
-            empty="No worktrees to clear."
-            rows={report.worktrees.map((tree) => ({
-              key: tree.path,
-              lastUsed: tree.lastUsed,
-              sizeBytes: tree.sizeBytes,
-              main: tree.path,
-              detail: `${tree.branch ?? 'detached'} · ${tree.repo}${tree.prunable ? ' · folder gone' : ''}`,
-            }))}
-          />
-          <ClearControl
-            noun={WORKTREE}
-            what="worktrees"
-            lastUsed={report.worktrees.map((tree) => tree.lastUsed)}
-            clear={clear}
-            cleared={reload}
-          />
-        </>
+        <Rows
+          empty="No worktrees to clear."
+          rows={report.worktrees.map((tree) => ({
+            key: tree.path,
+            lastUsed: tree.lastUsed,
+            sizeBytes: tree.sizeBytes,
+            main: tree.path,
+            detail: `${tree.branch ?? 'detached'} · ${tree.repo}${tree.prunable ? ' · folder gone' : ''}`,
+          }))}
+        />
       )}
     </Section>
   );
@@ -371,6 +371,15 @@ function TempSection() {
         )
       }
     >
+      {report?.folder && (
+        <ClearControl
+          noun={ENTRY}
+          what="files"
+          lastUsed={report.entries.map((entry) => entry.lastUsed)}
+          clear={clear}
+          cleared={reload}
+        />
+      )}
       <p className="pt-2.5 text-micro text-fg-faint">
         {report?.folder
           ? `What Claude Code sessions left in ${report.folder}: one folder per session. A running session writes as it goes, so it is never old.`
@@ -381,24 +390,15 @@ function TempSection() {
         <InlineError title="Couldn't list temp files" message={state.message} onRetry={retry} />
       )}
       {report?.folder && (
-        <>
-          <Rows
-            empty="Nothing in Claude's temp folder."
-            rows={report.entries.map((entry) => ({
-              key: entry.path,
-              lastUsed: entry.lastUsed,
-              sizeBytes: entry.sizeBytes,
-              main: entry.path.slice(report.folder!.length + 1),
-            }))}
-          />
-          <ClearControl
-            noun={ENTRY}
-            what="files"
-            lastUsed={report.entries.map((entry) => entry.lastUsed)}
-            clear={clear}
-            cleared={reload}
-          />
-        </>
+        <Rows
+          empty="Nothing in Claude's temp folder."
+          rows={report.entries.map((entry) => ({
+            key: entry.path,
+            lastUsed: entry.lastUsed,
+            sizeBytes: entry.sizeBytes,
+            main: entry.path.slice(report.folder!.length + 1),
+          }))}
+        />
       )}
     </Section>
   );

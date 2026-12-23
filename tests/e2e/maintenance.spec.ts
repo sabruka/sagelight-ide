@@ -1,7 +1,14 @@
 // Workspace Maintenance, end to end with a throwaway profile: a real git repo with one Claude worktree and one of the
 // owner's own, a fake Claude temp folder, and the sandbox's fake docker. Nothing outside the scratch folder is touched.
 
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import {
+  _electron as electron,
+  expect,
+  test,
+  type ElectronApplication,
+  type Locator,
+  type Page,
+} from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import {
   existsSync,
@@ -114,6 +121,12 @@ test('the tab sits after Intake, Workspace, Planning and Factory', async () => {
   await expect(page.getByRole('heading', { level: 1, name: 'Workspace Maintenance' })).toBeVisible();
 });
 
+/** The Clear control leads its section: `upper` sits wholly above `lower`. */
+async function expectAbove(upper: Locator, lower: Locator): Promise<void> {
+  const [top, bottom] = [await upper.boundingBox(), await lower.boundingBox()];
+  expect(top!.y + top!.height).toBeLessThanOrEqual(bottom!.y);
+}
+
 test("lists Claude's worktrees, not the owner's, and clears those older than the days picked", async () => {
   const trees = section('Worktrees');
   const rows = trees.getByRole('listitem');
@@ -122,6 +135,7 @@ test("lists Claude's worktrees, not the owner's, and clears those older than the
   await expect(rows.first()).toContainText('worktree-agent-a1');
   await expect(trees).not.toContainText('web-feature');
   await expect(trees.getByTestId('total')).toContainText('1 worktree');
+  await expectAbove(trees.getByRole('button', { name: /^Clear worktrees older than/ }), rows.first());
 
   const days = trees.getByRole('spinbutton', { name: 'Older than (days)' });
   await expect(days).toHaveValue('7');
@@ -151,6 +165,7 @@ test("lists Claude's worktrees, not the owner's, and clears those older than the
 test("lists Claude's temp folders and deletes only the old ones", async () => {
   const temp = section('Claude temp files');
   await expect(temp.getByRole('listitem')).toHaveCount(2);
+  await expectAbove(temp.getByRole('button', { name: /^Clear files older than/ }), temp.getByRole('listitem').first());
   await temp.getByRole('button', { name: 'Clear files older than 7 days' }).click();
   await temp.getByRole('button', { name: 'Remove' }).click();
 
