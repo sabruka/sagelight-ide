@@ -79,9 +79,12 @@ const GITHUB_PR_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/;
 export const reviewPrompt = (url: string): string =>
   `Review ${url}: read its description, the Jira ticket it names and its diff with gh, check the change does what they ask, then list what you would change, most serious first. Post nothing to GitHub until I say so.`;
 
-/** What Review Comments asks Claude about the owner's own PR: the owner's words, with the PR's link. */
+/**
+ * What Review Comments asks Claude about the owner's own PR: the owner's words, with the PR's link, then their rule for
+ * bot comments with nothing to answer.
+ */
 export const reviewCommentsPrompt = (url: string): string =>
-  `Please look at any unresolved/unanswered/unresponded comment on ${url}, and for each make a judgement. If you're unsure, stop and ask me. Either respond with an affirmation we'll implement the change (and do so + push) (with a thumbs-up emoji if the commenter is a bot), or a rejection as to why we're not going to do it (with a thumbs-down emoji if the commenter is a bot).`;
+  `Please look at any unresolved/unanswered/unresponded comment on ${url}, and for each make a judgement. If you're unsure, stop and ask me. Either respond with an affirmation we'll implement the change (and do so + push) (with a thumbs-up emoji if the commenter is a bot), or a rejection as to why we're not going to do it (with a thumbs-down emoji if the commenter is a bot). For a bot or GitHub Actions comment that has nothing to answer, add a thumbs-up reaction without replying, so it reads as responded-to.`;
 
 /** Start's prompt for a Jira ticket: the pick-up skill with the key after it, else the built-in prompt. */
 export const pickUpPrompt = (skill: string, key: string): string =>

@@ -102,7 +102,7 @@ const mine: IntakeItem = {
 
 /** Review Comments' prompt, word for word as the owner wrote it, with the PR's link in place of <PR LINK>. */
 const REVIEW_COMMENTS_ON_MINE =
-  "Please look at any unresolved/unanswered/unresponded comment on https://github.com/acme/web/pull/11, and for each make a judgement. If you're unsure, stop and ask me. Either respond with an affirmation we'll implement the change (and do so + push) (with a thumbs-up emoji if the commenter is a bot), or a rejection as to why we're not going to do it (with a thumbs-down emoji if the commenter is a bot).";
+  "Please look at any unresolved/unanswered/unresponded comment on https://github.com/acme/web/pull/11, and for each make a judgement. If you're unsure, stop and ask me. Either respond with an affirmation we'll implement the change (and do so + push) (with a thumbs-up emoji if the commenter is a bot), or a rejection as to why we're not going to do it (with a thumbs-down emoji if the commenter is a bot). For a bot or GitHub Actions comment that has nothing to answer, add a thumbs-up reaction without replying, so it reads as responded-to.";
 
 /**
  * A worker app that records what it opens, focuses and, when it sends at all (as iTerm and the Workspace do), the

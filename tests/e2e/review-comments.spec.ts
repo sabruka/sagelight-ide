@@ -19,7 +19,7 @@ const IN_HERDR = 'Add the order total to the receipt';
 
 /** The owner's words, with the PR's link in place of <PR LINK>. */
 const message = (number: number) =>
-  `Please look at any unresolved/unanswered/unresponded comment on https://github.com/acme/web/pull/${number}, and for each make a judgement. If you're unsure, stop and ask me. Either respond with an affirmation we'll implement the change (and do so + push) (with a thumbs-up emoji if the commenter is a bot), or a rejection as to why we're not going to do it (with a thumbs-down emoji if the commenter is a bot).`;
+  `Please look at any unresolved/unanswered/unresponded comment on https://github.com/acme/web/pull/${number}, and for each make a judgement. If you're unsure, stop and ask me. Either respond with an affirmation we'll implement the change (and do so + push) (with a thumbs-up emoji if the commenter is a bot), or a rejection as to why we're not going to do it (with a thumbs-down emoji if the commenter is a bot). For a bot or GitHub Actions comment that has nothing to answer, add a thumbs-up reaction without replying, so it reads as responded-to.`;
 
 /** One of the owner's open PRs in acme/web, approved and clean. */
 const prNode = (number: number, title: string, branch: string) => ({

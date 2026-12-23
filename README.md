@@ -277,7 +277,8 @@ with changes requested.
 **Review Comments.** Your own PR with comments waiting on you leads with **Review Comments**. What led before moves to
 the top of its **+**: every merge method, Merge disabled with its reason, or Mark Ready for Review; `m` still merges. It
 asks Claude to look at each unresolved, unanswered comment on the PR and judge it: agree, make the change and push, or
-say why not, with a thumbs-up or thumbs-down for a bot; and to stop and ask you when unsure. Where it runs:
+say why not, with a thumbs-up or thumbs-down for a bot; to give a bot or GitHub Actions comment with nothing to
+answer a thumbs-up reaction, without replying, so it stops counting as unanswered; and to stop and ask you when unsure. Where it runs:
 
 - Nested under a ticket with a Claude session open, it goes into that session (see **A PR's Claude actions go to its
   ticket's session** above); hovering it names the ticket.
