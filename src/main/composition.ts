@@ -384,6 +384,8 @@ export function compose(): Composition {
       if (chime !== null && settings.get().workspaceChime) desktop.chime(chime);
     },
     output: (terminalId, data) => broadcast(IPC.workspace.data, { terminalId, data }),
+    itemOf: (spaceId) =>
+      launchRecords.all().findLast((record) => record.app === 'native' && record.handle === spaceId)?.itemId,
   });
   lastWorkspace = workspace.snapshot();
   const hookEvents = new HookEventTail(join(workspaceDir, 'events'), (terminalId, payload) =>

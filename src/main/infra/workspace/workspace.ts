@@ -82,6 +82,8 @@ export interface WorkspaceDeps {
   claudeBinary?: string;
   changed: (snapshot: WorkspaceSnapshot) => void;
   output: (terminalId: string, data: string) => void;
+  /** The item a Space was launched for, by the launch records: for Spaces saved before they named their item. */
+  itemOf?: (spaceId: string) => ItemId | undefined;
 }
 
 /** Enough to redraw a terminal the owner comes back to. */
@@ -131,6 +133,7 @@ export class Workspace {
   constructor(private readonly deps: WorkspaceDeps) {
     this.spaces = deps.store.load().map(({ agent, ...stored }) => ({
       ...stored,
+      itemId: stored.itemId ?? deps.itemOf?.(stored.id),
       binary: deps.claudeBinary ?? 'claude',
       agent: 'ended',
       ready: false,

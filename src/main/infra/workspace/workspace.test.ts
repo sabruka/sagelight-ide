@@ -45,7 +45,7 @@ class FakePty implements Pty {
   }
 }
 
-function setup(store = new InMemorySpaceStore()) {
+function setup(store = new InMemorySpaceStore(), itemOf?: (spaceId: string) => ItemId | undefined) {
   const ptys: FakePty[] = [];
   const snapshots: WorkspaceSnapshot[] = [];
   const output: [string, string][] = [];
@@ -63,6 +63,7 @@ function setup(store = new InMemorySpaceStore()) {
     shell: '/bin/zsh',
     changed: (snapshot) => snapshots.push(snapshot),
     output: (terminalId, data) => output.push([terminalId, data]),
+    itemOf,
   });
   return { workspace, ptys, snapshots, output, store };
 }
@@ -179,6 +180,18 @@ describe('Workspace', () => {
     expect(workspace.isRunning(waiting)).toBe(true);
     expect(workspace.isRunning(exited)).toBe(false);
     expect(workspace.snapshot().spaces.map((space) => space.agent)).toEqual(['working', 'idle', 'ended']);
+  });
+
+  it('links a Space saved before it named its item to the item its launch was for, and keeps the link', () => {
+    const store = new InMemorySpaceStore();
+    store.save([{ id: 'old', name: 'GG-1300', folder: '/Users/me/git/web', sessionId: 's1', agent: 'idle' }]);
+    const launched: Record<string, ItemId> = { old: 'jira:GG-1300' as ItemId };
+
+    const { workspace } = setup(store, (spaceId) => launched[spaceId]);
+
+    expect(workspace.snapshot().spaces.map((space) => space.itemId)).toEqual(['jira:GG-1300']);
+    workspace.openClaude(launch);
+    expect(store.load()[0]!.itemId).toBe('jira:GG-1300');
   });
 
   it('reopens nothing from a file written before agent states were remembered, or a Claude whose tab was closed', () => {
