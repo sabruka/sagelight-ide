@@ -350,8 +350,8 @@ five circles, **Intake → In Development → In Review → In QA → Shipped**,
    - **carrying**: a Workspace Claude is working on it, so a crew of one to three pets walks loads of it over to the
      next area and back, each trip along a fresh curving path, holding the load out on the way there and coming back
      empty-handed. The loads are its next look, so a story's crew carries boxes out of In Development and shiny boxes
-     out of In Review, and they pile up just outside the next area. Its key picks the crew's size, so it stays the same
-     between refreshes, and there is at least one pet for each Claude working on it;
+     out of In Review, and they pile up inside the next area, on the side facing the crew. Its key picks the crew's
+     size, so it stays the same between refreshes, and there is at least one pet for each Claude working on it;
    - **playing**: a session is open on it but its Claude isn't working (waiting on you, done or idle), or it is open in
      iTerm or Herdr, which only say a session is open. Two pets play with it, one either side, facing it;
    - **waiting on someone else**, one pet idling by it: someone else holds the ticket, or all that's left is your PR
@@ -367,6 +367,9 @@ five circles, **Intake → In Development → In Review → In QA → Shipped**,
    happened shows underneath. Escape or a click outside closes it, dropping anything it was asking.
 7. **Move an area** by dragging its name; its circle and tasks come with it, crews walking to it follow it, and it stays
    where you drop it, across restarts and window sizes. **Reset layout** in the header puts every area back.
+8. **A busy area**: everything resting in an area sits inside its circle, in rows. A busy area's circle grows, as far as
+   the window leaves room for, then draws its pets and objects smaller, down to 60 %; past that, **+N** counts the
+   rest, and hovering it lists them.
 
 The pets are the one you picked in **Settings → Appearance → Pet**, or the slime with None. With reduced motion on, a
 carrying crew stands still at the two ends of its walk.

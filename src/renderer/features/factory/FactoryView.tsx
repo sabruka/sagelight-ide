@@ -23,7 +23,7 @@ import { useOpenSessions } from '../intake/useOpenSessions';
 import { useCurrentPet } from '../pet/current-pet';
 import { useFrame } from '../pet/figures';
 import { useWorkspaceSnapshot } from '../workspace/workspace-store';
-import { CELL, CELLS, cellsOf, centreOf, LABEL, pointAt, RADIUS, type Size, type Spot } from './layout';
+import { LABEL, MORE, planFloor, pointAt, type AreaPlan, type Size, type Slot, type Spot } from './layout';
 import { factoryScene, STEP_NAMES, type FactoryScene, type FactoryTask } from './scene';
 import { Task, taskLabel } from './Task';
 import { TaskMenu, type Member } from './TaskMenu';
@@ -134,9 +134,10 @@ interface FloorProps {
   navigate: (view: ViewId) => void;
 }
 
-/** An area being dragged by its name: which, where the pointer holds it from its centre, and where it is now. */
+/** An area dragged by its name: which, its radius, where the pointer holds it from its centre, and where it is now. */
 interface Drag {
   step: FactoryStep;
+  radius: number;
   grip: Spot;
   floor: DOMRect;
   /** Null until the pointer moves. */
@@ -197,17 +198,17 @@ function Floor({ scene, pet, layout, onLayout, items, sessions, recheck, jiraSit
   };
 
   /** Where the pointer puts the dragged area's centre: it keeps hold of the spot it took. */
-  const dropAt = (event: PointerEvent, { grip, floor: box }: Drag, floorSize: Size): FactoryPoint =>
-    pointAt({ x: event.clientX - box.left + grip.x, y: event.clientY - box.top + grip.y }, floorSize);
+  const dropAt = (event: PointerEvent, { radius, grip, floor: box }: Drag, floorSize: Size): FactoryPoint =>
+    pointAt({ x: event.clientX - box.left + grip.x, y: event.clientY - box.top + grip.y }, floorSize, radius);
 
-  const gripOf = (step: FactoryStep, centre: Spot): Grip => ({
+  const gripOf = (step: FactoryStep, { centre, radius }: AreaPlan): Grip => ({
     onPointerDown: (event) => {
       if (event.button !== 0 || !floor.current) return;
       event.preventDefault();
       event.currentTarget.setPointerCapture(event.pointerId);
       const box = floor.current.getBoundingClientRect();
       const grip = { x: centre.x - (event.clientX - box.left), y: centre.y - (event.clientY - box.top) };
-      setDrag({ step, grip, floor: box, point: null });
+      setDrag({ step, radius, grip, floor: box, point: null });
     },
     onPointerMove: (event) => {
       if (!size) return;
@@ -223,7 +224,7 @@ function Floor({ scene, pet, layout, onLayout, items, sessions, recheck, jiraSit
   });
 
   const shown = drag?.point ? { ...layout, [drag.step]: drag.point } : layout;
-  const centres = size && FACTORY_STEPS.map((step) => centreOf(shown[step], size));
+  const plans = size && planFloor(scene, shown, size);
   return (
     <div
       ref={floor}
@@ -233,35 +234,40 @@ function Floor({ scene, pet, layout, onLayout, items, sessions, recheck, jiraSit
       className="relative mx-6 my-4 min-h-0 flex-1"
     >
       {/* Every circle first, so a pet walking to the next area passes in front of it. */}
-      {centres?.map((centre, index) => (
-        <div
-          key={FACTORY_STEPS[index]}
-          aria-hidden="true"
-          className="absolute rounded-full border-2 border-line bg-panel"
-          style={{ left: centre.x - RADIUS, top: centre.y - RADIUS, width: 2 * RADIUS, height: 2 * RADIUS }}
-        />
-      ))}
+      {plans &&
+        FACTORY_STEPS.map((step) => {
+          const { centre, radius } = plans[step];
+          return (
+            <div
+              key={step}
+              aria-hidden="true"
+              className="absolute rounded-full border-2 border-line bg-panel"
+              style={{ left: centre.x - radius, top: centre.y - radius, width: 2 * radius, height: 2 * radius }}
+            />
+          );
+        })}
       {size &&
-        centres?.map((centre, index) => {
-          const step = FACTORY_STEPS[index]!;
-          const next = centres[index + 1];
+        plans &&
+        FACTORY_STEPS.map((step) => {
+          const plan = plans[step];
+          const { centre, radius } = plan;
           return (
             <Area
               key={step}
               step={step}
               tasks={scene[step]}
-              centre={centre}
+              plan={plan}
               dragging={drag?.step === step}
-              grip={gripOf(step, centre)}
-              task={(task, cell, slot) => (
+              grip={gripOf(step, plan)}
+              task={(task, slot) => (
                 <Task
                   key={task.key}
                   task={task}
                   pet={pet}
                   frame={frame}
-                  cell={cell}
                   slot={slot}
-                  route={next ? { from: centre, to: next } : null}
+                  scale={plan.scale}
+                  origin={{ x: centre.x - radius, y: centre.y - radius }}
                   floor={size}
                   open={menu === task.key}
                   align={centre.x > size.width / 2 ? 'end' : 'start'}
@@ -284,40 +290,38 @@ function Floor({ scene, pet, layout, onLayout, items, sessions, recheck, jiraSit
 interface AreaProps {
   step: FactoryStep;
   tasks: readonly FactoryTask[];
-  centre: Spot;
+  plan: AreaPlan;
   /** Its name is being dragged. */
   dragging: boolean;
   grip: Grip;
-  /** Draws a task in its cell, whose top-left is from the circle's, and which is the area's `slot`th from the first. */
-  task: (task: FactoryTask, cell: Spot, slot: number) => ReactNode;
+  /** Draws a task in its place in the area. */
+  task: (task: FactoryTask, slot: Slot) => ReactNode;
 }
 
 /**
- * An area around its circle: its tasks in their cells, past six five and how many more, and its name under the
+ * An area around its circle: its tasks in their places, and past as many as fit, how many more; and its name under the
  * circle, which drags it. Only those take the pointer, so a pet walking past the area's corners still can.
  */
-function Area({ step, tasks, centre, dragging, grip, task }: AreaProps) {
-  const shown = tasks.length > CELLS ? tasks.slice(0, CELLS - 1) : tasks;
-  const hidden = tasks.slice(shown.length);
-  const cells = cellsOf(shown.length + (hidden.length > 0 ? 1 : 0));
-  const more = cells[shown.length];
+function Area({ step, tasks, plan, dragging, grip, task }: AreaProps) {
+  const { centre, radius, scale, slots, more } = plan;
+  const hidden = tasks.slice(slots.length);
   return (
     <div
       role="group"
       aria-label={STEP_NAMES[step]}
       className="pointer-events-none absolute"
       style={{
-        left: centre.x - RADIUS,
-        top: centre.y - RADIUS,
-        width: 2 * RADIUS,
-        height: 2 * RADIUS + LABEL.gap + LABEL.height,
+        left: centre.x - radius,
+        top: centre.y - radius,
+        width: 2 * radius,
+        height: 2 * radius + LABEL.gap + LABEL.height,
       }}
     >
-      {shown.map((shownTask, index) => task(shownTask, cells[index]!, index))}
+      {slots.map((slot, index) => task(tasks[index]!, slot))}
       {more && (
         <div
           className="pointer-events-auto absolute flex items-center justify-center"
-          style={{ left: more.x, top: more.y, width: CELL.width, height: CELL.height }}
+          style={{ left: more.x, top: more.y, width: MORE.width * scale, height: MORE.height * scale }}
         >
           <HoverCard
             content={
@@ -331,7 +335,8 @@ function Area({ step, tasks, centre, dragging, grip, task }: AreaProps) {
             <span
               tabIndex={0}
               aria-label={`${hidden.length} more`}
-              className="rounded px-1 text-[20px] font-semibold text-fg-strong outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
+              className="rounded px-1 font-semibold text-fg-strong outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
+              style={{ fontSize: Math.max(14, Math.round(20 * scale)) }}
             >
               +{hidden.length}
             </span>
@@ -340,7 +345,7 @@ function Area({ step, tasks, centre, dragging, grip, task }: AreaProps) {
       )}
       <div
         className="absolute inset-x-0 flex justify-center"
-        style={{ top: 2 * RADIUS + LABEL.gap, height: LABEL.height }}
+        style={{ top: 2 * radius + LABEL.gap, height: LABEL.height }}
       >
         <span
           {...grip}

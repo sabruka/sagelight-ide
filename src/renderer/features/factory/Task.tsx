@@ -4,21 +4,7 @@ import { Badge } from '../../ui/Badge';
 import { HoverCard } from '../../ui/HoverCard';
 import { Popover } from '../../ui/Popover';
 import { ObjectFigure, paletteOfHue, PetFigure, type ObjectLook, type PetPose } from '../pet/figures';
-import {
-  BOX,
-  boxBeside,
-  crewEnds,
-  PACKAGE,
-  packageIn,
-  pairIn,
-  PET,
-  petIn,
-  RADIUS,
-  walkOf,
-  type Facing,
-  type Size,
-  type Spot,
-} from './layout';
+import { partsOf, PET, restOf, walkOf, type Facing, type Placed, type Size, type Slot, type Spot } from './layout';
 import type { FactoryTask, WorkerActivity } from './scene';
 import { useShuttle, type Trip } from './shuttle';
 
@@ -36,7 +22,7 @@ const POSE: Readonly<Record<WorkerActivity, PetPose>> = {
   idle: 'idle',
 };
 
-/** How big a load a carrying pet holds out in front of it, and where, from its top-left. */
+/** How big a load a carrying pet holds out in front of it, and where, from its top-left, at full size. */
 const LOAD = { size: 22, x: 34, y: 20 };
 
 /** What the task's pets or package are doing. */
@@ -50,12 +36,12 @@ interface TaskProps {
   task: FactoryTask;
   pet: PetId;
   frame: 0 | 1;
-  /** Its cell's top-left in its area. */
-  cell: Spot;
-  /** Its cell's place in its area, from the first: where round the next area its crew piles its loads. */
-  slot: number;
-  /** This area's centre and the next one's on the floor, between which a carrying crew walks; null in the last area. */
-  route: { from: Spot; to: Spot } | null;
+  /** Its place in its area, and where its carrying crew piles its loads in the next. */
+  slot: Slot;
+  /** How big its things are drawn in its area, as a share of their full size. */
+  scale: number;
+  /** Its area's top-left on the floor, from which its things are placed. */
+  origin: Spot;
   /** The floor's size, which a carrying crew keeps to. */
   floor: Size;
   /** Its actions are open. */
@@ -70,10 +56,24 @@ interface TaskProps {
 
 /**
  * A task on the floor: its object alone while nobody works on it, else its pets by its object. One pet idles by it; a
- * playing pair stands either side of it, facing it; a carrying crew walks loads of it over to the next area and back.
- * Pointing at any of its pets shows what it is; clicking one opens its actions there, and that pet stands still.
+ * playing pair stands either side of it, facing it; a carrying crew walks loads of it over to its pile in the next area
+ * and back. Pointing at any of its pets shows what it is; clicking one opens its actions there, and that pet stands
+ * still.
  */
-export function Task({ task, pet, frame, cell, slot, route, floor, open, align, onToggle, onClose, menu }: TaskProps) {
+export function Task({
+  task,
+  pet,
+  frame,
+  slot,
+  scale,
+  origin,
+  floor,
+  open,
+  align,
+  onToggle,
+  onClose,
+  menu,
+}: TaskProps) {
   // The pet the owner clicked: its actions open by it.
   const [clicked, setClicked] = useState(0);
   const palette = paletteOfHue(task.hue);
@@ -109,22 +109,23 @@ export function Task({ task, pet, frame, cell, slot, route, floor, open, align, 
       {menu}
     </Popover>
   );
-  const object = (at: Spot, look: ObjectLook) => (
+  const object = ({ at, size }: { at: Spot; size: number }, look: ObjectLook, pile = false) => (
     <div
       aria-hidden="true"
       data-task={task.key}
       data-object={look}
+      data-pile={pile || undefined}
       className="absolute"
       style={{ left: at.x, top: at.y }}
     >
-      <ObjectFigure look={look} frame={frame} size={BOX} palette={palette} />
+      <ObjectFigure look={look} frame={frame} size={size} palette={palette} />
     </div>
   );
-  const figure = (pose: PetPose, facing: Facing) => (
-    <PetFigure pet={pet} pose={pose} frame={frame} size={PET} palette={palette} facing={facing} />
+  const figure = (pose: PetPose, facing: Facing, size: number) => (
+    <PetFigure pet={pet} pose={pose} frame={frame} size={size} palette={palette} facing={facing} />
   );
   // A pet standing by its object, which raises over every other area while its actions are open.
-  const standing = (index: number, at: Spot, facing: Facing, pose: PetPose) => (
+  const standing = (index: number, { at, facing }: Placed, pose: PetPose) => (
     <div
       key={index}
       data-task={task.key}
@@ -133,12 +134,14 @@ export function Task({ task, pet, frame, cell, slot, route, floor, open, align, 
       className="pointer-events-auto absolute"
       style={{ left: at.x, top: at.y, zIndex: holds(index) ? 40 : undefined }}
     >
-      {button(index, PET, figure(pose, facing))}
+      {button(index, PET * scale, figure(pose, facing, PET * scale))}
     </div>
   );
 
+  const rest = restOf(task);
+  const home = partsOf(rest, slot.at, scale);
   if (task.worker === null) {
-    const at = packageIn(cell);
+    const { at, size } = home.object;
     return (
       <div
         data-task={task.key}
@@ -146,61 +149,50 @@ export function Task({ task, pet, frame, cell, slot, route, floor, open, align, 
         className="pointer-events-auto absolute"
         style={{ left: at.x, top: at.y, zIndex: open ? 40 : undefined }}
       >
-        {button(0, PACKAGE, <ObjectFigure look={task.object} frame={frame} size={PACKAGE} palette={palette} />)}
+        {button(0, size, <ObjectFigure look={task.object} frame={frame} size={size} palette={palette} />)}
       </div>
     );
   }
 
   if (task.worker === 'playing') {
-    const { box, pets } = pairIn(cell);
     return (
       <>
-        {object(box, task.object)}
-        {pets.map(({ at, facing }, index) => standing(index, at, facing, 'play'))}
+        {object(home.object, task.object)}
+        {home.pets.map((placed, index) => standing(index, placed, 'play'))}
       </>
     );
   }
 
-  const home = petIn(cell);
-  const walk = task.worker === 'carrying' && route ? walkOf(route.from, route.to, slot) : null;
-  if (!walk || !route) {
+  const pile = task.worker === 'carrying' ? slot.pile : null;
+  if (!pile) {
     return (
       <>
-        {object(boxBeside(home), task.object)}
-        {standing(0, home, 'right', POSE[task.worker])}
+        {object(home.object, task.object)}
+        {standing(0, home.pets[0]!, POSE[task.worker])}
       </>
     );
   }
 
-  // Spots in this area's frame, whose origin is its circle's top-left, made floor spots for the walk.
-  const origin = { x: route.from.x - RADIUS, y: route.from.y - RADIUS };
-  const onFloor = ({ x, y }: Spot): Spot => ({ x: x + origin.x, y: y + origin.y });
-  const bounds = { left: 0, top: 0, right: floor.width - PET, bottom: floor.height - PET };
+  const walk = walkOf(rest, { x: origin.x + slot.at.x, y: origin.y + slot.at.y }, scale, pile);
+  const walking = walk.size / PET;
+  const bounds = { left: 0, top: 0, right: floor.width - walk.size, bottom: floor.height - walk.size };
   const load = task.carried ?? task.object;
+  const inArea = ({ x, y }: Spot): Spot => ({ x: x - origin.x, y: y - origin.y });
   return (
     <>
-      {object(boxBeside(home), task.object)}
-      {object(walk.box, load)}
-      {Array.from({ length: task.crew }, (_, index) => {
-        const ends = crewEnds(home, walk, index);
-        const trip: Trip = {
-          key: task.key,
-          index,
-          crew: task.crew,
-          from: onFloor(ends.from),
-          to: onFloor(ends.to),
-          bounds,
-          origin,
-        };
+      {object(home.object, task.object)}
+      {object({ at: inArea(walk.pile.at), size: walk.pile.size }, load, true)}
+      {walk.ends.map(({ from, to }, index) => {
+        const trip: Trip = { key: task.key, index, crew: task.crew, from, to, bounds, origin };
         return (
           <Walking key={index} taskKey={task.key} trip={trip} held={holds(index)}>
             {button(
               index,
-              PET,
+              walk.size,
               <span data-figure="" className="relative flex">
-                {figure('move', 'right')}
-                <span data-load="" className="absolute" style={{ left: LOAD.x, top: LOAD.y }}>
-                  <ObjectFigure look={load} frame={frame} size={LOAD.size} palette={palette} />
+                {figure('move', 'right', walk.size)}
+                <span data-load="" className="absolute" style={{ left: LOAD.x * walking, top: LOAD.y * walking }}>
+                  <ObjectFigure look={load} frame={frame} size={LOAD.size * walking} palette={palette} />
                 </span>
               </span>,
             )}

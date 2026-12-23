@@ -1,8 +1,9 @@
 // The Factory tab: the owner's work items as pets and what they work on, in the five areas of the team's flow. Intake is
-// seeded with tickets at several steps, of known and unknown types, and two Slack messages, one the owner added;
-// auto-refresh is off, so it stays as seeded. The Workspace remembers a Claude working on one ticket and one idle on
-// another, which it reopens at launch through the sandbox's fake `claude`. Herdr is the worker app, through the
-// sandbox's fake, and PLAT has a saved folder, so Start asks to confirm it.
+// seeded with tickets at several steps, of known and unknown types, two Slack messages, one the owner added, and eleven
+// more tickets in progress, so In Development is busy; auto-refresh is off, so it stays as seeded. The Workspace
+// remembers a Claude working on one ticket and one idle on another, which it reopens at launch through the sandbox's
+// fake `claude`. Herdr is the worker app, through the sandbox's fake, and PLAT has a saved folder, so Start asks to
+// confirm it.
 
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -20,6 +21,7 @@ const ADDED = 'Sam: the deploy checklist you asked about';
 const OTHER = 'Lee: does anyone know why the nightly export failed?';
 const CARRIED = 'Export the invoices as CSV';
 const BUG = 'Stop charging twice on a retried payment';
+const AREAS = ['Intake', 'In Development', 'In Review', 'In QA', 'Shipped'];
 
 let scratch: string;
 let userData: string;
@@ -64,6 +66,42 @@ const centre = (box: { x: number; y: number; width: number; height: number }) =>
   y: box.y + box.height / 2,
 });
 
+/** A pet or object at rest, by its task's key: the area it sits in, and how far its drawn box reaches past it. */
+interface Resting {
+  key: string;
+  kind: 'pet' | 'object' | 'pile';
+  area: string;
+  past: number;
+}
+
+/**
+ * Every pet and object at rest on the floor, with how far the furthest corner of what is drawn reaches past its area's
+ * circle (negative when inside): the circle inscribed in the area's box, whose width is the circle's. A pile sits in
+ * the area after its crew's.
+ */
+const resting = (): Promise<Resting[]> =>
+  floor().evaluate((element, names) => {
+    const groups = names.map((name) => element.querySelector(`[role="group"][aria-label="${name}"]`)!);
+    const circles = groups.map((group) => {
+      const box = group.getBoundingClientRect();
+      return { x: box.left + box.width / 2, y: box.top + box.width / 2, radius: box.width / 2 };
+    });
+    return groups.flatMap((group, index) =>
+      [...group.querySelectorAll('[data-object], [data-pet]:not([data-walking])')].map((thing) => {
+        const kind = thing.hasAttribute('data-pile') ? 'pile' : thing.hasAttribute('data-pet') ? 'pet' : 'object';
+        const at = kind === 'pile' ? index + 1 : index;
+        const circle = circles[at]!;
+        const drawn = thing.querySelector('button, svg')!.getBoundingClientRect();
+        const corners = [drawn.left, drawn.right].flatMap((x) => [drawn.top, drawn.bottom].map((y) => ({ x, y })));
+        const far = Math.max(...corners.map(({ x, y }) => Math.hypot(x - circle.x, y - circle.y)));
+        return { key: thing.getAttribute('data-task')!, kind, area: names[at]!, past: far - circle.radius } as const;
+      }),
+    );
+  }, AREAS);
+
+/** What at rest reaches past its circle's line, which is 2 px thick. */
+const spilling = async (): Promise<Resting[]> => (await resting()).filter(({ past }) => past > -2);
+
 async function launch(): Promise<void> {
   app = await electron.launch({
     args: [root],
@@ -98,6 +136,9 @@ test.beforeAll(async () => {
     ticket('PLAT-16', CARRIED, 'In Progress', { issueType: 'Story' }),
     ticket('PLAT-11', BUG, 'In Progress', { issueType: 'Bug' }),
     item('slack', 'C1-1765100000.0001', OTHER, null),
+    ...Array.from({ length: 11 }, (_, index) =>
+      ticket(`PLAT-${40 + index}`, `Busy work ${index + 1}`, 'In Progress', { issueType: 'Story' }),
+    ),
   ]);
   seedAdded(db, [item('slack', 'C2-1765100000.0004', ADDED, null)]);
   // A Claude left working on PLAT-16 and one left idle on PLAT-11: the Workspace reopens both.
@@ -201,7 +242,7 @@ test('an agent working on a task sends a crew of three carrying boxes to In Revi
   const crew = pets('PLAT-16');
   await expect(crew).toHaveCount(3);
   await expect(crew.first().getByRole('button')).toHaveAccessibleName(`PLAT-16: ${CARRIED}, an agent is working on it`);
-  // Its materials stay at home; the boxes it makes of them pile up by In Review.
+  // Its materials stay at home; the boxes it makes of them pile up in In Review.
   await expect(area('In Development').locator('[data-task="PLAT-16"][data-object="materials"]')).toHaveCount(1);
   await expect(area('In Development').locator('[data-task="PLAT-16"][data-object="box"]')).toHaveCount(1);
   await page.mouse.move(0, 0);
@@ -228,25 +269,51 @@ test('pointing at any pet of a crew stops it and shows its card, and clicking it
   await page.mouse.move(0, 0);
 });
 
-test('a crew follows the next area when it is dragged: its boxes stay just outside the circle', async () => {
+test('in a busy area, everything at rest sits inside its circle: each object, each pet by one, a pair and a pile', async () => {
+  await openFactory();
+  // Fifteen tasks: In Development's circle grows, and draws them smaller than a pet's full 54 px, with no room left over.
+  expect((await area('In Development').boundingBox())!.width).toBeGreaterThan(200);
+  expect((await task(`PLAT-2: ${MINE}, idle`).boundingBox())!.width).toBeLessThan(54);
+  await expect(area('In Development').getByLabel(/ more$/)).toHaveCount(0);
+
+  const all = await resting();
+  expect(all.filter(({ key, kind }) => key === 'PLAT-11' && kind === 'pet')).toHaveLength(2);
+  expect(all.filter(({ key, kind }) => key === 'PLAT-16' && kind === 'pile').map(({ area: name }) => name)).toEqual([
+    'In Review',
+  ]);
+  expect(all.length).toBeGreaterThan(30);
+  expect(all.filter(({ past }) => past > -2)).toEqual([]);
+
+  // Still inside in a smaller window, where the circles have less room to grow; then back to the window's own size.
+  const resize = (size: number[]) =>
+    app.evaluate(({ BrowserWindow }, [width, height]) => {
+      const window = BrowserWindow.getAllWindows()[0]!;
+      const was = window.getContentSize();
+      window.setContentSize(width!, height!);
+      return was;
+    }, size);
+  const was = await resize([960, 640]);
+  await expect.poll(async () => (await area('In Development').boundingBox())!.width).toBeLessThan(260);
+  expect(await spilling()).toEqual([]);
+  await resize(was);
+  await expect.poll(async () => (await area('In Development').boundingBox())!.width).toBeGreaterThan(280);
+});
+
+test("a crew follows the next area when it is dragged: its pile stays inside that area's circle", async () => {
   await openFactory();
   const review = area('In Review');
-  /** How far the pile of boxes sits from In Review's centre. */
-  const gap = async () => {
-    const circle = centre((await review.boundingBox())!);
-    const box = centre(
-      (await area('In Development').locator('[data-task="PLAT-16"][data-object="box"]').boundingBox())!,
-    );
-    // The area's box includes its name under the circle.
-    return Math.hypot(box.x - circle.x, box.y - (circle.y - 16));
-  };
-  const before = await gap();
+  const pile = floor().locator('[data-task="PLAT-16"][data-pile]');
+  const before = centre((await pile.boundingBox())!);
   const grip = centre((await review.getByTitle('Drag to move this area').boundingBox())!);
   await page.mouse.move(grip.x, grip.y);
   await page.mouse.down();
   await page.mouse.move(grip.x - 120, grip.y + 60, { steps: 6 });
+  // While it is held, and once it is dropped.
+  expect(await spilling()).toEqual([]);
   await page.mouse.up();
-  expect(await gap()).toBeCloseTo(before, -1);
+  expect(await spilling()).toEqual([]);
+  const after = centre((await pile.boundingBox())!);
+  expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeGreaterThan(20);
   // Each pet still walks.
   await page.mouse.move(0, 0);
   for (const travelled of await travels('PLAT-16', 1000)) expect(travelled).toBeGreaterThan(5);

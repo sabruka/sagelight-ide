@@ -239,3 +239,39 @@ high-level flow of ALL tickets should follow Intake -> In Dev -> In Review -> In
   frames): piles from one area stacked on one spot, so they now spread round the circle by slot; a pair overlapped
   its neighbour's cell, so it tucks in closer; shiny-box sparkles disappeared at 30 px, so they grew; and neighbouring
   keys shared a colour, hence the hash.
+
+## Everything inside its circle (sixth round)
+
+The owner: "Make sure the icons land squarely within the state areas." Objects sat across a circle's edge, a pair's
+outer pets hung over it, a busy area's cells ran past it, and piles sat just outside the next area by design.
+
+- **The fitting rule** (`fit.ts`, pure). Each thing at rest is a box: a package (50 × 50), a pet by its object, a
+  carrying crew of 2 or 3 in a row behind it (76, 86 or 96 × 54), a pair (110 × 54), and the **+N** chip (50 × 50).
+  `fit` lays the boxes in rows, in order, each row centred and as tall as the tallest box, each box on its row's floor.
+  For each number of rows a min-max split (dynamic programming over row breaks) keeps the furthest corner nearest the
+  centre. The fewest rows that fit the 100 px circle win, so two pets stand side by side. Otherwise the split that
+  reaches least far wins. Every box keeps 6 px inside the circle, and none overlap.
+- **Grow, then shrink, then count.** A circle grows from 100 px to fit its things at full size, up to the cap
+  `largestOn(floor)`: the largest radius, at most 150 px, at which the default layout's areas and names stay a name's
+  gap apart on this floor. That is 150 px in a 1280 × 820 window, about 109 px at 960 × 640, and 100 px at the
+  900 × 600 minimum. Past the cap, the area's things are drawn smaller, all at one scale, down to 60 % (a pet at
+  32 px still reads as itself). Past that, the most that fit show, and a **+N** chip takes a box for the rest. In a
+  1280 × 820 window an area holds 34 lone pets, 24 crews of three or 22 pairs before it counts.
+- **Piles** (`planFloor`, `layout.ts`). A crew's loads pile inside the next circle, in a box of their own, packed with
+  that area's tasks, so they never cover them. Piles take room first, so every shown crew has somewhere to put its
+  loads, and they come last in the rows. The circle then turns over left to right, top to bottom, or both, whichever
+  puts the piles nearest the area the crews come from. The crew stands on that side of its pile.
+- **Crew ends** (`walkOf`). A crew stands in a row by its object at home and by its pile, the first pet nearest, the
+  rest 10 px behind each other. It walks drawn at the smaller of its two areas' sizes, and its pile is drawn so too,
+  each bottom-centred in the room drawn for it, so both ends stay inside their circles. Walking pets in between cross
+  the floor freely.
+- **Proof.** `fit.test.ts` loops 0 to 40 boxes of six mixes (pets, crews, pairs, packages, all of them, random sizes)
+  through caps of 100 to 240 px. Every box is inside the circle less the margin, none overlap, the circle grows before
+  anything shrinks, and rows read in order. `layout.test.ts` runs busy scenes through `planFloor` at four floor
+  sizes and two layouts: every resting box and both ends of every crew lie inside their circles, and piles never cover
+  a task. The e2e seeds 15 tasks in In Development and measures every resting pet and object from the DOM, the pair
+  and the pile included, at rest, during a drag and in a 960 × 640 window.
+- **Looked at, then tuned** (1, 6, 15 and 30 tasks in one area, and a busy floor, with reduced motion so crews stand
+  at both ends). The first look was clean inside the circles, but the **+N** chip shrank to 12 px, so it keeps 14 px.
+  A 960 × 640 window overlapped grown circles, so the cap became floor-aware. A small crew from a busy area dropped a
+  full-size box, so its pile is drawn at its size.
