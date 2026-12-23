@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import type { AgentState, ItemId, WorkspaceSnapshot, WorkspaceSpace } from '@shared/domain';
-import { agentStateFor, claudeArgv, hookSettings, turnOverAfter } from './claude-hooks';
+import { agentStateFor, claudeArgv, hookSettings, promptAfter, SUBMIT_DELAY_MS } from './claude-hooks';
 
 export interface Pty {
   onData(listener: (data: string) => void): void;
@@ -123,9 +123,6 @@ interface Space {
 /** What a Claude cut off mid-work is told when Sagelight reopens it. */
 export const CONTINUE_PROMPT = 'Please continue.';
 
-/** How long after a message is typed its Enter follows, so Claude reads a keypress rather than the end of a paste. */
-export const SUBMIT_DELAY_MS = 150;
-
 export class Workspace {
   private readonly spaces: Space[];
   private disposed = false;
@@ -196,23 +193,23 @@ export class Workspace {
   /**
    * Sends `prompt` (one line) to the Space's Claude as the owner's next message. An ended Claude reopens its
    * conversation with it. A running one has it typed at its prompt, then Enter, but only while its turn is over:
-   * mid-turn, a permission prompt could take the Enter, so it throws instead. Anything the owner left typed at the
-   * prompt goes with it.
+   * mid-turn, a permission prompt could take the Enter, so it sends nothing and returns false. Anything the owner left
+   * typed at the prompt goes with it.
    */
-  send(spaceId: string, prompt: string): void {
+  send(spaceId: string, prompt: string): boolean {
     const space = this.space(spaceId);
     const claude = this.claudeOf(space);
     if (!claude?.alive) {
       this.resume(spaceId, prompt);
-      return;
+      return true;
     }
-    if (!space.ready)
-      throw new Error(`Claude in ${space.name} is busy, so nothing was sent. Try again once it's done.`);
+    if (!space.ready) return false;
     space.ready = false;
     claude.pty.write(prompt);
     setTimeout(() => {
       if (claude.alive && !this.disposed) claude.pty.write('\r');
     }, SUBMIT_DELAY_MS);
+    return true;
   }
 
   /**
@@ -278,7 +275,8 @@ export class Workspace {
     const space = this.spaces.find((candidate) => this.claudeOf(candidate)?.id === terminalId);
     const event = typeof payload.hook_event_name === 'string' ? payload.hook_event_name : '';
     if (!space || !this.claudeOf(space)?.alive) return;
-    space.ready = turnOverAfter(event) ?? space.ready;
+    const prompt = promptAfter(event);
+    if (prompt !== null) space.ready = prompt === 'ready';
     const state = agentStateFor(event);
     if (!state || space.agent === state) return;
     space.agent = state;

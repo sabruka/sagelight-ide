@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ItemId, LaunchToken } from '@shared/domain';
 import { NativeWorkspaceApp, type WorkspaceControl } from './native-app';
 
-function fakeWorkspace(known: string[], running: string[] = []) {
+function fakeWorkspace(known: string[], running: string[] = [], busy: string[] = []) {
   const calls: string[] = [];
   const workspace: WorkspaceControl = {
     openClaude: ({ itemId, title, folder, argv }) => {
@@ -12,7 +12,11 @@ function fakeWorkspace(known: string[], running: string[] = []) {
     has: (id) => known.includes(id),
     isRunning: (id) => running.includes(id),
     resume: (id) => calls.push(`resume ${id}`),
-    send: (id, prompt) => calls.push(`send ${id} ${prompt}`),
+    send: (id, prompt) => {
+      if (busy.includes(id)) return false;
+      calls.push(`send ${id} ${prompt}`);
+      return true;
+    },
     snapshot: () => ({
       spaces: known.map((id) => ({
         id,
@@ -73,9 +77,19 @@ describe('NativeWorkspaceApp', () => {
   it('sends a message to the Space, then shows it', async () => {
     const { workspace, calls } = fakeWorkspace(['space-1']);
     const revealed: string[] = [];
-    await new NativeWorkspaceApp(workspace, (id) => revealed.push(id)).send('space-1', 'Look at the comments');
+    const app = new NativeWorkspaceApp(workspace, (id) => revealed.push(id));
+    expect(await app.send('space-1', 'Look at the comments')).toBe('sent');
     expect(calls).toEqual(['send space-1 Look at the comments']);
     expect(revealed).toEqual(['space-1']);
+  });
+
+  it('says a Space whose Claude is mid-turn is busy, and shows nothing', async () => {
+    const { workspace, calls } = fakeWorkspace(['space-1'], ['space-1'], ['space-1']);
+    const revealed: string[] = [];
+    const app = new NativeWorkspaceApp(workspace, (id) => revealed.push(id));
+    expect(await app.send('space-1', 'Look at the comments')).toBe('busy');
+    expect(calls).toEqual([]);
+    expect(revealed).toEqual([]);
   });
 
   it('lists its Spaces as windows, and closes one it still has', async () => {

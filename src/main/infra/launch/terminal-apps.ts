@@ -1,11 +1,14 @@
 // The worker apps Start opens Claude in. Each takes the argv to run and the folder to run it in, and opens a new
 // tab (iTerm) or Space (Herdr) for it. They manage the session from there; Sagelight only asks whether it is still
-// open, so it can offer Resume, and brings it to the front when the owner resumes.
+// open, so it can offer Resume, brings it to the front when the owner resumes, and in iTerm types a PR's message into
+// it once Claude is ready for one.
 
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { z } from 'zod';
 import type { ItemId, LaunchToken, TerminalApp } from '@shared/domain';
+import { hookSettings, promptAfter, SUBMIT_DELAY_MS, type PromptState } from '../workspace/claude-hooks';
+import { HookEventTail } from '../workspace/hook-events';
 
 export interface TerminalLaunch {
   token: LaunchToken;
@@ -34,11 +37,10 @@ export interface TerminalAppLauncher {
   focus(handle: string): Promise<void>;
   /**
    * Sends `prompt` (one line) to the session's Claude as the owner's next message, and brings the app to the front on
-   * it. Only an app that knows when Claude is ready for one has it: the Workspace, whose sessions alone carry
-   * Sagelight's hooks. In iTerm or Herdr, Claude could be mid-turn, where the Enter would answer a permission prompt
-   * (and `herdr-app` can't type into a terminal at all), so the owner pastes the message there instead.
+   * it, but only once Claude's turn is over, as Sagelight's hooks in the session tell it: mid-turn, the Enter could
+   * answer a permission prompt. Absent in Herdr, as `herdr-app` can't type into a terminal.
    */
-  send?(handle: string, prompt: string): Promise<void>;
+  send?(handle: string, prompt: string): Promise<SendOutcome>;
   /**
    * Whether Claude still runs in a session `findSessions` found. Absent where it finds only sessions Claude runs in
    * (iTerm, Herdr); the Workspace also finds a Space whose Claude ended.
@@ -57,6 +59,13 @@ export interface OpenWindowHandle {
   handle: string;
   title: string | null;
 }
+
+/**
+ * What `send` did: sent the message; sent nothing as Claude is mid-turn (busy); or sent nothing as the app can't tell
+ * whether Claude is ready for it (unknown: no word yet from Sagelight's hooks in the session, none at all in one opened
+ * before them, or Claude's session ended), so the owner pastes it instead.
+ */
+export type SendOutcome = 'sent' | 'busy' | 'unknown';
 
 /** desktop.runTerminalApp in production: stdout, or a rejection carrying stderr and the spawn error code. */
 export type RunApp = (file: string, args: readonly string[]) => Promise<string>;
@@ -275,6 +284,37 @@ export const ITERM_FOCUS_SCRIPT = `on run argv
   return ""
 end run`;
 
+/**
+ * Shows the session whose unique id is `item 1 of argv` as `ITERM_FOCUS_SCRIPT` does, types `item 2 of argv` there
+ * with no newline, waits `item 3 of argv` milliseconds, then sends Enter (a carriage return) as a write of its own.
+ * Prints "ok" when it did. The text arrives as an osascript argument, so nothing is spliced into AppleScript source.
+ */
+export const ITERM_SEND_SCRIPT = `on run argv
+  set wanted to item 1 of argv
+  set theText to item 2 of argv
+  set submitDelay to ((item 3 of argv) as integer) / 1000
+  if application "iTerm" is not running then return ""
+  tell application "iTerm"
+    repeat with aWindow in windows
+      repeat with aTab in tabs of aWindow
+        repeat with aSession in sessions of aTab
+          if (unique id of aSession) is wanted then
+            select aWindow
+            tell aTab to select
+            tell aSession to select
+            activate
+            tell aSession to write text theText newline false
+            delay submitDelay
+            tell aSession to write text (character id 13) newline false
+            return "ok"
+          end if
+        end repeat
+      end repeat
+    end repeat
+  end tell
+  return ""
+end run`;
+
 /** The terminals running Claude, from `ps -A -o tty=,comm=`: `ttys004` for each line whose command is claude. */
 export function claudeTerminals(ps: string): Set<string> {
   const terminals = new Set<string>();
@@ -299,23 +339,44 @@ export function launchScript(launch: TerminalLaunch): string {
 export const itermCommand = (folder: string, script: string): string =>
   `cd ${posixQuote(folder)} && /bin/sh ${posixQuote(script)}`;
 
+/** A message as iTerm types it: one line, each run of control characters a space, so it presses no key. */
+const typedText = (message: string): string => message.replace(/\p{Cc}+/gu, ' ');
+
+/** The name a session's hook events are read by, `<session id>.jsonl`; null for an id unfit for a file name. */
+const eventsName = (session: string): string | null => (/^[\w:.-]+$/.test(session) ? `${session}.jsonl` : null);
+
 const describe = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /**
  * Opens a new iTerm tab through AppleScript. macOS asks the owner once to let Sagelight control iTerm. Claude rewrites
  * the tab's name, so a session is found by the unique id `open` returned: open while its tty still runs claude.
+ * Claude there runs with Sagelight's hooks, which append to `<launch token>.jsonl` beside the launch script;
+ * `<session id>.jsonl` links to it, so `send` reads where Claude's prompt is from the session id alone, after a
+ * restart too. A session opened before the hooks has no link, so `send` can't tell and types nothing.
  */
 export class ItermApp implements TerminalAppLauncher {
+  /** Where each session's Claude prompt is, by session id, as far as its hook events say. */
+  private readonly prompts = new Map<string, PromptState>();
+  private readonly events: HookEventTail;
+
   constructor(
     private readonly runners: TerminalAppRunners,
-    /** Where launch scripts go: `<userData>/launches`. */
+    /** Where launch scripts, and their Claude's hook events, go: `<userData>/launches`. */
     private readonly scriptsDir: string,
-  ) {}
+  ) {
+    this.events = new HookEventTail(scriptsDir, (session, payload) => {
+      const prompt = promptAfter(typeof payload.hook_event_name === 'string' ? payload.hook_event_name : '');
+      if (prompt !== null) this.prompts.set(session, prompt);
+    });
+  }
 
   async open(launch: TerminalLaunch): Promise<string | null> {
     mkdirSync(this.scriptsDir, { recursive: true });
     const script = join(this.scriptsDir, `${launch.token}.sh`);
-    writeFileSync(script, launchScript(launch), { mode: 0o700 });
+    const events = `${launch.token}.jsonl`;
+    const [binary, ...rest] = launch.argv;
+    const argv = [binary!, '--settings', hookSettings(join(this.scriptsDir, events)), ...rest];
+    writeFileSync(script, launchScript({ ...launch, argv }), { mode: 0o700 });
     let id: string;
     try {
       id = await this.runners.run('osascript', [
@@ -327,7 +388,41 @@ export class ItermApp implements TerminalAppLauncher {
     } catch (error) {
       throw new Error(`Couldn't open iTerm: ${describe(error)}`, { cause: error });
     }
-    return id.trim() || null;
+    const session = id.trim();
+    const link = eventsName(session);
+    if (link !== null) {
+      // Replaces any link left by name, so opening converges whatever was there.
+      rmSync(join(this.scriptsDir, link), { force: true });
+      symlinkSync(events, join(this.scriptsDir, link));
+    }
+    return session || null;
+  }
+
+  /**
+   * Types the message at Claude's prompt, then Enter, once its hooks say its turn is over; busy until they say so
+   * again, so a second message waits for Claude to take the first. Mid-turn it sends nothing; with no word from the
+   * hooks, or after Claude's session ended, it can't tell, so it sends nothing either.
+   */
+  async send(handle: string, prompt: string): Promise<SendOutcome> {
+    const name = eventsName(handle);
+    if (name !== null) this.events.drain(name);
+    const state = this.prompts.get(handle);
+    if (state !== 'ready') return state === 'busy' ? 'busy' : 'unknown';
+    this.prompts.set(handle, 'busy');
+    let typed: string;
+    try {
+      typed = await this.runners.run('osascript', [
+        '-e',
+        ITERM_SEND_SCRIPT,
+        handle,
+        typedText(prompt),
+        String(SUBMIT_DELAY_MS),
+      ]);
+    } catch (error) {
+      throw new Error(`Couldn't type into iTerm: ${describe(error)}`, { cause: error });
+    }
+    if (typed.trim() !== 'ok') throw new Error('That iTerm tab has closed.');
+    return 'sent';
   }
 
   async findSessions(probes: readonly SessionProbe[]): Promise<Map<string, string>> {

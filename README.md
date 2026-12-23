@@ -236,10 +236,15 @@ PLAT-482's Session**). How the message gets there depends on the app the session
 - **Workspace**: Sagelight types it into Claude's prompt once Claude's turn is over, and switches to the Space. While
   Claude works, the row says so and sends nothing. Anything left typed in Claude's prompt goes out with it. A Space
   whose Claude ended reopens the conversation with it.
-- **iTerm** and **Herdr**: Sagelight switches to the session and puts the message on your clipboard; the row says
-  **Paste the message into Claude in iTerm** (or Herdr). Neither app tells Sagelight when Claude is ready for a message
-  (Sagelight's hooks run only in the Workspace's sessions), and an Enter typed into a busy Claude could answer its
-  permission prompt; `herdr-app` can't type into a terminal at all.
+- **iTerm**: Sagelight switches to the tab and types the message into Claude's prompt, then Enter, once Claude's turn
+  is over. While Claude works, the row says so and sends nothing: an Enter typed into a busy Claude could answer its
+  permission prompt. Anything left typed in Claude's prompt goes out with it. Sagelight learns where Claude is from the
+  Claude Code hooks it adds to each tab it opens, as in the Workspace (`--settings`, writing to
+  `launches/<launch>.jsonl` in its profile). Where it can't tell, it types nothing: it switches to the tab and puts the
+  message on your clipboard, and the row says **Paste the message into Claude in iTerm**. That covers a tab opened
+  before Sagelight added the hooks, a Claude still starting, and one ended and started again by hand.
+- **Herdr**: Sagelight switches to the session and puts the message on your clipboard; the row says **Paste the
+  message into Claude in Herdr**. `herdr-app` can't type into a terminal.
 
 With no session open on the ticket, or on a PR naming no ticket (or two), each action opens its own session as before.
 
@@ -279,7 +284,7 @@ say why not, with a thumbs-up or thumbs-down for a bot; and to stop and ask you 
 - With none open there, it opens a new session the way Start does: Sagelight picks the PR's repo, asks **Open Claude
   in ~/git/web?**, and names the session for the ticket the PR names, **Review Comments: PLAT-482** (or for the PR,
   **Review Comments: acme/web#9**). Pressed again while that session is open, it goes into it the same way, typed in
-  the Workspace or copied for iTerm and Herdr; **Resume Review Comments** in the **+** switches to it.
+  the Workspace or iTerm, or copied for Herdr; **Resume Review Comments** in the **+** switches to it.
 
 Close without merging asks first: **Close PR** closes it, **Close PR with Comment** opens a box for a comment that GitHub
 posts on the PR as it closes (`gh pr close --comment`; ⌘↵ sends it), and **Cancel** closes nothing.

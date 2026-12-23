@@ -26,6 +26,7 @@ import {
 import {
   shortTitle,
   type OpenWindowHandle,
+  type SendOutcome,
   type SessionProbe,
   type TerminalAppLauncher,
   type TerminalLaunch,
@@ -104,18 +105,20 @@ const REVIEW_COMMENTS_ON_MINE =
   "Please look at any unresolved/unanswered/unresponded comment on https://github.com/acme/web/pull/11, and for each make a judgement. If you're unsure, stop and ask me. Either respond with an affirmation we'll implement the change (and do so + push) (with a thumbs-up emoji if the commenter is a bot), or a rejection as to why we're not going to do it (with a thumbs-down emoji if the commenter is a bot).";
 
 /**
- * A worker app that records what it opens, focuses and, when it `sends` at all (as the Workspace does), the messages
- * sent to its sessions. `open` returns `handle`; a probe counts as open when its title is in `openTitles` or one of its
- * handles is in `openHandles`. An app that sends also says which sessions Claude still runs in: those in `running`.
+ * A worker app that records what it opens, focuses and, when it sends at all (as iTerm and the Workspace do), the
+ * messages sent to its sessions: `send` answers `outcome`, recording the message only when that is 'sent'. `open`
+ * returns `handle`; a probe counts as open when its title is in `openTitles` or one of its handles is in `openHandles`.
+ * One like the Workspace also says which sessions Claude still runs in: those in `running`.
  */
 function fakeApp(
   name: string,
   opened: Array<{ app: string; launch: TerminalLaunch }>,
   handle: string | null = null,
-  sends = false,
+  like: 'herdr' | 'iterm' | 'workspace' = 'herdr',
 ) {
   const state = {
     sent: [] as [string, string][],
+    outcome: 'sent' as SendOutcome,
     openTitles: new Set<string>(),
     openHandles: new Set<string>(),
     probes: [] as SessionProbe[][],
@@ -146,10 +149,13 @@ function fakeApp(
       return state.windows;
     },
     close: async (handle) => void state.closed.push(handle),
-    ...(sends && {
-      send: async (to: string, prompt: string) => void state.sent.push([to, prompt]),
-      isRunning: (handle: string) => state.running.has(handle),
+    ...(like !== 'herdr' && {
+      send: async (to: string, prompt: string) => {
+        if (state.outcome === 'sent') state.sent.push([to, prompt]);
+        return state.outcome;
+      },
     }),
+    ...(like === 'workspace' && { isRunning: (handle: string) => state.running.has(handle) }),
   };
   return { app, state };
 }
@@ -176,8 +182,8 @@ function setup(
   };
   const opened: Array<{ app: string; launch: TerminalLaunch }> = [];
   const herdr = fakeApp('herdr', opened);
-  const iterm = fakeApp('iterm', opened, 'iterm-session-1');
-  const native = fakeApp('native', [], 'space-1', true);
+  const iterm = fakeApp('iterm', opened, 'iterm-session-1', 'iterm');
+  const native = fakeApp('native', [], 'space-1', 'workspace');
   const records = memoryRecords();
   const copied: ClipboardContent[] = [];
   const picks: Array<{ title: string; startAt: string | null }> = [];
@@ -610,7 +616,7 @@ describe('LaunchService.run', () => {
     expect(native.sent.map(([handle]) => handle)).toEqual(['space-qa', 'space-start']);
   });
 
-  it('switches to the ticket’s session in Herdr or iTerm with the prompt on the clipboard, opening nothing', async () => {
+  it('switches to the ticket’s session with the prompt on the clipboard in Herdr, or in iTerm when it can’t tell', async () => {
     const inHerdr = setup(pickWeb, { terminalApp: 'herdr' }, {}, [mine]);
     inHerdr.herdr.openTitles.add('PLAT-482');
 
@@ -626,6 +632,7 @@ describe('LaunchService.run', () => {
     const inIterm = setup(pickWeb, { terminalApp: 'herdr' }, {}, [askedForTicket]);
     inIterm.records.add({ itemId: ticket.id, purpose: 'pick-up', app: 'iterm', handle: 'iterm-session-1' });
     inIterm.iterm.openHandles.add('iterm-session-1');
+    inIterm.iterm.outcome = 'unknown';
 
     expect(await inIterm.service.run(askedForTicket.id, 'review')).toEqual({
       kind: 'copied',
@@ -635,6 +642,36 @@ describe('LaunchService.run', () => {
     expect(inIterm.copied.map(({ text }) => text)).toEqual([reviewPrompt(askedForTicket.url)]);
     expect(inIterm.iterm.focused).toEqual(['iterm-session-1']);
     expect(inIterm.opened).toEqual([]);
+  });
+
+  it('sends into the ticket’s iTerm session once Claude is ready there, copying nothing', async () => {
+    const { service, records, iterm, copied, opened } = setup(pickWeb, { terminalApp: 'iterm' }, {}, [mine]);
+    records.add({ itemId: ticket.id, purpose: 'pick-up', app: 'iterm', handle: 'iterm-session-1' });
+    iterm.openHandles.add('iterm-session-1');
+
+    expect(await service.run(mine.id, 'review-comments')).toEqual({ kind: 'sent', app: 'iterm', title: 'PLAT-482' });
+    expect(iterm.sent).toEqual([['iterm-session-1', REVIEW_COMMENTS_ON_MINE]]);
+    expect(copied).toEqual([]);
+    expect(opened).toEqual([]);
+  });
+
+  it('refuses, naming the session, while its Claude is mid-turn: nothing sent, copied or opened', async () => {
+    for (const [app, handle] of [
+      ['iterm', 'iterm-session-1'],
+      ['native', 'space-1'],
+    ] as const) {
+      const set = setup(pickWeb, { terminalApp: app }, {}, [mine]);
+      set.records.add({ itemId: ticket.id, purpose: 'pick-up', app, handle });
+      set[app].openHandles.add(handle);
+      set[app].outcome = 'busy';
+
+      await expect(set.service.run(mine.id, 'review-comments')).rejects.toThrow(
+        "Claude in PLAT-482 is busy, so nothing was sent. Try again once it's done.",
+      );
+      expect(set[app].focused).toEqual([]);
+      expect(set.copied).toEqual([]);
+      expect(set.opened).toEqual([]);
+    }
   });
 
   it('plans a new session for a nested PR whose ticket has none open, and for a PR naming no ticket', async () => {

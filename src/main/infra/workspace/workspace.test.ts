@@ -3,15 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ItemId, WorkspaceSnapshot } from '@shared/domain';
-import {
-  InMemorySpaceStore,
-  JsonSpaceStore,
-  SUBMIT_DELAY_MS,
-  Workspace,
-  type Pty,
-  type PtySpawn,
-  type StoredSpace,
-} from './workspace';
+import { SUBMIT_DELAY_MS } from './claude-hooks';
+import { InMemorySpaceStore, JsonSpaceStore, Workspace, type Pty, type PtySpawn, type StoredSpace } from './workspace';
 
 /** A pty that records what it was asked and lets the test print, exit, and see input. */
 class FakePty implements Pty {
@@ -226,7 +219,7 @@ describe('Workspace', () => {
       vi.useFakeTimers();
       const { workspace, ptys, spaceId } = started();
 
-      workspace.send(spaceId, 'Look at the comments');
+      expect(workspace.send(spaceId, 'Look at the comments')).toBe(true);
       expect(ptys[0]!.written).toBe('Look at the comments');
       vi.advanceTimersByTime(SUBMIT_DELAY_MS);
       expect(ptys[0]!.written).toBe('Look at the comments\r');
@@ -236,34 +229,43 @@ describe('Workspace', () => {
       vi.useFakeTimers();
       const { workspace, ptys, spaceId, claude } = started();
       workspace.hookEvent(claude, { hook_event_name: 'UserPromptSubmit' });
-      expect(() => workspace.send(spaceId, 'one')).toThrow('Claude in PLAT-482 is busy, so nothing was sent.');
+      expect(workspace.send(spaceId, 'one')).toBe(false);
       workspace.hookEvent(claude, { hook_event_name: 'PreToolUse' });
       // A permission prompt mid-turn.
       workspace.hookEvent(claude, { hook_event_name: 'Notification' });
-      expect(() => workspace.send(spaceId, 'two')).toThrow('is busy');
+      expect(workspace.send(spaceId, 'two')).toBe(false);
       expect(ptys[0]!.written).toBe('');
 
       workspace.hookEvent(claude, { hook_event_name: 'Stop' });
       // Its prompt sat idle a while.
       workspace.hookEvent(claude, { hook_event_name: 'Notification' });
-      workspace.send(spaceId, 'three');
+      expect(workspace.send(spaceId, 'three')).toBe(true);
       expect(ptys[0]!.written).toBe('three');
     });
 
     it('types one message per turn: a second waits until Claude has taken the first', () => {
       const { workspace, spaceId, claude } = started();
       workspace.send(spaceId, 'one');
-      expect(() => workspace.send(spaceId, 'two')).toThrow('is busy');
+      expect(workspace.send(spaceId, 'two')).toBe(false);
       workspace.hookEvent(claude, { hook_event_name: 'UserPromptSubmit' });
       workspace.hookEvent(claude, { hook_event_name: 'Stop' });
-      expect(() => workspace.send(spaceId, 'two')).not.toThrow();
+      expect(workspace.send(spaceId, 'two')).toBe(true);
+    });
+
+    it('takes no message between a session ending and the next starting, as /clear does', () => {
+      const { workspace, ptys, spaceId, claude } = started();
+      workspace.hookEvent(claude, { hook_event_name: 'SessionEnd' });
+      expect(workspace.send(spaceId, 'one')).toBe(false);
+      workspace.hookEvent(claude, { hook_event_name: 'SessionStart' });
+      expect(workspace.send(spaceId, 'two')).toBe(true);
+      expect(ptys[0]!.written).toBe('two');
     });
 
     it('reopens an ended Claude on its conversation with the message', () => {
       const { workspace, ptys, spaceId } = started();
       ptys[0]!.end(0);
 
-      workspace.send(spaceId, 'Look at the comments');
+      expect(workspace.send(spaceId, 'Look at the comments')).toBe(true);
 
       expect(ptys[1]!.options.argv.slice(0, 3)).toEqual(['/bin/claude', '--resume', 'id2']);
       expect(ptys[1]!.options.argv.slice(-2)).toEqual(['--', 'Look at the comments']);

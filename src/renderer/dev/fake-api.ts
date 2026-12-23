@@ -415,8 +415,8 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
           await wait(LATENCY_MS);
           const title = titleOf(into, open[into.id]![0]!);
           console.info(`[fake api] would hand ${purpose} on ${item.externalId} to`, title);
-          // Only the Workspace takes a message; iTerm and Herdr switch to the session with it on the clipboard.
-          return { kind: settings.terminalApp === 'native' ? 'sent' : 'copied', app: settings.terminalApp, title };
+          // The Workspace and iTerm type the message in; Herdr switches to the session with it on the clipboard.
+          return { kind: settings.terminalApp === 'herdr' ? 'copied' : 'sent', app: settings.terminalApp, title };
         }
         // Claude takes a moment to pick the repo.
         await wait(LATENCY_MS * 8);

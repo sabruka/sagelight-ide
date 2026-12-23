@@ -81,6 +81,7 @@ import { ClaudeLaunchAdvisor } from './infra/claude/claude-launch-advisor';
 import { JsonLaunchRecords } from './infra/launch/launch-records';
 import { LaunchService } from './infra/launch/launch-service';
 import { discoverRepos } from './infra/launch/repos';
+import { FakeIterm } from './infra/launch/fake-iterm';
 import { HerdrApp, ItermApp } from './infra/launch/terminal-apps';
 import { HookEventTail } from './infra/workspace/hook-events';
 import { NativeWorkspaceApp } from './infra/workspace/native-app';
@@ -366,6 +367,10 @@ export function compose(): Composition {
     run: (file: string, args: readonly string[]) => desktop.runTerminalApp(file, args),
     query: (file: string, args: readonly string[]) => desktop.queryTerminalApp(file, args),
   };
+  // e2e only: SAGELIGHT_FAKE_ITERM stands in for iTerm, running each tab's command in the background and recording
+  // each call in the file it names, so a spec can type into a fake Claude's session as Sagelight would.
+  const fakeIterm = process.env.SAGELIGHT_FAKE_ITERM ? new FakeIterm(process.env.SAGELIGHT_FAKE_ITERM) : null;
+  if (fakeIterm) disposers.push(() => fakeIterm.dispose());
   const claudeBinary = findOnPath('claude', process.env.PATH, process.platform) ?? 'claude';
   const workspaceDir = join(userData, 'workspace');
   mkdirSync(join(workspaceDir, 'events'), { recursive: true });
@@ -410,7 +415,7 @@ export function compose(): Composition {
     advisor: new ClaudeLaunchAdvisor(claude),
     repos: (roots) => discoverRepos(roots),
     apps: {
-      iterm: new ItermApp(runners, join(userData, 'launches')),
+      iterm: new ItermApp(fakeIterm?.runners ?? runners, join(userData, 'launches')),
       herdr: new HerdrApp(runners),
       native: new NativeWorkspaceApp(workspace, (spaceId) => broadcast(IPC.workspace.reveal, spaceId)),
     },

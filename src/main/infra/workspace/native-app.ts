@@ -1,4 +1,10 @@
-import type { OpenWindowHandle, SessionProbe, TerminalAppLauncher, TerminalLaunch } from '../launch/terminal-apps';
+import type {
+  OpenWindowHandle,
+  SendOutcome,
+  SessionProbe,
+  TerminalAppLauncher,
+  TerminalLaunch,
+} from '../launch/terminal-apps';
 import type { Workspace } from './workspace';
 
 export type WorkspaceControl = Pick<
@@ -49,8 +55,9 @@ export class NativeWorkspaceApp implements TerminalAppLauncher {
     this.reveal(handle);
   }
 
-  async send(handle: string, prompt: string): Promise<void> {
-    this.workspace.send(handle, prompt);
+  async send(handle: string, prompt: string): Promise<SendOutcome> {
+    if (!this.workspace.send(handle, prompt)) return 'busy';
     this.reveal(handle);
+    return 'sent';
   }
 }

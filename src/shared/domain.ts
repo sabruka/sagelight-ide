@@ -224,8 +224,8 @@ export interface ResumeResult {
 
 /**
  * What a Claude action (Start, QA, Review, Review Comments) did: sent its prompt into an open session as a new message,
- * switched to an open session whose app takes no message with the prompt on the clipboard, or found the folder for a
- * new session, which opens once the owner confirms it.
+ * switched to an open session it can't type into (Herdr, or an iTerm tab whose Claude it can't tell is ready) with the
+ * prompt on the clipboard, or found the folder for a new session, which opens once the owner confirms it.
  */
 export type ClaudeRun =
   | { kind: 'sent'; app: TerminalApp; title: string }

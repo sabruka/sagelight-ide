@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { agentStateFor, claudeArgv, hookSettings } from './claude-hooks';
+import { agentStateFor, claudeArgv, hookSettings, promptAfter } from './claude-hooks';
 
 describe('hookSettings', () => {
-  it('sends each state-changing hook event to the events file, the path quoted for the shell', () => {
+  it('sends each state-changing hook event, and the session ending, to the events file, its path quoted', () => {
     const settings = JSON.parse(hookSettings("/Users/me/Library/Application Support/Sagelight/it's/t1.jsonl")) as {
       hooks: Record<string, { hooks: { type: string; command: string }[] }[]>;
     };
@@ -12,6 +12,7 @@ describe('hookSettings', () => {
       'PreToolUse',
       'Notification',
       'Stop',
+      'SessionEnd',
     ]);
     const command = settings.hooks.Stop![0]!.hooks[0]!;
     expect(command.type).toBe('command');
@@ -29,7 +30,20 @@ describe('agentStateFor', () => {
     ['Notification', 'waiting'],
     ['Stop', 'done'],
     ['SubagentStop', null],
+    ['SessionEnd', null],
   ])('%s → %s', (event, state) => expect(agentStateFor(event)).toBe(state));
+});
+
+describe('promptAfter', () => {
+  it.each([
+    ['SessionStart', 'ready'],
+    ['Stop', 'ready'],
+    ['UserPromptSubmit', 'busy'],
+    ['PreToolUse', 'busy'],
+    ['SessionEnd', 'ended'],
+    ['Notification', null],
+    ['SubagentStop', null],
+  ])('%s → %s', (event, prompt) => expect(promptAfter(event)).toBe(prompt));
 });
 
 describe('claudeArgv', () => {

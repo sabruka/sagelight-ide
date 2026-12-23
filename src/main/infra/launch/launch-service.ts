@@ -340,8 +340,9 @@ export class LaunchService {
 
   /**
    * Every Claude action on an item. Where `sessionFor` finds a session, the action's prompt goes there as a new
-   * message: typed in by an app that takes one (the Workspace), else put on the clipboard as the app switches to the
-   * session (iTerm, Herdr). Otherwise it plans a new session, in `app` when given, for the owner to confirm.
+   * message: typed in once Claude's turn is over (the Workspace, and iTerm's sessions with Sagelight's hooks), refused
+   * mid-turn, else put on the clipboard as the app switches to the session (Herdr, and iTerm's sessions from before
+   * the hooks). Otherwise it plans a new session, in `app` when given, for the owner to confirm.
    */
   async run(itemId: ItemId, purpose: LaunchPurpose, app?: TerminalApp): Promise<ClaudeRun> {
     const item = this.deps.items.get(itemId);
@@ -352,10 +353,10 @@ export class LaunchService {
     const prompt = prPrompt(item, purpose);
     const into = this.deps.apps[session.app];
     const where = { app: session.app, title: session.title };
-    if (into.send) {
-      await into.send(session.handle, prompt);
-      return { kind: 'sent', ...where };
-    }
+    const outcome = (await into.send?.(session.handle, prompt)) ?? 'unknown';
+    if (outcome === 'busy')
+      throw new Error(`Claude in ${session.title} is busy, so nothing was sent. Try again once it's done.`);
+    if (outcome === 'sent') return { kind: 'sent', ...where };
     // Copied first, so the message is ready to paste once the app comes to the front.
     await this.deps.clipboard.write({ text: prompt, html: escapeHtml(prompt) });
     await into.focus(session.handle);

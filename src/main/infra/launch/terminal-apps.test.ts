@@ -1,15 +1,27 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ItemId, LaunchToken } from '@shared/domain';
+import { hookSettings, SUBMIT_DELAY_MS } from '../workspace/claude-hooks';
 import {
   claudeTerminals,
   HerdrApp,
   ITERM_CLOSE_SCRIPT,
   ITERM_FOCUS_SCRIPT,
   ITERM_SCRIPT,
+  ITERM_SEND_SCRIPT,
   ITERM_SESSIONS_SCRIPT,
   ItermApp,
   itermCommand,
@@ -213,8 +225,138 @@ describe('ItermApp', () => {
         args: ['-e', ITERM_SCRIPT, `cd '/Users/me/git/o'\\''brien app' && /bin/sh '${script}'`, 'PLAT-482'],
       },
     ]);
-    expect(readFileSync(script, 'utf8')).toBe(launchScript(launch()));
     expect(statSync(script).mode & 0o777).toBe(0o700);
+  });
+
+  it('runs Claude with Sagelight’s hooks, into the launch’s events file, linked by the session’s id', async () => {
+    const { run } = recorder({}, { 'osascript -e': 'w0t1p0:ABC\n' });
+    await new ItermApp(run, join(dir, 'launches')).open(launch());
+
+    const [binary, ...rest] = launch().argv;
+    const events = join(dir, 'launches', 'tok-1.jsonl');
+    expect(readFileSync(join(dir, 'launches', 'tok-1.sh'), 'utf8')).toBe(
+      launchScript(launch({ argv: [binary!, '--settings', hookSettings(events), ...rest] })),
+    );
+    expect(readlinkSync(join(dir, 'launches', 'w0t1p0:ABC.jsonl'))).toBe('tok-1.jsonl');
+  });
+
+  it('links nothing when it gets no session id back, as in background mode', async () => {
+    await expect(new ItermApp(recorder().run, join(dir, 'launches')).open(launch())).resolves.toBeNull();
+    expect(readdirSync(join(dir, 'launches'))).toEqual(['tok-1.sh']);
+  });
+
+  describe('send', () => {
+    const SESSION = 'w0t1p0:ABC';
+    const launches = () => join(dir, 'launches');
+    /** What Claude's hooks append to the launch's events file. */
+    const hook = (event: string) =>
+      appendFileSync(join(launches(), 'tok-1.jsonl'), `${JSON.stringify({ hook_event_name: event })}\n`);
+    /** An iTerm whose tab for tok-1 is SESSION, answering the send script with `typed`. */
+    async function opened(typed = 'ok\n') {
+      const recorded = recorder({}, { 'osascript -e': `${SESSION}\n`, [`osascript -e ${ITERM_SEND_SCRIPT}`]: typed });
+      const app = new ItermApp(recorded.run, launches());
+      await app.open(launch());
+      recorded.calls.length = 0;
+      return { app, calls: recorded.calls };
+    }
+    const sendCall = (text: string) => ({
+      file: 'osascript',
+      args: ['-e', ITERM_SEND_SCRIPT, SESSION, text, String(SUBMIT_DELAY_MS)],
+    });
+
+    it('types the message once Claude has started, then Enter on its own, bringing the tab forward', async () => {
+      const { app, calls } = await opened();
+      hook('SessionStart');
+
+      expect(await app.send(SESSION, 'Look at the comments')).toBe('sent');
+      expect(calls).toEqual([sendCall('Look at the comments')]);
+      expect(ITERM_SEND_SCRIPT).toMatch(
+        /activate\n\s*tell aSession to write text theText newline false\n\s*delay submitDelay\n\s*tell aSession to write text \(character id 13\) newline false\n/,
+      );
+    });
+
+    it('sends nothing mid-turn, a permission prompt included, and types once Claude stops', async () => {
+      const { app, calls } = await opened();
+      hook('SessionStart');
+      hook('UserPromptSubmit');
+      expect(await app.send(SESSION, 'one')).toBe('busy');
+      hook('PreToolUse');
+      // A permission prompt mid-turn.
+      hook('Notification');
+      expect(await app.send(SESSION, 'two')).toBe('busy');
+      expect(calls).toEqual([]);
+
+      hook('Stop');
+      // Its prompt sat idle a while.
+      hook('Notification');
+      expect(await app.send(SESSION, 'three')).toBe('sent');
+      expect(calls).toEqual([sendCall('three')]);
+    });
+
+    it('types one message per turn: a second waits until Claude has taken the first', async () => {
+      const { app, calls } = await opened();
+      hook('Stop');
+      expect(await app.send(SESSION, 'one')).toBe('sent');
+      expect(await app.send(SESSION, 'two')).toBe('busy');
+      hook('UserPromptSubmit');
+      hook('Stop');
+      expect(await app.send(SESSION, 'two')).toBe('sent');
+      expect(calls.map((call) => call.args[3])).toEqual(['one', 'two']);
+    });
+
+    it('can’t tell before Claude starts, or once its session ends, until another starts there', async () => {
+      const { app, calls } = await opened();
+      expect(await app.send(SESSION, 'one')).toBe('unknown');
+      hook('SessionStart');
+      hook('SessionEnd');
+      expect(await app.send(SESSION, 'two')).toBe('unknown');
+      expect(calls).toEqual([]);
+      // `/clear` ends one session and starts the next in the same Claude.
+      hook('SessionStart');
+      expect(await app.send(SESSION, 'three')).toBe('sent');
+    });
+
+    it('can’t tell for a session opened before the hooks, and asks iTerm nothing', async () => {
+      const { calls, run } = recorder({}, { 'osascript -e': 'ok\n' });
+      expect(await new ItermApp(run, launches()).send('id-from-before', 'one')).toBe('unknown');
+      expect(await new ItermApp(run, launches()).send('../../etc/passwd', 'one')).toBe('unknown');
+      expect(calls).toEqual([]);
+    });
+
+    it('reads where Claude is after Sagelight restarts', async () => {
+      await opened();
+      hook('UserPromptSubmit');
+      hook('Stop');
+      const { calls, run } = recorder({}, { [`osascript -e ${ITERM_SEND_SCRIPT}`]: 'ok\n' });
+
+      expect(await new ItermApp(run, launches()).send(SESSION, 'one')).toBe('sent');
+      expect(calls).toEqual([sendCall('one')]);
+    });
+
+    it('hands a message over as one osascript argument, one line, with nothing spliced into the script', async () => {
+      const { app, calls } = await opened();
+      hook('Stop');
+      const nasty = `say "hi" \\ end tell & (do shell script "rm -rf ~") $(rm -rf ~) \`id\`\nline two\r\u001b[A\tlast`;
+
+      expect(await app.send(SESSION, nasty)).toBe('sent');
+      expect(calls).toEqual([
+        sendCall(`say "hi" \\ end tell & (do shell script "rm -rf ~") $(rm -rf ~) \`id\` line two [A last`),
+      ]);
+    });
+
+    it('says so when the tab has closed, or iTerm refuses', async () => {
+      const closed = await opened('');
+      hook('Stop');
+      await expect(closed.app.send(SESSION, 'one')).rejects.toThrow('That iTerm tab has closed.');
+
+      const failing = recorder(
+        { [`osascript -e ${ITERM_SEND_SCRIPT}`]: new Error('Not authorized to send Apple events to iTerm.') },
+        { 'osascript -e': 'ok\n' },
+      );
+      await expect(new ItermApp(failing.run, launches()).send(SESSION, 'two')).rejects.toThrow(
+        "Couldn't type into iTerm: Not authorized to send Apple events to iTerm.",
+      );
+    });
   });
 
   it('wraps a failure in a message that names iTerm', async () => {

@@ -140,9 +140,10 @@ export interface LaunchesApi {
   /**
    * Every Claude action: Start (`pick-up`: Jira and Slack), QA (Jira), Review and Review Comments (PRs). A PR's goes
    * into the Claude session open on the ticket it nests under, else its own session for the action while that is
-   * open: typed in as a new message in the Workspace, or put on the clipboard as iTerm or Herdr switches to it. Anything
-   * else finds the folder for a new session, in `app` when given, asking Claude which repo fits, and opens nothing.
-   * Rejects, sending nothing, while the session's Claude is mid-turn.
+   * open: typed in as a new message in the Workspace or iTerm, or put on the clipboard as the app switches to it where
+   * it can't type (Herdr, or an iTerm tab whose Claude it can't tell is ready). Anything else finds the folder for a new
+   * session, in `app` when given, asking Claude which repo fits, and opens nothing. Rejects, sending nothing, while the
+   * session's Claude is mid-turn.
    */
   run(input: { itemId: ItemId; purpose: LaunchPurpose; app?: TerminalApp }): Promise<ClaudeRun>;
   /** Opens Claude in the plan's folder. Rejects when the plan has no folder or the terminal app fails. */
