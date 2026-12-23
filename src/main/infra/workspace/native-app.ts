@@ -1,7 +1,7 @@
 import type { OpenWindowHandle, SessionProbe, TerminalAppLauncher, TerminalLaunch } from '../launch/terminal-apps';
 import type { Workspace } from './workspace';
 
-export type WorkspaceControl = Pick<Workspace, 'openClaude' | 'has' | 'resume' | 'snapshot' | 'closeSpace'>;
+export type WorkspaceControl = Pick<Workspace, 'openClaude' | 'has' | 'resume' | 'send' | 'snapshot' | 'closeSpace'>;
 
 /**
  * Sagelight's own Workspace as a worker app. A Space stays findable after its Claude ends, even across restarts:
@@ -39,6 +39,11 @@ export class NativeWorkspaceApp implements TerminalAppLauncher {
 
   async focus(handle: string): Promise<void> {
     this.workspace.resume(handle);
+    this.reveal(handle);
+  }
+
+  async send(handle: string, prompt: string): Promise<void> {
+    this.workspace.send(handle, prompt);
     this.reveal(handle);
   }
 }

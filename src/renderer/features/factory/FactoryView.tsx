@@ -15,7 +15,7 @@ import { InlineError } from '../../ui/InlineError';
 import { PageHeader } from '../../ui/PageHeader';
 import { slackHidden } from '../intake/focus';
 import { useItemActions } from '../intake/item-actions';
-import { moreActions, primaryAction } from '../intake/item-launch';
+import { moreActions, parentResume, primaryAction } from '../intake/item-launch';
 import { showInIntake } from '../intake/show-in-intake';
 import { useIntakeSettings } from '../intake/useIntakeSettings';
 import { useIntakeSnapshot } from '../intake/useIntakeSnapshot';
@@ -158,14 +158,21 @@ function Floor({ scene, pet, layout, onLayout, items, sessions, recheck, jiraSit
   const [menu, setMenu] = useState<string | null>(null);
   const actions = useItemActions({ recheck });
 
-  const membersOf = (task: FactoryTask): Member[] =>
-    task.members.map((entry) => {
-      const primary = primaryAction(entry.item, items, sessions, entry.addedAt);
+  /** Each entry with its row's actions. A ticket leads its task, and its PRs send Review Comments to its session. */
+  const membersOf = (task: FactoryTask): Member[] => {
+    const [first] = task.members;
+    const ticket = first?.item.kind === 'jira' ? first : null;
+    const ticketPrimary = ticket && primaryAction(ticket.item, items, sessions, ticket.addedAt);
+    const parent = ticket && parentResume(ticket.item, ticketPrimary);
+    return task.members.map((entry) => {
+      const primary =
+        entry === ticket ? ticketPrimary : primaryAction(entry.item, items, sessions, entry.addedAt, parent);
       const more = primary
         ? moreActions(entry.item, primary, entry.addedAt, jiraSite, sessions[entry.item.id] ?? [])
         : [];
       return { entry, primary, more };
     });
+  };
 
   /** Closing a task's actions drops what they asked: a folder Start found goes, as if the owner said No. */
   const closeMenu = () => {

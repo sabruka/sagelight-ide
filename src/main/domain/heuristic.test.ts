@@ -73,6 +73,26 @@ describe('heuristic ranking', () => {
     });
   });
 
+  it('raises the owner’s unapproved PR with comments waiting on them to a change request too', () => {
+    const pr = makeItem('github-pr', 'acme/api#3', {
+      metadata: {
+        role: 'author',
+        draft: false,
+        reviewDecision: 'review-required',
+        unanswered: 1,
+        unansweredFrom: 'coderabbitai',
+      },
+    });
+    const changes = makeItem('github-pr', 'acme/api#4', {
+      metadata: { role: 'author', draft: false, reviewDecision: 'changes-requested' },
+    });
+
+    expect(assess(pr, now)).toMatchObject({
+      score: assess(changes, now).score,
+      rationale: '1 comment waits on you (coderabbitai)',
+    });
+  });
+
   it('lifts overdue Jira work above higher-priority work that is not due', () => {
     const overdue = makeItem('jira', 'PLAT-1', { metadata: { priority: 'Medium', due: '2026-12-04' } });
     const high = makeItem('jira', 'PLAT-2', { metadata: { priority: 'High' } });

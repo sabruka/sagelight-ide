@@ -33,6 +33,12 @@ export interface TerminalAppLauncher {
   /** Brings the app to the front on the session. */
   focus(handle: string): Promise<void>;
   /**
+   * Sends `prompt` (one line) to the session's Claude as the owner's next message, and brings the app to the front on
+   * it. Only an app that knows when Claude is ready for one has it: the Workspace. iTerm and Herdr can't tell whether
+   * Claude is mid-turn, where the Enter could answer a permission prompt, so Review Comments opens a new session there.
+   */
+  send?(handle: string, prompt: string): Promise<void>;
+  /**
    * Every tab or Space open in the app, Claude still running in it or not, with the handle `close` takes and its name
    * (null when the app can't tell it). Empty when the app isn't running.
    */

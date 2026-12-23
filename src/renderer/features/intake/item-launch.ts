@@ -1,5 +1,6 @@
-// A row's primary action (Merge, Mark Ready for Review, Resume, QA, Start or Remove from Intake) and the other actions under its +. Main
-// checks the same launch rules (launch-service.ts) before it plans anything, and GitHub's own checks before it merges.
+// A row's primary action (Review Comments, Merge, Mark Ready for Review, Resume, QA, Start or Remove from Intake) and the
+// other actions under its +. Main checks the same launch rules (launch-service.ts) before it plans anything, and
+// GitHub's own checks before it merges.
 
 import {
   TERMINAL_APPS,
@@ -15,6 +16,7 @@ import { ticketFinished } from '@shared/tickets';
 import { flowNeighbours, ideStatusOf, isStepOnly, NEXT_STATUS, type FlowStep, type MoveTarget } from '@shared/statuses';
 import type { IconName } from '../../ui/Icon';
 import { mergeAvailability, offersClose } from './merge';
+import { readUnanswered } from './metadata';
 
 /** Start runs the owner's pick-up skill on a Jira ticket, or Claude's own prompt on a Slack message. */
 export const offersStart = (item: Pick<IntakeItem, 'kind'>): boolean => item.kind === 'jira' || item.kind === 'slack';
@@ -69,10 +71,40 @@ export type PrimaryAction =
   | { kind: 'resume'; purpose: LaunchPurpose }
   | { kind: 'launch'; purpose: LaunchPurpose }
   /** A Done (or Won't Do) ticket the owner added: Remove from Intake leads, and `under`, what led before, goes under the +. */
-  | { kind: 'remove'; under: Extract<PrimaryAction, { kind: 'resume' | 'launch' }> | null };
+  | { kind: 'remove'; under: Extract<PrimaryAction, { kind: 'resume' | 'launch' }> | null }
+  /**
+   * The owner's own PR with comments waiting on them: Claude answers them in `session`, a Claude session already open,
+   * else in a new one. `under`, what led before, goes under the +.
+   */
+  | { kind: 'review-comments'; pr: IntakeItem; session: ClaudeSession | null; under: PullRequestLead };
 
-/** A PR row leads with Merge, or Mark Ready for Review on the owner's draft; someone else's draft has none. */
-function pullRequestAction(pr: IntakeItem): PrimaryAction | null {
+/** A Claude session open on `item`, opened for `purpose`. */
+export interface ClaudeSession {
+  item: IntakeItem;
+  purpose: LaunchPurpose;
+}
+
+/** What a PR row leads with when no comments wait on the owner. */
+type PullRequestLead = Extract<PrimaryAction, { kind: 'merge' | 'merge-blocked' | 'mark-ready' }>;
+
+/**
+ * A PR row leads with Merge, or Mark Ready for Review on the owner's draft; someone else's draft has none. The owner's
+ * own PR with comments waiting on them leads with Review Comments over either, into the Claude session open on the
+ * ticket it nests under (`parent`), else the PR's own Review Comments session while that is open.
+ */
+function pullRequestAction(pr: IntakeItem, sessions: OpenSessions, parent: ParentResume | null): PrimaryAction | null {
+  const lead = pullRequestLead(pr);
+  if (lead === null || pr.metadata.role !== 'author' || readUnanswered(pr.metadata).count === 0) return lead;
+  const session = parent
+    ? { item: parent.ticket, purpose: parent.purpose }
+    : sessions[pr.id]?.includes('review-comments')
+      ? ({ item: pr, purpose: 'review-comments' } as const)
+      : null;
+  return { kind: 'review-comments', pr, session, under: lead };
+}
+
+/** Mark Ready on the owner's draft, nothing on someone else's, else Merge: enabled while GitHub would merge. */
+function pullRequestLead(pr: IntakeItem): PullRequestLead | null {
   if (pr.metadata.draft === true) return pr.metadata.role === 'author' ? { kind: 'mark-ready', pr } : null;
   const availability = mergeAvailability(pr);
   if ('blocked' in availability) return { kind: 'merge-blocked', reason: availability.blocked };
@@ -80,17 +112,19 @@ function pullRequestAction(pr: IntakeItem): PrimaryAction | null {
 }
 
 /**
- * The one button a row leads with. A PR row: Merge or Mark Ready. A ticket: its PR ready to merge first, then Remove
- * from Intake on a finished ticket the owner added (`addedAt`), then a Claude session already open for what the ticket
- * needs now, then opening one.
+ * The one button a row leads with. A PR row: Review Comments, then Merge or Mark Ready; `parent` is the Resume of the
+ * ticket it nests under, where Review Comments goes. A ticket: its PR ready to merge first, then Remove from Intake on
+ * a finished ticket the owner added (`addedAt`), then a Claude session already open for what the ticket needs now,
+ * then opening one.
  */
 export function primaryAction(
   item: IntakeItem,
   items: readonly IntakeItem[],
   sessions: OpenSessions,
   addedAt: IsoDate | null = null,
+  parent: ParentResume | null = null,
 ): PrimaryAction | null {
-  if (item.kind === 'github-pr') return pullRequestAction(item);
+  if (item.kind === 'github-pr') return pullRequestAction(item, sessions, parent);
   const purpose = launchPurpose(item);
   if (purpose === null) return null;
   const merge = mergeablePullRequest(item, items);
@@ -116,6 +150,10 @@ export function parentResume(parent: IntakeItem | null, parentPrimary: PrimaryAc
 /** What the + next to the primary offers. */
 export type MoreAction =
   | { type: 'merge'; method: MergeMethod }
+  /** Merge, under the + when Review Comments leads a PR GitHub would refuse to merge: shown disabled, saying why. */
+  | { type: 'merge-blocked'; reason: string }
+  /** Mark Ready for Review, under the + when Review Comments leads the owner's draft. */
+  | { type: 'mark-ready' }
   | { type: 'copy-review-request' }
   | { type: 'close' }
   | { type: 'close-wont-do' }
@@ -139,8 +177,10 @@ export const offersReview = (item: IntakeItem): boolean =>
   item.kind === 'github-pr' && item.metadata.role === 'review-requested';
 
 /**
- * The +'s actions: on a PR someone asked the owner to review, Resume when its review session is open (`open`: the
- * purposes of the item's open sessions), else Review with each worker app; then, on a PR row, the repo's merge methods the primary doesn't use (none while GitHub would refuse), then
+ * The +'s actions: what Review Comments took the lead from, first: every merge method, Mark Ready for Review, or Merge
+ * disabled; Resume Review Comments while that session is open (`open`: the purposes of the item's open sessions); on a
+ * PR someone asked the owner to review, Resume when its review session is open, else Review with each worker app; then,
+ * on a PR row, the repo's merge methods the primary doesn't use (none while GitHub would refuse), then
  * Copy Review Request Message on every PR, then Close on the owner's own PR; Move Ticket to In Review on a Jira ticket
  * In Progress, Move to In QA on one In Review, or Close Ticket as Done on one In QA (each read with the owner's status
  * translations); else the step forward along the flow (Backlog to Selected for Development to In Development), then
@@ -159,6 +199,8 @@ export function moreActions(
   const actions: MoreAction[] = [];
   const under = primary?.kind === 'remove' ? primary.under : primary;
   if (primary?.kind === 'remove' && under?.kind === 'resume') actions.push({ type: 'resume', purpose: under.purpose });
+  if (primary?.kind === 'review-comments') actions.push(...leadUnder(item, primary.under));
+  if (open.includes('review-comments')) actions.push({ type: 'resume', purpose: 'review-comments' });
   if (offersReview(item)) {
     if (open.includes('review')) actions.push({ type: 'resume', purpose: 'review' });
     else for (const app of TERMINAL_APPS) actions.push({ type: 'launch-with', purpose: 'review', app });
@@ -189,6 +231,20 @@ export function moreActions(
   return actions;
 }
 
+/** A PR row's lead, under the + once Review Comments took its place. */
+function leadUnder(pr: IntakeItem, lead: PullRequestLead): MoreAction[] {
+  switch (lead.kind) {
+    case 'merge': {
+      const availability = mergeAvailability(pr);
+      return 'methods' in availability ? availability.methods.map((method) => ({ type: 'merge', method })) : [];
+    }
+    case 'merge-blocked':
+      return [{ type: 'merge-blocked', reason: lead.reason }];
+    case 'mark-ready':
+      return [{ type: 'mark-ready' }];
+  }
+}
+
 /** The Jira API is set up for the ticket's own site. */
 function apiHandles(item: IntakeItem, jiraSite: string | null): boolean {
   if (jiraSite === null) return false;
@@ -200,7 +256,12 @@ function apiHandles(item: IntakeItem, jiraSite: string | null): boolean {
 }
 
 /** What the button or menu item that opens Claude for a purpose reads. */
-export const LAUNCH_LABEL: Record<LaunchPurpose, string> = { 'pick-up': 'Start', qa: 'QA', review: 'Review' };
+export const LAUNCH_LABEL: Record<LaunchPurpose, string> = {
+  'pick-up': 'Start',
+  qa: 'QA',
+  review: 'Review',
+  'review-comments': 'Review Comments',
+};
 
 /** The primary button's label and icon. Every primary reads "Label ▷": the icon goes after the label. */
 export function primaryPresentation(action: PrimaryAction, item: IntakeItem): { label: string; icon: IconName } {
@@ -216,6 +277,8 @@ export function primaryPresentation(action: PrimaryAction, item: IntakeItem): { 
       return { label: LAUNCH_LABEL[action.purpose], icon: 'play' };
     case 'remove':
       return { label: 'Remove from Intake', icon: 'x' };
+    case 'review-comments':
+      return { label: LAUNCH_LABEL['review-comments'], icon: 'play' };
   }
 }
 
@@ -223,6 +286,7 @@ const PURPOSE_HINT: Record<LaunchPurpose, string> = {
   'pick-up': 'open Claude on',
   qa: 'open Claude to QA',
   review: 'open Claude to review',
+  'review-comments': 'open Claude to answer the comments on',
 };
 
 /** What the primary does, for its tooltip and the Factory's menu: "open Claude on PLAT-482". */
@@ -241,5 +305,9 @@ export function primaryHint(action: PrimaryAction, item: IntakeItem): string {
       return `${PURPOSE_HINT[action.purpose]} ${subject}`;
     case 'remove':
       return `it is finished: take ${subject} out of Intake`;
+    case 'review-comments':
+      return action.session
+        ? `have the Claude session open on ${action.session.item.externalId} answer the comments waiting on you`
+        : `${PURPOSE_HINT['review-comments']} ${action.pr.externalId}`;
   }
 }

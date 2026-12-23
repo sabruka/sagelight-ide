@@ -224,6 +224,13 @@ function review(node: PrNode, ignored: ReadonlySet<string>) {
   };
 }
 
+/**
+ * Whether the PR's comments may wait on its author: the owner's own once out of draft, approved or not, and anyone's
+ * once approved, where a merge is near.
+ */
+const readsComments = (node: PrNode, role: GithubPrMetadata['role'], ignored: ReadonlySet<string>): boolean =>
+  (role === 'author' && !node.isDraft) || review(node, ignored).decision === 'approved';
+
 function pullRequest(
   node: PrNode,
   role: GithubPrMetadata['role'],
@@ -311,8 +318,11 @@ export class GhSource implements ItemSource {
     const ignored = new Set(this.ignoredReviewers().map(reviewerKey));
     const reviewing = data.reviewRequested.nodes.filter(open);
     const authored = data.authored.nodes.filter(open);
-    const approved = [...reviewing, ...authored].filter((n) => review(n, ignored).decision === 'approved');
-    const waiting = await this.unanswered(approved, ignored, signal);
+    const asked = [
+      ...reviewing.filter((n) => readsComments(n, 'review-requested', ignored)),
+      ...authored.filter((n) => readsComments(n, 'author', ignored)),
+    ];
+    const waiting = await this.unanswered(asked, ignored, signal);
     const items = [
       ...reviewing.map((n) => pullRequest(n, 'review-requested', ignored, waiting.get(n.url))),
       ...authored.map((n) => pullRequest(n, 'author', ignored, waiting.get(n.url))),
@@ -369,12 +379,12 @@ export class GhSource implements ItemSource {
 
   private async withWaiting(node: PrNode, role: GithubPrMetadata['role'], signal: AbortSignal) {
     const ignored = new Set(this.ignoredReviewers().map(reviewerKey));
-    const approved = review(node, ignored).decision === 'approved';
-    const waiting = approved ? await this.unanswered([node], ignored, signal) : new Map<string, string[]>();
+    const asked = readsComments(node, role, ignored);
+    const waiting = asked ? await this.unanswered([node], ignored, signal) : new Map<string, string[]>();
     return pullRequest(node, role, ignored, waiting.get(node.url));
   }
 
-  /** Who each approved PR waits on, by URL. Empty when GitHub cannot say: a PR then shows nothing unanswered. */
+  /** Who each PR waits on, by URL. Empty when GitHub cannot say: a PR then shows nothing unanswered. */
   private async unanswered(
     prs: readonly PrNode[],
     ignored: ReadonlySet<string>,
@@ -394,7 +404,7 @@ export class GhSource implements ItemSource {
       );
     } catch (error) {
       if (signal.aborted) throw error;
-      console.warn('[github] could not read comments on approved PRs', error);
+      console.warn('[github] could not read comments on PRs', error);
       return new Map();
     }
   }

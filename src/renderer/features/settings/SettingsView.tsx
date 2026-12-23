@@ -330,7 +330,7 @@ function SettingsForm({ settings, onSaved }: { settings: AppSettings; onSaved: (
       <Section title="GitHub" {...sectionProps('github')}>
         <Field
           label="Ignore reviews from"
-          description="Their approvals don't count: a PR only they approved is not ready to merge. GitHub logins, comma-separated."
+          description="Their approvals don't count: a PR only they approved is not ready to merge. Their comments never wait on you. GitHub logins, comma-separated."
         >
           <TextField
             key={ignoredReviewers}

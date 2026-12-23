@@ -179,10 +179,10 @@ export const TERMINAL_APPS = ['iterm', 'herdr', 'native'] as const;
 export type TerminalApp = (typeof TERMINAL_APPS)[number];
 
 /**
- * Why Claude starts on an item: the owner picks it up (Start), QAs a ticket that is In QA, or reviews a PR someone
- * asked them to review.
+ * Why Claude starts on an item: the owner picks it up (Start), QAs a ticket that is In QA, reviews a PR someone asked
+ * them to review, or answers the comments waiting on their own PR (Review Comments).
  */
-export const LAUNCH_PURPOSES = ['pick-up', 'qa', 'review'] as const;
+export const LAUNCH_PURPOSES = ['pick-up', 'qa', 'review', 'review-comments'] as const;
 export type LaunchPurpose = (typeof LAUNCH_PURPOSES)[number];
 
 /**

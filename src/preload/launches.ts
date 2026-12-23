@@ -9,4 +9,5 @@ export const launches: LaunchesApi = {
   discard: (token) => ipcRenderer.invoke(IPC.launches.discard, token),
   sessions: () => ipcRenderer.invoke(IPC.launches.sessions),
   resume: (input) => ipcRenderer.invoke(IPC.launches.resume, input),
+  sendReviewComments: (input) => ipcRenderer.invoke(IPC.launches.sendReviewComments, input),
 };

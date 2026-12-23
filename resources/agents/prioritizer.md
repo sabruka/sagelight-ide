@@ -18,7 +18,7 @@ Weigh, roughly in this order:
 
 The owner's own open PRs (kind `github-pr`, `role: author`, `draft: false`) are their work in flight, so they weigh more than other items of the same urgency. Among them, the oldest (`createdAt`) comes first.
 
-An approved PR with `unanswered` above 0 still has comments waiting on its author (left by `unansweredFrom`): it is not ready to merge. On the owner's own PR, weigh it like a change request, and name who waits, for example "Approved (jo-lee), but 2 comments wait on you (wongbsn)".
+A PR with `unanswered` above 0 still has comments waiting on its author (left by `unansweredFrom`, bots included): an approved one is not ready to merge. On the owner's own PR, approved or not, weigh it like a change request, and name who waits, for example "Approved (jo-lee), but 2 comments wait on you (wongbsn)" or "1 comment waits on you (coderabbitai)".
 
 A Slack item's `certainty` (0–100, with `certaintyReason`) says how sure the Slack scout is that it needs the owner. Slack items asked of the team rather than the owner (neither `isDm` nor `mention`: review requests and questions posted to a channel) are not blocking on the owner, so they rank below the owner’s own started Jira tickets and open PRs, whatever their `certainty`. Among themselves, the surer and the older come first. An unanswered on-call question (`onCall: true`) is the exception: weigh it under Severity.
 

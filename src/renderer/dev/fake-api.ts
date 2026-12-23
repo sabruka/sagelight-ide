@@ -19,7 +19,7 @@ import type {
   SourceId,
 } from '@shared/domain';
 import type { SagelightApi, Unsubscribe } from '@shared/ipc';
-import { projectsOf, reviewSessionTitle } from '@shared/jira-keys';
+import { projectsOf, reviewSessionTitle, ticketOfPullRequest } from '@shared/jira-keys';
 import { PET_IDS, PET_KEYS } from '@shared/pets';
 import { mergeAvailability, offersClose } from '../features/intake/merge';
 import { createFakePlanning } from './fake-planning';
@@ -215,7 +215,10 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
   /** The launch's tab or Space name, as main gives it. */
   function titleOf(item: IntakeItem, purpose: LaunchPlan['purpose']): string {
     if (purpose === 'qa') return `QA ${item.externalId}`;
-    if (purpose === 'review') return reviewSessionTitle(item, projectsOf([...rows.values()].map((r) => r.item)));
+    const projects = projectsOf([...rows.values()].map((r) => r.item));
+    if (purpose === 'review') return reviewSessionTitle(item, projects);
+    if (purpose === 'review-comments')
+      return `Review Comments: ${ticketOfPullRequest(item, projects) ?? item.externalId}`;
     return item.kind === 'jira' ? item.externalId : item.title;
   }
 
@@ -234,7 +237,7 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
         ? item.kind === 'jira' || item.kind === 'slack'
         : purpose === 'qa'
           ? item.kind === 'jira'
-          : item.kind === 'github-pr' && item.metadata.role === 'review-requested';
+          : item.kind === 'github-pr' && item.metadata.role === (purpose === 'review' ? 'review-requested' : 'author');
     if (!offered) throw new Error(`Not offered on ${item.kind} items.`);
     const folder = folderFor(item);
     const made: LaunchPlan = {
@@ -432,6 +435,15 @@ export function createFakeApi(scenario: FakeScenario, clock: () => Date = () => 
         const { item } = row(itemId);
         console.info(`[fake api] would switch to ${settings.terminalApp}`, item.externalId);
         return { app: settings.terminalApp, title: titleOf(item, purpose) };
+      },
+      sendReviewComments: async ({ itemId, session }) => {
+        await wait(LATENCY_MS);
+        if (!open[session.itemId]?.includes(session.purpose)) return null;
+        const { item } = row(session.itemId);
+        console.info(`[fake api] would send Review Comments on ${itemId} to`, item.externalId);
+        // Only the Workspace takes a message into a running session; the others open a new one.
+        if (settings.terminalApp !== 'native') return null;
+        return { app: settings.terminalApp, title: titleOf(item, session.purpose) };
       },
     },
     maintenance: {

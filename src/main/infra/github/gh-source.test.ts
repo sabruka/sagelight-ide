@@ -203,8 +203,11 @@ describe('GhSource', () => {
   });
 
   it('asks gh for every search in one GraphQL call, without a shell', async () => {
+    // A draft nobody approved has no comments to read, so the searches are the only call.
     const exec = vi.fn(
-      replying(authoredPr({ reviewDecision: 'REVIEW_REQUIRED', latestOpinionatedReviews: { nodes: [] } })),
+      replying(
+        authoredPr({ isDraft: true, reviewDecision: 'REVIEW_REQUIRED', latestOpinionatedReviews: { nodes: [] } }),
+      ),
     );
     const signal = new AbortController().signal;
 
@@ -224,7 +227,7 @@ describe('GhSource', () => {
     expect(options?.signal).toBe(signal);
   });
 
-  describe('unanswered comments on an approved PR', () => {
+  describe('unanswered comments', () => {
     const waiting = {
       author: { login: 'owner-invented' },
       comments: { nodes: [] },
@@ -255,7 +258,7 @@ describe('GhSource', () => {
         return { stdout: JSON.stringify(comments), stderr: '' };
       };
 
-    it('reads who is waiting on the author, in a second call for approved PRs only', async () => {
+    it('reads who is waiting on the author in a second call, leaving out drafts and others’ unapproved PRs', async () => {
       const exec = vi.fn(routing(fixture, { data: { pr0: { pullRequest: waiting } } }));
       const items = await fetch(exec);
 
@@ -267,6 +270,19 @@ describe('GhSource', () => {
       expect(approved.metadata).toMatchObject({ unanswered: 1, unansweredFrom: 'wongbsn' });
       const others = items.filter((item) => item.kind === 'github-pr' && item.externalId !== 'acme/web#88');
       for (const other of others) expect(other.metadata).toMatchObject({ unanswered: 0, unansweredFrom: '' });
+    });
+
+    it('reads the owner’s own PR out of draft before anyone approves it', async () => {
+      const search = authoredPr({ reviewDecision: 'REVIEW_REQUIRED', latestOpinionatedReviews: { nodes: [] } });
+      const exec = vi.fn(routing(search, { data: { pr0: { pullRequest: waiting } } }));
+      const [item] = await fetch(exec);
+
+      expect(exec).toHaveBeenCalledTimes(2);
+      expect(item!.metadata).toMatchObject({
+        reviewDecision: 'review-required',
+        unanswered: 1,
+        unansweredFrom: 'wongbsn',
+      });
     });
 
     it('keeps the PRs, with nothing unanswered, when the comments call fails', async () => {

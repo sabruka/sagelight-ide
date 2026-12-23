@@ -8,6 +8,7 @@ import {
   offersStart,
   parentResume,
   primaryAction,
+  primaryHint,
   primaryPresentation,
   type PrimaryAction,
 } from './item-launch';
@@ -153,6 +154,54 @@ describe('primaryAction', () => {
   });
 });
 
+describe('primaryAction on a PR with comments waiting on the owner', () => {
+  const none: OpenSessions = {};
+  /** The owner's own PR, one bot comment waiting on them. */
+  const waiting = (metadata: IntakeItem['metadata'] = {}) =>
+    pr('web#1', { role: 'author', unanswered: 1, unansweredFrom: 'coderabbitai', ...metadata });
+
+  it('leads with Review Comments, keeping Merge, Merge blocked or Mark Ready to go under the +', () => {
+    const clean = waiting();
+    expect(primaryAction(clean, [], none)).toEqual({
+      kind: 'review-comments',
+      pr: clean,
+      session: null,
+      under: { kind: 'merge', pr: clean, method: 'squash' },
+    });
+    expect(primaryAction(waiting({ mergeState: 'dirty' }), [], none)).toMatchObject({
+      kind: 'review-comments',
+      under: { kind: 'merge-blocked', reason: 'Has conflicts' },
+    });
+    const draft = waiting({ draft: true });
+    expect(primaryAction(draft, [], none)).toMatchObject({ kind: 'review-comments', under: { kind: 'mark-ready' } });
+  });
+
+  it('sends it to the session open on the ticket the PR nests under, else the PR’s own Review Comments session', () => {
+    const clean = waiting();
+    const parent = { ticket: inReview, purpose: 'pick-up' } as const;
+    expect(primaryAction(clean, [], none, null, parent)).toMatchObject({
+      session: { item: inReview, purpose: 'pick-up' },
+    });
+    const own: OpenSessions = { [clean.id]: ['review-comments'] };
+    expect(primaryAction(clean, [], own)).toMatchObject({ session: { item: clean, purpose: 'review-comments' } });
+    expect(primaryAction(clean, [], own, null, parent)).toMatchObject({ session: { item: inReview } });
+  });
+
+  it('keeps Merge on a PR with nothing waiting, and on someone else’s PR', () => {
+    expect(primaryAction(waiting({ unanswered: 0 }), [], none)?.kind).toBe('merge');
+    expect(primaryAction(waiting({ role: 'review-requested' }), [], none)?.kind).toBe('merge');
+  });
+
+  it('says where the comments get answered', () => {
+    const clean = waiting();
+    const into = primaryAction(clean, [], none, null, { ticket: inReview, purpose: 'pick-up' })!;
+    expect(primaryHint(into, clean)).toBe(
+      'have the Claude session open on PLAT-482 answer the comments waiting on you',
+    );
+    expect(primaryHint(primaryAction(clean, [], none)!, clean)).toBe('open Claude to answer the comments on web#1');
+  });
+});
+
 describe('parentResume', () => {
   it("gives a nested PR its ticket's Resume, and nothing when the ticket leads with anything else", () => {
     expect(parentResume(ticket, { kind: 'resume', purpose: 'qa' })).toEqual({ ticket, purpose: 'qa' });
@@ -194,6 +243,27 @@ describe('moreActions', () => {
       { type: 'resume', purpose: 'review' },
       { type: 'merge', method: 'merge' },
     ]);
+  });
+
+  it('puts every merge method first when Review Comments leads, then Resume Review Comments while it is open', () => {
+    const mine = pr('web#1', { role: 'author', unanswered: 2 });
+    expect(moreActions(mine, primaryAction(mine, [], {}), null, null, ['review-comments'])).toEqual([
+      { type: 'merge', method: 'squash' },
+      { type: 'merge', method: 'merge' },
+      { type: 'resume', purpose: 'review-comments' },
+      { type: 'copy-review-request' },
+      { type: 'close' },
+    ]);
+  });
+
+  it('puts Merge, disabled with the reason, or Mark Ready for Review first when Review Comments leads', () => {
+    const blocked = pr('web#1', { role: 'author', unanswered: 1, mergeState: 'dirty' });
+    expect(moreActions(blocked, primaryAction(blocked, [], {}), null)[0]).toEqual({
+      type: 'merge-blocked',
+      reason: 'Has conflicts',
+    });
+    const draft = pr('web#2', { role: 'author', unanswered: 1, draft: true });
+    expect(moreActions(draft, primaryAction(draft, [], {}), null)[0]).toEqual({ type: 'mark-ready' });
   });
 
   it("offers Copy Review Request Message and Close on the owner's draft", () => {
@@ -335,6 +405,11 @@ describe('primaryPresentation', () => {
     [{ kind: 'resume', purpose: 'pick-up' }, ticket, 'Resume'],
     [{ kind: 'launch', purpose: 'qa' }, ticket, 'QA'],
     [{ kind: 'launch', purpose: 'pick-up' }, ticket, 'Start'],
+    [
+      { kind: 'review-comments', pr: ready, session: null, under: { kind: 'merge', pr: ready, method: 'squash' } },
+      ready,
+      'Review Comments',
+    ],
   ])('labels %o on that row %#', (action, item, label) => {
     expect(primaryPresentation(action, item).label).toBe(label);
   });

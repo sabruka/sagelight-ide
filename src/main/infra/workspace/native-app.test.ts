@@ -11,6 +11,7 @@ function fakeWorkspace(known: string[]) {
     },
     has: (id) => known.includes(id),
     resume: (id) => calls.push(`resume ${id}`),
+    send: (id, prompt) => calls.push(`send ${id} ${prompt}`),
     snapshot: () => ({
       spaces: known.map((id) => ({
         id,
@@ -59,6 +60,14 @@ describe('NativeWorkspaceApp', () => {
     const revealed: string[] = [];
     await new NativeWorkspaceApp(workspace, (id) => revealed.push(id)).focus('space-1');
     expect(calls).toEqual(['resume space-1']);
+    expect(revealed).toEqual(['space-1']);
+  });
+
+  it('sends a message to the Space, then shows it', async () => {
+    const { workspace, calls } = fakeWorkspace(['space-1']);
+    const revealed: string[] = [];
+    await new NativeWorkspaceApp(workspace, (id) => revealed.push(id)).send('space-1', 'Look at the comments');
+    expect(calls).toEqual(['send space-1 Look at the comments']);
     expect(revealed).toEqual(['space-1']);
   });
 

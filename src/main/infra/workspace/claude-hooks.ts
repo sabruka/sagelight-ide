@@ -18,6 +18,21 @@ const STATES = {
 export const agentStateFor = (event: string): AgentState | null =>
   Object.hasOwn(STATES, event) ? STATES[event as keyof typeof STATES] : null;
 
+/**
+ * Whether an event leaves Claude at its prompt with its turn over (true) or mid-turn (false). A Notification says
+ * neither: Claude sends one for a permission prompt mid-turn, and again once its prompt has sat idle a while.
+ */
+const TURN_OVER = {
+  SessionStart: true,
+  Stop: true,
+  UserPromptSubmit: false,
+  PreToolUse: false,
+} as const satisfies Partial<Record<keyof typeof STATES, boolean>>;
+
+/** Whether Claude's turn is over after a hook event; null for events that say nothing of it. */
+export const turnOverAfter = (event: string): boolean | null =>
+  Object.hasOwn(TURN_OVER, event) ? TURN_OVER[event as keyof typeof TURN_OVER] : null;
+
 /** The `--settings` JSON: every event in STATES appends its stdin JSON, then a newline, to `eventsFile`. */
 export function hookSettings(eventsFile: string): string {
   const command = `{ cat; echo; } >> ${posixQuote(eventsFile)}`;

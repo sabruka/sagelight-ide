@@ -157,6 +157,17 @@ export interface LaunchesApi {
   sessions(): Promise<OpenSessions>;
   /** Brings the worker app to the front on the item's open session. Rejects when that session has closed. */
   resume(input: { itemId: ItemId; purpose: LaunchPurpose }): Promise<ResumeResult>;
+  /**
+   * Review Comments on the owner's PR (`itemId`) into a Claude session already open (`session`): the one on the ticket
+   * the PR nests under, or the PR's own Review Comments session. Sends it the PR's Review Comments prompt as a new
+   * message and switches to it. Null when the session has closed,
+   * or its worker app can't take a message into a running session (iTerm, Herdr): `plan` a new session for the PR
+   * instead. Rejects while the session's Claude is mid-turn.
+   */
+  sendReviewComments(input: {
+    itemId: ItemId;
+    session: { itemId: ItemId; purpose: LaunchPurpose };
+  }): Promise<ResumeResult | null>;
 }
 
 export interface SettingsApi {
@@ -333,6 +344,7 @@ export const IPC = {
     discard: 'launches:discard',
     sessions: 'launches:sessions',
     resume: 'launches:resume',
+    sendReviewComments: 'launches:sendReviewComments',
   },
   settings: {
     get: 'settings:get',

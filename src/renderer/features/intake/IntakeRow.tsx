@@ -66,7 +66,7 @@ interface IntakeRowProps {
   working: boolean;
   /** The owner worked on it, but it is no longer theirs (focus.ts `steppedAway`): a yellow light in the same place. */
   steppedAway: boolean;
-  /** Merge, Mark Ready for Review, Resume, QA or Start; null when the row has none. */
+  /** Review Comments, Merge, Mark Ready for Review, Resume, QA or Start; null when the row has none. */
   primary: PrimaryAction | null;
   /** What the Claude sessions open on the item were started for: the + offers Resume Review over Review. */
   openPurposes: readonly LaunchPurpose[];

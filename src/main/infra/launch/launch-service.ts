@@ -1,5 +1,6 @@
-// Start, QA and Review: find the repo for an item, let the owner confirm it, then open Claude in their worker app. The worker
-// app owns the session from there on; Sagelight only asks whether it is still open, for Resume.
+// Start, QA, Review and Review Comments: find the repo for an item, let the owner confirm it, then open Claude in their
+// worker app. The worker app owns the session from there on; Sagelight only asks whether it is still open, for Resume,
+// and sends Review Comments into one that takes a message (the Workspace's).
 
 import {
   LAUNCH_PURPOSES,
@@ -32,15 +33,35 @@ import { shortTitle, type SessionProbe, type TerminalAppLauncher } from './termi
 
 /**
  * Start covers Jira tickets (the owner's skill) and Slack messages (Claude's prompt); QA covers Jira; Review covers PRs
- * someone asked the owner to review.
+ * someone asked the owner to review; Review Comments covers the owner's own PRs.
  */
 export function offersLaunch(item: Pick<IntakeItem, 'kind' | 'metadata'>, purpose: LaunchPurpose): boolean {
-  if (purpose === 'pick-up') return item.kind === 'jira' || item.kind === 'slack';
-  if (purpose === 'qa') return item.kind === 'jira';
-  return item.kind === 'github-pr' && item.metadata.role === 'review-requested';
+  switch (purpose) {
+    case 'pick-up':
+      return item.kind === 'jira' || item.kind === 'slack';
+    case 'qa':
+      return item.kind === 'jira';
+    case 'review':
+      return item.kind === 'github-pr' && item.metadata.role === 'review-requested';
+    case 'review-comments':
+      return item.kind === 'github-pr' && item.metadata.role === 'author';
+  }
 }
 
-const PURPOSE_LABEL: Record<LaunchPurpose, string> = { 'pick-up': 'Start', qa: 'QA', review: 'Review' };
+const PURPOSE_LABEL: Record<LaunchPurpose, string> = {
+  'pick-up': 'Start',
+  qa: 'QA',
+  review: 'Review',
+  'review-comments': 'Review Comments',
+};
+
+/** What the owner presses to open a closed session again. */
+const AGAIN: Record<LaunchPurpose, string> = {
+  'pick-up': 'Press Start again',
+  qa: 'Press Start again',
+  review: 'Review it again',
+  'review-comments': 'Press Review Comments again',
+};
 
 /** Where QA's prompt names the ticket. */
 export const TICKET_PLACEHOLDER = '<TICKET>';
@@ -55,6 +76,10 @@ const GITHUB_PR_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/;
 /** What Review asks Claude about a PR. Claude posts nothing until the owner says so. */
 export const reviewPrompt = (url: string): string =>
   `Review ${url}: read its description, the Jira ticket it names and its diff with gh, check the change does what they ask, then list what you would change, most serious first. Post nothing to GitHub until I say so.`;
+
+/** What Review Comments asks Claude about the owner's own PR: the owner's words, with the PR's link. */
+export const reviewCommentsPrompt = (url: string): string =>
+  `Please look at any unresolved/unanswered/unresponded comment on ${url}, and for each make a judgement. If you're unsure, stop and ask me. Either respond with an affirmation we'll implement the change (and do so + push) (with a thumbs-up emoji if the commenter is a bot), or a rejection as to why we're not going to do it (with a thumbs-down emoji if the commenter is a bot).`;
 
 /** Start's prompt for a Jira ticket: the pick-up skill with the key after it, else the built-in prompt. */
 export const pickUpPrompt = (skill: string, key: string): string =>
@@ -99,9 +124,16 @@ const ADVICE_TIMEOUT_MS = 90_000;
 
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
+/** The PR's link, which lands in Claude's prompt: so a bare GitHub PR link and nothing more. */
+function prLink(pr: IntakeItem): string {
+  if (!GITHUB_PR_URL.test(pr.url)) throw new Error(`not a GitHub PR link: ${pr.url}`);
+  return pr.url;
+}
+
 /**
- * The tab or Space name. Herdr finds the session again by it, so it stays the same for an item and purpose. A review
- * is named for the ticket its PR names (`projects`: the Jira projects in Intake), else for the PR.
+ * The tab or Space name. Herdr finds the session again by it, so it stays the same for an item and purpose. A review,
+ * and Review Comments, are named for the ticket the PR names (`projects`: the Jira projects in Intake), else for the
+ * PR.
  */
 export function launchTitle(
   item: IntakeItem,
@@ -110,8 +142,16 @@ export function launchTitle(
 ): string {
   if (purpose === 'qa') return `QA ${item.externalId}`;
   if (purpose === 'review') return reviewSessionTitle(item, projects);
+  if (purpose === 'review-comments')
+    return `Review Comments: ${ticketOfPullRequest(item, projects) ?? item.externalId}`;
   return item.kind === 'jira' ? item.externalId : item.title;
 }
+
+/** What `sessionName` calls a session on a PR, named for the ticket the PR names. */
+const PR_SESSION_LABEL: Partial<Record<LaunchPurpose, string>> = {
+  review: 'Review Requested',
+  'review-comments': 'Review Comments',
+};
 
 /** Control characters and runs of spaces, which a session name shows as one space. */
 const UNPRINTABLE = /[\p{Cc}\s]+/gu;
@@ -119,15 +159,17 @@ const UNPRINTABLE = /[\p{Cc}\s]+/gu;
 /**
  * The name Claude Code shows for the session (`claude --name`: its prompt box, /resume picker and terminal title):
  * `Sagelight IDE: In Progress: PLAT-482`, from the ticket's status as the launch is planned (Start or QA when it has
- * none); `Sagelight IDE: Review Requested: PLAT-482` for a review, else the PR; `Sagelight IDE: Slack: <message>`.
- * Unlike `launchTitle`, it may change between launches: nothing finds a session by it.
+ * none); `Sagelight IDE: Review Requested: PLAT-482` for a review and `Sagelight IDE: Review Comments: PLAT-482` for
+ * Review Comments, else the PR; `Sagelight IDE: Slack: <message>`. Unlike `launchTitle`, it may change between
+ * launches: nothing finds a session by it.
  */
 export function sessionName(item: IntakeItem, purpose: LaunchPurpose, projects: ReadonlySet<string>): string {
   const status = typeof item.metadata.status === 'string' ? item.metadata.status : '';
   const oneLine = (text: string): string => text.replace(UNPRINTABLE, ' ').trim();
+  const onPr = PR_SESSION_LABEL[purpose];
   const [label, subject] =
-    purpose === 'review'
-      ? ['Review Requested', ticketOfPullRequest(item, projects) ?? item.externalId]
+    onPr !== undefined
+      ? [onPr, ticketOfPullRequest(item, projects) ?? item.externalId]
       : item.kind === 'jira'
         ? [oneLine(status) || PURPOSE_LABEL[purpose], item.externalId]
         : ['Slack', shortTitle(oneLine(item.title))];
@@ -166,20 +208,26 @@ export class LaunchService {
     const ticket = item.kind === 'jira';
     // The key or link lands in Claude's prompt, so it must be a bare Jira key or PR link and nothing more.
     if (ticket && !JIRA_KEY.test(item.externalId)) throw new Error(`not a Jira key: ${item.externalId}`);
-    if (purpose === 'review' && !GITHUB_PR_URL.test(item.url)) throw new Error(`not a GitHub PR link: ${item.url}`);
+    if (item.kind === 'github-pr') prLink(item);
 
     const settings = this.deps.settings.get();
     const token = this.deps.newToken();
     const fromSlack = item.kind === 'slack';
     const advice = await this.advise(item, purpose, fromSlack);
-    const prompt =
-      purpose === 'qa'
-        ? settings.qaPrompt.replaceAll(TICKET_PLACEHOLDER, item.externalId)
-        : purpose === 'review'
-          ? reviewPrompt(item.url)
-          : ticket
+    const prompt = (() => {
+      switch (purpose) {
+        case 'qa':
+          return settings.qaPrompt.replaceAll(TICKET_PLACEHOLDER, item.externalId);
+        case 'review':
+          return reviewPrompt(item.url);
+        case 'review-comments':
+          return reviewCommentsPrompt(item.url);
+        case 'pick-up':
+          return ticket
             ? pickUpPrompt(settings.pickUpSkill, item.externalId)
             : (advice.prompt ?? briefPrompt(writeBrief(this.deps.briefsDir, token, renderBrief(item))));
+      }
+    })();
     const { folder, why, project } = this.placeOf(item, advice);
     const plan: LaunchPlan = {
       token,
@@ -279,6 +327,44 @@ export class LaunchService {
   async resume(itemId: ItemId, purpose: LaunchPurpose): Promise<ResumeResult> {
     const item = this.deps.items.get(itemId);
     if (!item) throw new Error(`That item is no longer in Intake.`);
+    const open = await this.openSession(item, purpose);
+    if (!open) throw new Error(`The Claude session for ${this.title(item, purpose)} has closed. ${AGAIN[purpose]}.`);
+    await this.deps.apps[open.app].focus(open.handle);
+    return { app: open.app, title: open.title };
+  }
+
+  /**
+   * Review Comments into a Claude session already open: the one on the ticket the owner's PR nests under, or the PR's
+   * own Review Comments session. Sends it the PR's prompt as a new message and brings the app to the front on it. Null
+   * when the session has closed, or its app can't take a message (iTerm, Herdr): the owner opens a new session for the
+   * PR instead.
+   */
+  async sendReviewComments(
+    prId: ItemId,
+    session: { itemId: ItemId; purpose: LaunchPurpose },
+  ): Promise<ResumeResult | null> {
+    const pr = this.deps.items.get(prId);
+    const target = this.deps.items.get(session.itemId);
+    if (!pr || !target) throw new Error(`That item is no longer in Intake.`);
+    if (!offersLaunch(pr, 'review-comments')) throw new Error('Review Comments works on your own PRs only.');
+    const own = target.id === pr.id && session.purpose === 'review-comments';
+    const named =
+      target.kind === 'jira' &&
+      jiraKeysOf(pr, projectsOf(this.deps.allItems())).includes(target.externalId.toUpperCase());
+    if (!own && !named) throw new Error(`${pr.externalId} doesn't name ${target.externalId}.`);
+    const prompt = reviewCommentsPrompt(prLink(pr));
+    const open = await this.openSession(target, session.purpose);
+    const app = open ? this.deps.apps[open.app] : null;
+    if (!open || !app?.send) return null;
+    await app.send(open.handle, prompt);
+    return { app: open.app, title: open.title };
+  }
+
+  /** The app the item's session is open in, and its handle there: the app last launched in first. */
+  private async openSession(
+    item: IntakeItem,
+    purpose: LaunchPurpose,
+  ): Promise<{ app: TerminalApp; handle: string; title: string } | null> {
     const launchedIn = this.deps.records
       .all()
       .filter((record) => record.itemId === item.id && record.purpose === purpose)
@@ -288,12 +374,9 @@ export class LaunchService {
     for (const app of apps) {
       const probe = this.probe(app, item, purpose);
       const handle = (await this.deps.apps[app].findSessions([probe])).get(probe.key);
-      if (handle === undefined) continue;
-      await this.deps.apps[app].focus(handle);
-      return { app, title: probe.title };
+      if (handle !== undefined) return { app, handle, title: probe.title };
     }
-    const again = purpose === 'review' ? 'Review it again' : 'Press Start again';
-    throw new Error(`The Claude session for ${this.title(item, purpose)} has closed. ${again}.`);
+    return null;
   }
 
   /**
@@ -344,9 +427,9 @@ export class LaunchService {
     return { key: probeKey(item.id, purpose), title: this.title(item, purpose), handles };
   }
 
-  /** `launchTitle`, with a review named for a ticket of any Jira project in Intake. */
+  /** `launchTitle`, with a session on a PR named for a ticket of any Jira project in Intake. */
   private title(item: IntakeItem, purpose: LaunchPurpose): string {
-    return launchTitle(item, purpose, purpose === 'review' ? projectsOf(this.deps.allItems()) : new Set());
+    return launchTitle(item, purpose, item.kind === 'github-pr' ? projectsOf(this.deps.allItems()) : new Set());
   }
 
   /**

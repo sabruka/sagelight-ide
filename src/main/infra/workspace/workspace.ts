@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import type { AgentState, ItemId, WorkspaceSnapshot, WorkspaceSpace } from '@shared/domain';
-import { agentStateFor, claudeArgv, hookSettings } from './claude-hooks';
+import { agentStateFor, claudeArgv, hookSettings, turnOverAfter } from './claude-hooks';
 
 export interface Pty {
   onData(listener: (data: string) => void): void;
@@ -107,6 +107,11 @@ interface Space {
   /** The argv Start gave, kept for its binary. */
   binary: string;
   agent: AgentState;
+  /**
+   * Its running Claude sits at its prompt with its turn over, so a message typed there goes to it: it started or
+   * stopped since it last took a prompt or ran a tool. `agent` can't say, since Waiting covers a permission prompt.
+   */
+  ready: boolean;
   /** The state remembered from the last run, until its Claude is reopened. */
   remembered: AgentState | undefined;
   terminals: Terminal[];
@@ -115,6 +120,9 @@ interface Space {
 
 /** What a Claude cut off mid-work is told when Sagelight reopens it. */
 export const CONTINUE_PROMPT = 'Please continue.';
+
+/** How long after a message is typed its Enter follows, so Claude reads a keypress rather than the end of a paste. */
+export const SUBMIT_DELAY_MS = 150;
 
 export class Workspace {
   private readonly spaces: Space[];
@@ -125,6 +133,7 @@ export class Workspace {
       ...stored,
       binary: deps.claudeBinary ?? 'claude',
       agent: 'ended',
+      ready: false,
       remembered: agent,
       terminals: [],
       shells: 0,
@@ -155,6 +164,7 @@ export class Workspace {
       itemId: launch.itemId,
       binary: launch.argv[0] ?? 'claude',
       agent: 'working',
+      ready: false,
       remembered: undefined,
       terminals: [],
       shells: 0,
@@ -172,11 +182,34 @@ export class Workspace {
     if (this.claudeOf(space)?.alive) return;
     space.terminals = space.terminals.filter((terminal) => terminal.kind !== 'claude');
     space.agent = prompt ? 'working' : 'idle';
+    space.ready = false;
     space.remembered = undefined;
     const session = { resume: space.sessionId, ...(prompt ? { prompt } : {}) };
     this.startClaude(space, (settings) => claudeArgv([space.binary], session, settings), 'lead');
     this.save();
     this.emit();
+  }
+
+  /**
+   * Sends `prompt` (one line) to the Space's Claude as the owner's next message. An ended Claude reopens its
+   * conversation with it. A running one has it typed at its prompt, then Enter, but only while its turn is over:
+   * mid-turn, a permission prompt could take the Enter, so it throws instead. Anything the owner left typed at the
+   * prompt goes with it.
+   */
+  send(spaceId: string, prompt: string): void {
+    const space = this.space(spaceId);
+    const claude = this.claudeOf(space);
+    if (!claude?.alive) {
+      this.resume(spaceId, prompt);
+      return;
+    }
+    if (!space.ready)
+      throw new Error(`Claude in ${space.name} is busy, so nothing was sent. Try again once it's done.`);
+    space.ready = false;
+    claude.pty.write(prompt);
+    setTimeout(() => {
+      if (claude.alive && !this.disposed) claude.pty.write('\r');
+    }, SUBMIT_DELAY_MS);
   }
 
   /**
@@ -237,11 +270,14 @@ export class Workspace {
     this.emit();
   }
 
-  /** A hook event from a Claude terminal: moves its Space's agent to the state the event means. */
+  /** A hook event from a Claude terminal: notes whether its turn is over, and moves its Space's agent to the state the event means. */
   hookEvent(terminalId: string, payload: { hook_event_name?: unknown }): void {
     const space = this.spaces.find((candidate) => this.claudeOf(candidate)?.id === terminalId);
-    const state = typeof payload.hook_event_name === 'string' ? agentStateFor(payload.hook_event_name) : null;
-    if (!space || !state || !this.claudeOf(space)?.alive || space.agent === state) return;
+    const event = typeof payload.hook_event_name === 'string' ? payload.hook_event_name : '';
+    if (!space || !this.claudeOf(space)?.alive) return;
+    space.ready = turnOverAfter(event) ?? space.ready;
+    const state = agentStateFor(event);
+    if (!state || space.agent === state) return;
     space.agent = state;
     this.save();
     this.emit();

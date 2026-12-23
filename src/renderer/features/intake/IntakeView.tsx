@@ -128,7 +128,7 @@ function Intake({ snapshot, focus, collapsed, slack, rowControls, jiraSite, navi
   const { sessions, recheck } = useOpenSessions();
   const items = snapshot.entries.map((entry) => entry.item);
   const primaryOf = (entry: IntakeEntry): PrimaryAction | null =>
-    isHidden(entry) ? null : primaryAction(entry.item, items, sessions, entry.addedAt);
+    isHidden(entry) ? null : primaryAction(entry.item, items, sessions, entry.addedAt, resumeOf(entry));
 
   const visible = selectVisibleEntries(snapshot, filters).filter((entry) => !slackHidden(entry, slack));
   // Sets count only the rows the filters show; their keys count only for Jira projects Intake knows.
@@ -289,7 +289,9 @@ function Intake({ snapshot, focus, collapsed, slack, rowControls, jiraSite, navi
     pin: onSelected((entry) => actions.setPinned(entry, !isPinned(entry))),
     merge: () => {
       const primary = selected && primaryOf(selected);
-      if (selected && primary?.kind === 'merge') actions.primary(selected, primary);
+      // Review Comments leads over Merge without taking m away.
+      const merge = primary?.kind === 'review-comments' ? primary.under : primary;
+      if (selected && merge?.kind === 'merge') actions.primary(selected, merge);
     },
     start: () => {
       const primary = selected && primaryOf(selected);

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import type { IntakeItem, LaunchPlan, SprintPerson } from '@shared/domain';
+import type { IntakeItem, LaunchPlan, LaunchPurpose, SprintPerson } from '@shared/domain';
 import { STEP_LABEL, type MoveTarget } from '@shared/statuses';
 import { Button } from '../../ui/Button';
 import { HoverCard } from '../../ui/HoverCard';
@@ -151,6 +151,14 @@ const MOVE_LABEL: Record<MoveTarget, string> = {
   done: 'Close Ticket as Done',
 };
 
+/** Resume under the +, named for what the session was opened for when that is not the row's own work. */
+const RESUME_LABEL: Record<LaunchPurpose, string> = {
+  'pick-up': 'Resume',
+  qa: 'Resume',
+  review: 'Resume Review',
+  'review-comments': 'Resume Review Comments',
+};
+
 /** Why a flow step is greyed out. */
 const REQUIRES_JIRA_API = 'Requires Jira API setup (Settings → Jira)';
 
@@ -162,6 +170,21 @@ export const moreActionItem = (action: MoreAction): Omit<MenuItem, 'onSelect'> =
         id: action.method,
         label: MERGE_METHOD_PRESENTATION[action.method].label,
         hint: MERGE_METHOD_PRESENTATION[action.method].hint,
+      };
+    case 'merge-blocked':
+      return {
+        id: 'merge-blocked',
+        label: 'Merge',
+        hint: `Can't merge: ${action.reason}`,
+        icon: 'merge',
+        disabled: true,
+      };
+    case 'mark-ready':
+      return {
+        id: 'mark-ready',
+        label: 'Mark Ready for Review',
+        hint: 'Marks it ready on GitHub and copies a review request message',
+        icon: 'play',
       };
     case 'copy-review-request':
       return {
@@ -228,7 +251,7 @@ export const moreActionItem = (action: MoreAction): Omit<MenuItem, 'onSelect'> =
     case 'resume':
       return {
         id: 'resume',
-        label: action.purpose === 'review' ? 'Resume Review' : 'Resume',
+        label: RESUME_LABEL[action.purpose],
         hint: 'Switches to the Claude session open on it',
         icon: 'play',
       };

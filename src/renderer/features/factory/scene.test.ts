@@ -136,7 +136,7 @@ describe('factoryScene', () => {
     expect(scene.review.find((task) => task.key === 'PLAT-99')!.title).toBe('github-pr acme/web#10');
   });
 
-  it('waits on someone else for a ticket another holds, or a task whose only work is PRs waiting on reviewers', () => {
+  it('waits on someone else for a ticket another holds, or a task whose only work is PRs waiting on reviewers, not on the owner’s answers', () => {
     const scene = sceneOf([
       ticket('PLAT-1', 'In QA', { assignedTo: 'Dana Reyes' }),
       ticket('PLAT-2', 'In Review'),
@@ -146,6 +146,7 @@ describe('factoryScene', () => {
       pr('acme/web#5', { reviewDecision: 'changes-requested' }),
       ticket('PLAT-6', 'In Progress'),
       pr('acme/web#6', { branch: 'PLAT-6' }),
+      pr('acme/web#7', { unanswered: 1, unansweredFrom: 'coderabbitai' }),
     ]);
 
     expect(shown(scene)).toEqual([
@@ -155,6 +156,7 @@ describe('factoryScene', () => {
       'review acme/web#3 waiting-on-others',
       'review acme/web#4 idle',
       'review acme/web#5 idle',
+      'review acme/web#7 idle',
     ]);
   });
 

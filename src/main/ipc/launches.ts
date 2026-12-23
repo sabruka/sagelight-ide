@@ -14,6 +14,8 @@ const tokenSchema = z
   .string()
   .min(1)
   .transform((token) => token as LaunchToken);
+/** Review Comments names the owner's PR and the open session to send its prompt to; main writes the prompt. */
+const sendReviewCommentsSchema = z.object({ itemId: itemIdSchema, session: planSchema });
 /** The name is checked again where the folder is made (project-folders.ts); this keeps junk out early. */
 const createProjectSchema = z.object({ token: tokenSchema, name: z.string().trim().min(1).max(100) });
 
@@ -35,5 +37,9 @@ export function registerLaunchesIpc({ launches }: { launches: LaunchService }): 
   ipcMain.handle(IPC.launches.resume, (_event, input: unknown) => {
     const { itemId, purpose } = planSchema.parse(input);
     return launches.resume(itemId, purpose);
+  });
+  ipcMain.handle(IPC.launches.sendReviewComments, (_event, input: unknown) => {
+    const { itemId, session } = sendReviewCommentsSchema.parse(input);
+    return launches.sendReviewComments(itemId, session);
   });
 }

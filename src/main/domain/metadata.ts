@@ -20,9 +20,9 @@ export type GithubPrMetadata = {
   /** Comma-separated ignored reviewers (`settings.ignoredReviewers`) whose latest review approves. Not counted. */
   ignoredApprovers: string;
   /**
-   * On an approved PR, the comments still waiting on its author: unresolved threads, reviews with something to say
-   * and conversation comments from people (no bots, no ignored reviewers) the author has not reacted to or answered.
-   * 0 on any other PR, or when GitHub could not say.
+   * On the owner's own PR out of draft, and on any approved PR, the comments still waiting on its author: unresolved
+   * threads, reviews with something to say and conversation comments from anyone but the author (bots included, ignored
+   * reviewers not) the author has not reacted to or answered. 0 on any other PR, or when GitHub could not say.
    */
   unanswered: number;
   /** Comma-separated logins who left them, each once. */

@@ -1,13 +1,13 @@
-// Comments on an approved PR still waiting on its author: an unresolved review thread, a review with something to
-// say, or a conversation comment, from a person (no bots, no ignored reviewers) the author has neither reacted to nor
-// answered.
+// Comments still waiting on a PR's author: an unresolved review thread, a review with something to say, or a
+// conversation comment, from anyone but the author (bots included, ignored reviewers not) that the author has neither
+// reacted to nor answered.
 
 import { z } from 'zod';
 
 /** The last comments the check reads per PR; older ones are long settled. */
 const LAST = 50;
 
-const author = z.object({ login: z.string(), __typename: z.string().optional() }).nullable();
+const author = z.object({ login: z.string() }).nullable();
 const reactions = z.object({
   nodes: z.array(z.object({ user: z.object({ login: z.string() }).nullable() }).nullable()),
 });
@@ -32,12 +32,12 @@ export type PrComments = z.infer<typeof prComments>;
 type Author = z.infer<typeof author>;
 type Reactions = z.infer<typeof reactions>;
 
-const COMMENT_FIELDS = 'author { login __typename } createdAt reactions(first: 50) { nodes { user { login } } }';
+const COMMENT_FIELDS = 'author { login } createdAt reactions(first: 50) { nodes { user { login } } }';
 const FRAGMENT = `
 fragment comments on PullRequest {
   author { login }
   comments(last: ${LAST}) { nodes { ${COMMENT_FIELDS} } }
-  reviews(last: ${LAST}) { nodes { author { login __typename } bodyText submittedAt reactions(first: 50) { nodes { user { login } } } } }
+  reviews(last: ${LAST}) { nodes { author { login } bodyText submittedAt reactions(first: 50) { nodes { user { login } } } } }
   reviewThreads(last: ${LAST}) { nodes { isResolved comments(last: 1) { nodes { ${COMMENT_FIELDS} } } } }
 }`;
 
@@ -66,15 +66,16 @@ const JUST_APPROVAL =
   /^(lgtm|looks good( to me)?|ship it|approved?|nice|great( work)?|[👍🚀🎉✅]|:\+1:|:shipit:|[\s!.])*$/iu;
 
 /**
- * Who is waiting on the PR's author, once per unanswered comment: so the length counts them. An author's reaction
- * answers a comment; so does a later conversation comment from them, except on a review thread, which waits until
- * it is resolved or the author has the last word.
+ * Who is waiting on the PR's author, once per unanswered comment: so the length counts them. Bots count; ignored
+ * reviewers (`settings.ignoredReviewers`) never do. An author's reaction answers a comment; so does a later
+ * conversation comment from them, except on a review thread, which waits until it is resolved or the author has the
+ * last word.
  */
 export function unansweredFrom(pr: PrComments, ignored: ReadonlySet<string>): string[] {
   const owner = pr.author ? loginKey(pr.author.login) : null;
   const isOwner = (login: string) => loginKey(login) === owner;
   const asks = (who: Author): who is NonNullable<Author> =>
-    who !== null && who.__typename !== 'Bot' && !isOwner(who.login) && !ignored.has(loginKey(who.login));
+    who !== null && !isOwner(who.login) && !ignored.has(loginKey(who.login));
   const ownerReacted = (r: Reactions) => r.nodes.some((node) => node?.user && isOwner(node.user.login));
   const lastOwnerComment = Math.max(
     0,

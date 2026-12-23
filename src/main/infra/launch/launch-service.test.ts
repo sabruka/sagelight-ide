@@ -16,7 +16,13 @@ import type { IntakeItem, IsoDate, ItemId, LaunchToken, SettingsPatch } from '@s
 import type { LaunchAdvice, LaunchAdviceRequest, LaunchAdvisor, LocalRepo } from '../../domain/ports';
 import { InMemorySettingsStore } from '../settings/in-memory-settings-store';
 import type { LaunchRecord, LaunchRecords } from './launch-records';
-import { LaunchService, reviewPrompt, sessionName, type LaunchServiceDeps } from './launch-service';
+import {
+  LaunchService,
+  reviewCommentsPrompt,
+  reviewPrompt,
+  sessionName,
+  type LaunchServiceDeps,
+} from './launch-service';
 import {
   shortTitle,
   type OpenWindowHandle,
@@ -83,12 +89,33 @@ const asked: IntakeItem = {
 
 type Advise = (request: LaunchAdviceRequest) => Promise<LaunchAdvice>;
 
+/** The owner's own PR, naming PLAT-482 in its branch. */
+const mine: IntakeItem = {
+  ...asked,
+  id: 'github-pr:acme/web#11' as ItemId,
+  externalId: 'acme/web#11',
+  title: 'Retry the token refresh',
+  url: 'https://github.com/acme/web/pull/11',
+  metadata: { role: 'author', branch: 'plat-482-retry' },
+};
+
+/** Review Comments' prompt, word for word as the owner wrote it, with the PR's link in place of <PR LINK>. */
+const REVIEW_COMMENTS_ON_MINE =
+  "Please look at any unresolved/unanswered/unresponded comment on https://github.com/acme/web/pull/11, and for each make a judgement. If you're unsure, stop and ask me. Either respond with an affirmation we'll implement the change (and do so + push) (with a thumbs-up emoji if the commenter is a bot), or a rejection as to why we're not going to do it (with a thumbs-down emoji if the commenter is a bot).";
+
 /**
- * A worker app that records what it opens and focuses. `open` returns `handle`; a probe counts as open when its title
- * is in `openTitles` or one of its handles is in `openHandles`.
+ * A worker app that records what it opens, focuses and, when it `sends` at all, the messages sent to its sessions.
+ * `open` returns `handle`; a probe counts as open when its title is in `openTitles` or one of its handles is in
+ * `openHandles`.
  */
-function fakeApp(name: string, opened: Array<{ app: string; launch: TerminalLaunch }>, handle: string | null = null) {
+function fakeApp(
+  name: string,
+  opened: Array<{ app: string; launch: TerminalLaunch }>,
+  handle: string | null = null,
+  sends = false,
+) {
   const state = {
+    sent: [] as [string, string][],
     openTitles: new Set<string>(),
     openHandles: new Set<string>(),
     probes: [] as SessionProbe[][],
@@ -118,6 +145,7 @@ function fakeApp(name: string, opened: Array<{ app: string; launch: TerminalLaun
       return state.windows;
     },
     close: async (handle) => void state.closed.push(handle),
+    ...(sends && { send: async (to: string, prompt: string) => void state.sent.push([to, prompt]) }),
   };
   return { app, state };
 }
@@ -145,7 +173,7 @@ function setup(
   const opened: Array<{ app: string; launch: TerminalLaunch }> = [];
   const herdr = fakeApp('herdr', opened);
   const iterm = fakeApp('iterm', opened, 'iterm-session-1');
-  const native = fakeApp('native', [], 'space-1');
+  const native = fakeApp('native', [], 'space-1', true);
   const records = memoryRecords();
   const picks: Array<{ title: string; startAt: string | null }> = [];
   let tokens = 0;
@@ -450,6 +478,90 @@ describe('LaunchService.plan', () => {
     const odd = { ...ticket, externalId: 'PLAT-1; rm -rf ~' };
     const { service } = setup(pickWeb, {}, { items: { get: () => odd } });
     await expect(service.plan(odd.id, 'pick-up')).rejects.toThrow('not a Jira key');
+  });
+});
+
+describe('LaunchService Review Comments', () => {
+  it('writes the owner’s words with the PR’s link in place of <PR LINK>', () => {
+    expect(reviewCommentsPrompt(mine.url)).toBe(REVIEW_COMMENTS_ON_MINE);
+  });
+
+  it('plans Review Comments on the owner’s PR, named for its ticket, carrying the prompt into the new session', async () => {
+    const { service, opened, requests } = setup(pickWeb, {}, {}, [mine]);
+
+    const plan = await service.plan(mine.id, 'review-comments');
+    await service.launch(plan.token);
+
+    expect(plan).toMatchObject({ purpose: 'review-comments', title: 'Review Comments: PLAT-482', folder: web });
+    expect(requests[0]).toMatchObject({ purpose: 'review-comments', wantsPrompt: false });
+    expect(opened[0]?.launch.argv.slice(1)).toEqual([
+      '--name',
+      'Sagelight IDE: Review Comments: PLAT-482',
+      '--',
+      REVIEW_COMMENTS_ON_MINE,
+    ]);
+  });
+
+  it('names it for the PR when it names no ticket, and refuses it on someone else’s PR', async () => {
+    const untitled = { ...mine, metadata: { role: 'author' } };
+    expect((await setup(pickWeb, {}, {}, [untitled]).service.plan(untitled.id, 'review-comments')).title).toBe(
+      'Review Comments: acme/web#11',
+    );
+    const { service } = setup(pickWeb, {}, {}, [asked]);
+    await expect(service.plan(asked.id, 'review-comments')).rejects.toThrow("doesn't work on");
+  });
+
+  it('sends the prompt into the ticket’s session open in the Workspace, and names it', async () => {
+    const { service, records, native } = setup(pickWeb, { terminalApp: 'native' }, {}, [mine]);
+    records.add({ itemId: ticket.id, purpose: 'pick-up', app: 'native', handle: 'space-1' });
+    native.openHandles.add('space-1');
+
+    expect(await service.sendReviewComments(mine.id, { itemId: ticket.id, purpose: 'pick-up' })).toEqual({
+      app: 'native',
+      title: 'PLAT-482',
+    });
+    expect(native.sent).toEqual([['space-1', REVIEW_COMMENTS_ON_MINE]]);
+  });
+
+  it('sends it again into the PR’s own Review Comments session, rather than opening a second', async () => {
+    const { service, native } = setup(pickWeb, { terminalApp: 'native' }, {}, [mine]);
+    native.openTitles.add('Review Comments: PLAT-482');
+
+    expect(await service.sendReviewComments(mine.id, { itemId: mine.id, purpose: 'review-comments' })).toEqual({
+      app: 'native',
+      title: 'Review Comments: PLAT-482',
+    });
+    expect(native.sent).toEqual([['title:Review Comments: PLAT-482', REVIEW_COMMENTS_ON_MINE]]);
+  });
+
+  it('answers null for a session in Herdr or iTerm, which take no message, and for one that has closed', async () => {
+    const { service, herdr, native } = setup(pickWeb, { terminalApp: 'herdr' }, {}, [mine]);
+    const session = { itemId: ticket.id, purpose: 'pick-up' } as const;
+    herdr.openTitles.add('PLAT-482');
+    expect(await service.sendReviewComments(mine.id, session)).toBeNull();
+    expect(herdr.focused).toEqual([]);
+
+    herdr.openTitles.clear();
+    expect(await service.sendReviewComments(mine.id, session)).toBeNull();
+    expect(native.sent).toEqual([]);
+  });
+
+  it('refuses a session on a ticket the PR does not name, and someone else’s PR', async () => {
+    const other = { ...ticket, id: 'jira:PLAT-9' as ItemId, externalId: 'PLAT-9' };
+    const { service, native } = setup(pickWeb, { terminalApp: 'native' }, {}, [mine, asked, other]);
+    native.openTitles.add('PLAT-9');
+    native.openTitles.add('PLAT-482');
+
+    await expect(service.sendReviewComments(mine.id, { itemId: other.id, purpose: 'pick-up' })).rejects.toThrow(
+      "acme/web#11 doesn't name PLAT-9.",
+    );
+    await expect(service.sendReviewComments(mine.id, { itemId: message.id, purpose: 'pick-up' })).rejects.toThrow(
+      "doesn't name",
+    );
+    await expect(service.sendReviewComments(asked.id, { itemId: ticket.id, purpose: 'pick-up' })).rejects.toThrow(
+      'your own PRs only',
+    );
+    expect(native.sent).toEqual([]);
   });
 });
 

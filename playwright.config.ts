@@ -40,13 +40,19 @@ if (!process.env.SAGELIGHT_REAL_PATH) {
     { mode: 0o755 },
   );
   // Every launch runs a free GitHub refresh at startup. `gh api` answers offline: with the file named by
-  // SAGELIGHT_FAKE_GH_FIXTURE, else an empty result. `gh pr` (merge) always succeeds without touching GitHub.
+  // SAGELIGHT_FAKE_GH_FIXTURE, else an empty result; a query for PRs' comments, with the file named by
+  // SAGELIGHT_FAKE_GH_COMMENTS, else none. `gh pr` (merge) always succeeds without touching GitHub.
   // With SAGELIGHT_FAKE_GH_LOG set, each call appends its argv to that file as one line.
   writeFileSync(
     join(bin, 'gh'),
     [
       '#!/bin/sh',
       'if [ -n "$SAGELIGHT_FAKE_GH_LOG" ]; then { printf "%s" "$*" | tr "\\n" " "; echo; } >> "$SAGELIGHT_FAKE_GH_LOG"; fi',
+      'case "$*" in',
+      '  "api "*"fragment comments on PullRequest"*)',
+      '    if [ -n "$SAGELIGHT_FAKE_GH_COMMENTS" ]; then exec cat "$SAGELIGHT_FAKE_GH_COMMENTS"; fi',
+      '    echo \'{"data":{}}\'; exit 0;;',
+      'esac',
       'case "$1" in',
       '  auth) echo "Logged in (fake)"; exit 0;;',
       '  pr) echo "Merged (fake)"; exit 0;;',

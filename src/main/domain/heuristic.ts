@@ -42,22 +42,21 @@ function ownPr(m: Metadata): Base {
   if (m.ci === 'failing') return { score: 62, reason: 'CI failing on your PR' };
   if (m.reviewDecision === 'changes-requested')
     return { score: CHANGES_REQUESTED, reason: 'Changes requested on your PR' };
-  if (m.reviewDecision === 'approved') {
-    const waiting = typeof m.unanswered === 'number' ? m.unanswered : 0;
-    // Comments waiting on the owner ask for changes as much as a change request does.
-    if (waiting > 0) return { score: CHANGES_REQUESTED, reason: waitingReason(m, waiting) };
-    return { score: 52, reason: approvedReason(m) };
-  }
+  const waiting = typeof m.unanswered === 'number' ? m.unanswered : 0;
+  // Comments waiting on the owner ask for changes as much as a change request does, approved or not.
+  if (waiting > 0) return { score: CHANGES_REQUESTED, reason: waitingReason(m, waiting) };
+  if (m.reviewDecision === 'approved') return { score: 52, reason: approvedReason(m) };
   return { score: m.draft === true ? 25 : 35, reason: m.draft === true ? 'Your draft PR' : 'Your open PR' };
 }
 
-/** "Approved (jo-lee), but 2 comments wait on you (wongbsn, emmafattori14)" */
+/** "Approved (jo-lee), but 2 comments wait on you (wongbsn, emmafattori14)"; unapproved, "1 comment waits on you". */
 function waitingReason(m: Metadata, count: number): string {
-  const names = approvers(m.approvedBy);
-  const who = names.length > 0 ? `Approved (${names.join(', ')})` : 'Approved';
-  const from = approvers(m.unansweredFrom);
   const comments = count === 1 ? '1 comment waits' : `${count} comments wait`;
-  return `${who}, but ${comments} on you${from.length > 0 ? ` (${from.join(', ')})` : ''}`;
+  const from = approvers(m.unansweredFrom);
+  const waits = `${comments} on you${from.length > 0 ? ` (${from.join(', ')})` : ''}`;
+  if (m.reviewDecision !== 'approved') return waits.charAt(0).toUpperCase() + waits.slice(1);
+  const names = approvers(m.approvedBy);
+  return `${names.length > 0 ? `Approved (${names.join(', ')})` : 'Approved'}, but ${waits}`;
 }
 
 /** "Approved (alice, bob) with passing CI": who approved, then where CI stands. */

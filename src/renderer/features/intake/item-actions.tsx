@@ -20,7 +20,13 @@ import { sagelight } from '../../api';
 import { Icon } from '../../ui/Icon';
 import { InlineError } from '../../ui/InlineError';
 import { errorMessage } from '../../ui/remote';
-import { TERMINAL_APP_LABEL, type MoreAction, type ParentResume, type PrimaryAction } from './item-launch';
+import {
+  TERMINAL_APP_LABEL,
+  type ClaudeSession,
+  type MoreAction,
+  type ParentResume,
+  type PrimaryAction,
+} from './item-launch';
 import type { PullRequestAction } from './merge';
 import {
   AssignPicker,
@@ -94,9 +100,11 @@ const resumed = ({ app, title }: ResumeResult): string => `Switched to ${title} 
 /** Where to paste a copied review request: the review channel, when one is set. */
 const pasteIn = (channel: string): string => (channel === '' ? 'Paste it in Slack.' : `Paste it in #${channel}.`);
 
-/** The panel a + action asks in before it runs, or null when it runs at once. */
-function panelOf(action: MoreAction): RowPanel | null {
+/** The panel a + action on `item` asks in before it runs, or null when it runs at once. */
+function panelOf(action: MoreAction, item: IntakeItem): RowPanel | null {
   switch (action.type) {
+    case 'mark-ready':
+      return { kind: 'ready-confirm', pr: item };
     case 'close-wont-do':
       return { kind: 'wont-do' };
     case 'assign-ticket':
@@ -172,6 +180,25 @@ export function useItemActions({ recheck, select, neighbourOf }: ItemActionsOpti
     return done ? opened(done) : NO_FOLDER;
   };
 
+  /**
+   * Review Comments: sends the prompt into the Claude session already open for it, when its worker app takes one; else,
+   * as when none is open, finds the folder for a new session that starts with it.
+   */
+  async function reviewComments(entry: IntakeEntry, session: ClaudeSession | null) {
+    if (busyId) return;
+    if (session) {
+      const sent: { result?: ResumeResult | null } = {};
+      await run(entry, async () => {
+        const to = { itemId: session.item.id, purpose: session.purpose };
+        sent.result = await sagelight.launches.sendReviewComments({ itemId: entry.item.id, session: to });
+        return sent.result && `Sent Review Comments to ${sent.result.title} in ${TERMINAL_APP_LABEL[sent.result.app]}.`;
+      });
+      // Sent, or failed and said why: only a session that takes no message moves on to a new one.
+      if (sent.result !== null) return;
+    }
+    await planLaunch(entry, 'review-comments');
+  }
+
   /** Switches to the Claude session open on `itemId`, then asks the worker app again. */
   const resume = (entry: IntakeEntry, itemId: ItemId, purpose: LaunchPurpose) =>
     void run(entry, async () => {
@@ -221,12 +248,16 @@ export function useItemActions({ recheck, select, neighbourOf }: ItemActionsOpti
         // Disabled: its hover card says why.
       } else if (action.kind === 'remove') {
         removeAdded(entry);
+      } else if (action.kind === 'review-comments') {
+        void reviewComments(entry, action.session);
       } else {
         resume(entry, itemId, action.purpose);
       }
     },
     more: (entry, action) => {
-      const next = panelOf(action);
+      // Disabled in the menu: its hint says why.
+      if (action.type === 'merge-blocked') return false;
+      const next = panelOf(action, entry.item);
       if (next) {
         actions.openPanel(entry.item.id, next);
         return false;

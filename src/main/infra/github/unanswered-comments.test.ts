@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { commentsQuery, parseComments, unansweredFrom, type PrComments } from './unanswered-comments';
 
 const AUTHOR = 'owner-invented';
-const person = (login: string) => ({ login, __typename: 'User' });
-const bot = (login: string) => ({ login, __typename: 'Bot' });
+const person = (login: string) => ({ login });
+/** GitHub writes a bot's login without `[bot]` in GraphQL. */
+const bot = person;
 const reacted = (...logins: string[]) => ({ nodes: logins.map((login) => ({ user: { login } })) });
 
 const comment = (author: ReturnType<typeof person>, createdAt: string, ...reactors: string[]) => ({
@@ -76,16 +77,44 @@ describe('unansweredFrom', () => {
     expect(unansweredFrom(talked, none)).toEqual(['sam-invented']);
   });
 
-  it('leaves out bots, ignored reviewers (any case, [bot] or not) and a reaction from someone else', () => {
+  it('counts bots as it counts people: an unresolved thread, a review and a comment, each until answered', () => {
+    const coderabbit = bot('coderabbitai');
+    const reviewed = pr({
+      reviewThreads: {
+        nodes: [
+          thread(false, comment(coderabbit, '2026-12-08T10:00:00Z')),
+          thread(true, comment(coderabbit, '2026-12-08T10:01:00Z')),
+          thread(false, comment(coderabbit, '2026-12-08T10:02:00Z', AUTHOR)),
+        ],
+      },
+      reviews: {
+        nodes: [
+          review(bot('copilot-pull-request-reviewer'), 'Consider a guard for an empty list.', '2026-12-08T10:00:00Z'),
+          review(coderabbit, 'Actionable comments posted: 2', '2026-12-08T08:00:00Z'),
+        ],
+      },
+      comments: {
+        nodes: [
+          comment(bot('github-actions'), '2026-12-08T10:30:00Z'),
+          comment(bot('sonarcloud'), '2026-12-08T10:00:00Z', AUTHOR),
+          comment(bot('codecov'), '2026-12-08T08:30:00Z'),
+          comment(person(AUTHOR), '2026-12-08T09:00:00Z'),
+        ],
+      },
+    });
+    expect(unansweredFrom(reviewed, none)).toEqual(['coderabbitai', 'copilot-pull-request-reviewer', 'github-actions']);
+  });
+
+  it('leaves out ignored reviewers (any case, [bot] or not), and a reaction from someone else answers nothing', () => {
     const noisy = pr({
       comments: {
         nodes: [
-          comment(bot('github-actions'), '2026-12-08T10:00:00Z'),
+          comment(bot('wott-pr-approver'), '2026-12-08T10:00:00Z'),
           comment(person('Wott-PR-Approver[bot]'), '2026-12-08T10:00:00Z'),
           comment(person('alex-invented'), '2026-12-08T10:00:00Z', 'robin-invented'),
         ],
       },
-      reviews: { nodes: [review(bot('wott-coder'), 'I am an automated reviewer.', '2026-12-08T10:00:00Z')] },
+      reviewThreads: { nodes: [thread(false, comment(bot('wott-pr-approver'), '2026-12-08T10:00:00Z'))] },
     });
     expect(unansweredFrom(noisy, new Set(['wott-pr-approver']))).toEqual(['alex-invented']);
   });

@@ -53,6 +53,7 @@ The first launch opens **Set up Sagelight**. Each step checks or asks for one th
    GitHub.
 5. Come back to an open session with **Resume** (or **Resume Review** under a PR's **+**).
 6. Merge an approved PR with **Merge**, or move a ticket along with the **+** (**Move to In QA**, **Assign To…**).
+   When comments wait on your own PR, it leads with **Review Comments** instead, which has Claude answer them.
 7. Ask about your work in the **>** bar at the bottom (press `/`): "what is waiting on me?".
 
 The sections below cover each part in detail. Change anything later in **Settings**.
@@ -186,8 +187,9 @@ Sagelight blocks no tools in the sessions it opens: your own Claude settings dec
 
 Every session Sagelight opens is named with `claude --name`, so its prompt box, the `/resume` picker and the terminal
 title say what it is for: **Sagelight IDE: In Progress: PLAT-482**, with the ticket's Jira status as it opened (Start or
-QA when it has none); **Sagelight IDE: Review Requested: PLAT-482** for a review (or the PR, when it names no ticket);
-**Sagelight IDE: Slack: <message>** for a Slack message. The tab or Space keeps its own short name (`PLAT-482`), which
+QA when it has none); **Sagelight IDE: Review Requested: PLAT-482** for a review and **Sagelight IDE: Review Comments:
+PLAT-482** for Review Comments (or the PR, when it names no ticket); **Sagelight IDE: Slack: <message>** for a Slack
+message. The tab or Space keeps its own short name (`PLAT-482`), which
 Resume finds it by.
 
 **Resume** shows while the session is open, and switches to it. Intake checks every 10 seconds and whenever its window
@@ -242,11 +244,28 @@ hours (you included, answered or not) shows **Review requested** beside **Needs 
 the latest request. Click it to open that request's Slack message; a request recorded before this, or one Slack gave no
 link for, shows the badge without the link.
 
-Sagelight also tells you when an approved PR has comments still waiting on its author. It reads the PR's unresolved
-review threads, reviews with something to say (more than "LGTM") and conversation comments; one counts until the author
-reacts to it, replies after it, or, for a thread, resolves it. Bots and reviewers you ignore in Settings → GitHub don't
-count. The row shows **N unanswered**, its details name who left them, the merge confirm repeats it, and your own PR
-ranks like one with changes requested. Merge stays available.
+Sagelight also tells you when comments wait on a PR's author: on your own PR once it is out of draft, approved or not,
+and on any approved PR. It reads the PR's unresolved review threads, reviews with something to say (more than "LGTM")
+and conversation comments, bots' included; one counts until the author reacts to it, replies after it, or, for a
+thread, resolves it. Reviewers you ignore in Settings → GitHub don't count: add a noisy bot there to leave it out. The
+row shows **N unanswered**, its details name who left them, the merge confirm repeats it, and your own PR ranks like one
+with changes requested.
+
+**Review Comments.** Your own PR with comments waiting on you leads with **Review Comments**. What led before moves to
+the top of its **+**: every merge method, Merge disabled with its reason, or Mark Ready for Review; `m` still merges. It
+asks Claude to look at each unresolved, unanswered comment on the PR and judge it: agree, make the change and push, or
+say why not, with a thumbs-up or thumbs-down for a bot; and to stop and ask you when unsure. Where it runs:
+
+- Nested under a ticket whose Claude session is open in the **Workspace**, it goes into that session as your next
+  message, and the Workspace switches to it. Sagelight types it only once Claude's turn is over; while Claude works, the
+  row says so and sends nothing. Anything left typed in Claude's prompt goes out with it. A Space whose Claude ended
+  reopens the conversation with it.
+- Under a ticket whose session is in **Herdr** or **iTerm**, it opens a new session instead: neither app tells
+  Sagelight when Claude is ready for a message, and typing into a busy Claude could answer its permission prompt.
+- With no session open, it opens a new one the way Start does: Sagelight picks the PR's repo, asks **Open Claude in
+  ~/git/web?**, and names the session for the ticket the PR names, **Review Comments: PLAT-482** (or for the PR,
+  **Review Comments: acme/web#9**). Pressed again while that session is open, it goes into it in the Workspace, and
+  opens another in Herdr or iTerm; **Resume Review Comments** in the **+** switches to it.
 
 Close without merging asks first: **Close PR** closes it, **Close PR with Comment** opens a box for a comment that GitHub
 posts on the PR as it closes (`gh pr close --comment`; ⌘↵ sends it), and **Cancel** closes nothing.
@@ -325,13 +344,13 @@ five circles, **Awaiting Development → In Development → In QA → In Review 
    - **playing**: a session is open on it but its Claude isn't working (waiting on you, done or idle), or it is open in
      iTerm or Herdr, which only say a session is open;
    - **waiting on someone else**, idling by its box: someone else holds the ticket, or all that's left is your PR
-     waiting on reviewers (no approval, no changes asked for);
+     waiting on reviewers (no approval, no changes asked for, no comments waiting on you);
    - **idle** by its box: it's yours, with no session open.
 
 4. **Hover** a pet or a package (or tab to it) to see at once its key, its status in Jira (a PR on its own: its state
    on GitHub), its title and what its pet is doing. A carrying pet stops while you point at it.
 5. **Click** a pet or a package for the actions its row in Intake offers, in the same order: the primary (Start, QA,
-   Resume, Merge…), then everything under its **+**, then **Show in Intake**, which opens Intake on its row. A ticket
+   Resume, Merge, Review Comments…), then everything under its **+**, then **Show in Intake**, which opens Intake on its row. A ticket
    with PRs has a section for each, the ticket first. Each action works as it does in Intake: Start and QA ask you to
    confirm the folder, a merge or Won't Do asks first, a spinner shows while it runs, and what happened shows
    underneath. Escape or a click outside closes it, dropping anything it was asking.

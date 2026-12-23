@@ -167,7 +167,7 @@ function workerOf(step: FactoryStep, agent: Agent, waiting: boolean): WorkerActi
 
 /**
  * Someone else holds the ticket; or the task is in review and all there is to it is the owner's PRs, each waiting on
- * reviewers: no approval and no changes asked for.
+ * reviewers: no approval, no changes asked for, and no comments waiting on the owner.
  */
 function waitsOnOthers({ ticket, prs }: Work, step: FactoryStep): boolean {
   if (ticket !== null && heldBySomeoneElse(ticket.item)) return true;
@@ -190,7 +190,8 @@ const waitsOnReviewers = (pr: IntakeItem): boolean =>
   mine(pr) &&
   pr.metadata.draft !== true &&
   (pr.metadata.approvals ?? 0) === 0 &&
-  pr.metadata.reviewDecision !== 'changes-requested';
+  pr.metadata.reviewDecision !== 'changes-requested' &&
+  (pr.metadata.unanswered ?? 0) === 0;
 
 /**
  * A Space opened for an item says what its Claude is doing; one whose Claude ended has no session open. An item with
