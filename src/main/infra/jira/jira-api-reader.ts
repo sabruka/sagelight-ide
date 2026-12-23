@@ -8,6 +8,8 @@ export interface ApiIssue {
   title: string;
   status: string;
   statusCategory: 'to-do' | 'in-progress' | 'done' | null;
+  /** The issue type's name (Story, Bug, Task…); null when Jira gives none. */
+  issueType: string | null;
   priority: string | null;
   due: string | null;
   updated: string;
@@ -21,7 +23,7 @@ export interface ApiIssue {
 }
 
 const BATCH = 100;
-const STANDARD_FIELDS = ['summary', 'status', 'assignee', 'priority', 'duedate', 'updated', 'description'];
+const STANDARD_FIELDS = ['summary', 'status', 'issuetype', 'assignee', 'priority', 'duedate', 'updated', 'description'];
 const SPRINT_TYPE = 'com.pyxis.greenhopper.jira:gh-sprint';
 const DEVELOPMENT_TYPE = 'com.atlassian.jira.plugins.jira-development-integration-plugin:devsummarycf';
 const MULTICHECKBOX_TYPE = 'com.atlassian.jira.plugin.system.customfieldtypes:multicheckboxes';
@@ -130,6 +132,7 @@ export class JiraApiReader {
         : null;
     const status = f['status'];
     const priority = f['priority'];
+    const type = f['issuetype'];
     const development = custom.development ? f[custom.development] : null;
     const flagged = custom.flagged ? f[custom.flagged] : null;
     const paragraph = firstParagraph(f['description']);
@@ -139,6 +142,7 @@ export class JiraApiReader {
       title: text(f['summary']) ?? raw.key,
       status: isRecord(status) ? (text(status['name']) ?? '') : '',
       statusCategory: category(f),
+      issueType: isRecord(type) ? text(type['name']) : null,
       priority: isRecord(priority) ? text(priority['name']) : null,
       due: text(f['duedate']),
       updated: text(f['updated']) ?? new Date(0).toISOString(),

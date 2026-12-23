@@ -52,6 +52,8 @@ export type JiraMetadata = {
   status: string;
   /** Jira's category for the status, whatever the board calls it; null when unknown. */
   statusCategory: 'to-do' | 'in-progress' | 'done' | null;
+  /** The issue type's name (Story, Bug, Task…); null when unknown. Absent on tickets stored before Sagelight kept it. */
+  issueType?: string | null;
   /** The ticket's Flagged field is set. */
   flagged: boolean;
   /** Jira's Development field shows the ticket's pull requests merged (state MERGED). Absent on older tickets. */

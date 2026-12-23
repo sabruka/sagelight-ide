@@ -24,6 +24,13 @@ const issueSchema = z.object({
     .describe(
       'The status\'s category as Jira reports it (status.statusCategory): "To Do" is to-do, "In Progress" in-progress, "Done" done; null when Jira gives none',
     ),
+  issueType: z
+    .string()
+    .nullable()
+    .optional()
+    .describe(
+      "The issue type's name exactly as Jira gives it (issuetype.name), e.g. Story, Bug, Task; null when unknown",
+    ),
   priority: z.string().nullable(),
   sprint: z.string().nullable().describe('Name of the open sprint the issue is in, or null'),
   due: z
@@ -229,6 +236,7 @@ export function jiraItem(
     key: issue.key,
     status: issue.status,
     statusCategory: issue.statusCategory,
+    issueType: issue.issueType ?? null,
     flagged,
     pullRequestsMerged: merged,
     priority: issue.priority,

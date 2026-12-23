@@ -30,6 +30,7 @@ export function apiItem(issue: ApiIssue, context: Pick<RowContext, 'ready' | 'su
     summary: context.summary || issue.excerpt || '',
     status: issue.status,
     statusCategory: issue.statusCategory,
+    issueType: issue.issueType,
     priority: issue.priority,
     sprint: null,
     due: issue.due,

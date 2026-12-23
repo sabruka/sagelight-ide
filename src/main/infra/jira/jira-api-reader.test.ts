@@ -56,6 +56,7 @@ describe('JiraApiReader', () => {
     expect(searches[0]!.fields).toEqual([
       'summary',
       'status',
+      'issuetype',
       'assignee',
       'priority',
       'duedate',
@@ -131,6 +132,11 @@ describe('JiraApiReader', () => {
       siteUrl: 'https://acme.atlassian.net',
     });
     expect(await readOne({})).toMatchObject({ priority: null, due: null });
+  });
+
+  it("reads the issue type's name, null when Jira gives none", async () => {
+    expect((await readOne({ issuetype: { name: 'Bug' } })).issueType).toBe('Bug');
+    expect((await readOne({})).issueType).toBeNull();
   });
 
   it('heldByOwner compares the assignee with myself()', async () => {
